@@ -1,0 +1,107 @@
+# CLAUDE.md
+
+Léelo primero. Existe para que una tarea empiece desde un fichero en lugar de un barrido del
+repo, y solo guarda lo que es caro de descubrir y lento de cambiar. Lo que responde un `grep`
+se queda fuera a propósito.
+
+Sigue el estándar de proyectos de `shared-standard/` (módulos: security, tests-python, probes).
+
+## Qué es este proyecto
+
+Piezas pequeñas para impresión 3D diseñadas como código (Python + build123d), y un banco de
+pruebas para medir hasta dónde puede diseñarlas un LLM en lugar de hacerlas a mano en Fusion 360.
+
+## La regla que manda sobre las demás
+
+**Una pieza está terminada cuando está impresa y medida, no cuando el modelo se ve bien.** El
+modelo puede ser perfecto y no encajar: lo que decide son las medidas críticas de la
+especificación (el README de la pieza) comprobadas con calibre sobre la impresión. Por eso:
+
+- Toda medida crítica y todo encaje sale de la especificación o de `common/tolerances.py`;
+  nunca un número suelto en mitad de `build()`.
+- Una pieza diseñada con IA registra sus iteraciones en su README (qué se pidió, qué falló);
+  ese registro es la evidencia del probe `ai-cad-workflow`.
+
+## Reglas duras
+
+- **Idioma**: contenido y docs en español; código, identificadores y commits en inglés.
+  (Los comentarios de los scripts de pieza ya están en español: se mantienen así.)
+- **Una pieza = una carpeta** `projects/<pieza>/` con `README.md` (especificación) y un script
+  con `build()` que devuelve el sólido sin exportar. Exportar solo bajo `if __name__ == "__main__"`,
+  con `common.export.export_all`. Se parte de `projects/_template/`.
+- **Parámetros arriba, con unidad**: cada parámetro de diseño con nombre en mayúsculas y
+  `# mm, qué es` en su línea.
+- **La especificación antes del código**: si una pieza no tiene medidas críticas escritas en su
+  README, se escriben (o se preguntan al usuario) antes de modelar.
+- **`common/` crece por extracción**: algo entra en `common/` cuando se repite en dos piezas.
+- **Las tolerancias se cambian con evidencia**: tocar un valor de `common/tolerances.py` exige un
+  probe de calibración que lo respalde, citado en el comentario del valor.
+- **Secretos**: viven en `.env`, que Claude no lee (`.claude/settings.json`). Si hace falta un
+  valor, se pide al usuario. `.env.example` documenta cada variable y se actualiza en el mismo
+  commit que la añade.
+- **Fechas absolutas** en docs y commits (`2026-10-23`), nunca relativas.
+- **El estado vive en `docs/status.md`**; al cerrar o abrir un hito se actualiza en el mismo
+  commit, y si cambia una fase también `docs/roadmap.md`.
+- **Una decisión con alternativas se anota en `docs/decisions.md`** cuando se toma, no después.
+- **Los tests nunca tocan estado real**: no escriben en `projects/*/exports/` ni en `docs/`.
+  Todo en `tmp_path`. Una dependencia ausente salta el test (`pytest.importorskip`), no lo rompe.
+- **Medir antes de elegir**: una decisión entre alternativas que se pueda medir (qué lenguaje CAD
+  para el LLM, qué holgura) se resuelve con un probe en `docs/probes/` (plantilla `_template.md`).
+  El criterio de decisión se escribe antes de ver los números.
+- **La salida cruda no entra en git**: renders, mallas de prueba y logs de probes van a
+  `artifacts/`; en git va el harness y la conclusión.
+- **Seguridad**: antes de commitear cambios que llamen a servicios externos, añadan dependencias
+  nuevas o lean variables de entorno, correr `/security-review`. La auditoría del repo entero se
+  lanza desde shared-standard (`/security-audit light-cad`).
+- **Privado y fuera del portfolio**: el repo no se publica en shared-standard hasta que el usuario lo
+  diga. No añadir enlaces, logos ni menciones públicas.
+
+## Cómo diseñar una pieza con Claude
+
+1. Copiar `projects/_template/` a `projects/<pieza>/` y rellenar la especificación con el usuario.
+2. Escribir `part.py` (o un nombre propio) con parámetros arriba y `build()`.
+3. Comprobar: `python -m pytest -k <pieza>` (construye un sólido válido) y mirar la pieza
+   (visor; el render automático para el agente llega en la fase 1).
+4. Comparar medidas del modelo con la especificación (`part.bounding_box().size`, volúmenes,
+   posiciones de agujeros) antes de pedir una impresión.
+5. Tras imprimir, anotar en el README de la pieza qué se midió y qué se corrige.
+
+## Dónde está cada cosa
+
+| Quiero… | Abrir |
+| --- | --- |
+| Saber en qué punto está el proyecto y qué toca ahora | `docs/status.md` |
+| Ver el plan por fases y su criterio de cierre | `docs/roadmap.md` |
+| Saber por qué se hizo algo así | `docs/decisions.md` |
+| Cambiar una holgura, un diámetro de tornillo o una pared mínima | `common/tolerances.py` |
+| Cambiar formatos o precisión de exportación | `common/export.py` |
+| Empezar una pieza nueva | `projects/_template/` |
+| Encontrar un documento | `docs/README.md` |
+
+## Comandos
+
+| Para | Comando |
+| --- | --- |
+| Generar una pieza | `.\.venv\Scripts\python.exe projects\<pieza>\<script>.py` |
+| Tests | `.\.venv\Scripts\python.exe -m pytest` |
+| Lint | `.\.venv\Scripts\ruff.exe check .` |
+| Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |
+| Escanear el historial completo | `gitleaks git -v` |
+
+## Trampas que ya costaron tiempo
+
+- **`python -m ocp_vscode` ya no abre el visor en el navegador** (4.2.0): ahora es solo el
+  backend de medidas y el visor independiente vive en el paquete `ocp_viewer`. Se nota porque el
+  comando imprime la ayuda y sale. Usar la extensión de VS Code o instalar `ocp_viewer`.
+- **Python 3.15 no sirve**: build123d 0.13 llega hasta 3.14. Crear el venv con `py -3.14`.
+- **Los scripts se importan desde los tests**: todo lo que no sea definir parámetros y `build()`
+  va bajo `if __name__ == "__main__"`, o el test exportará ficheros al importar.
+
+## Documentación: léelo cuando
+
+| Documento | Léelo cuando |
+| --- | --- |
+| [`docs/status.md`](docs/status.md) | Vas a decidir qué hacer a continuación |
+| [`docs/roadmap.md`](docs/roadmap.md) | Vas a empezar o cerrar una fase, o a proponer algo que no está en ella |
+| [`docs/decisions.md`](docs/decisions.md) | Vas a cambiar algo que parece raro: probablemente hay un motivo |
+| [`docs/probes/README.md`](docs/probes/README.md) | Vas a medir algo o a cuestionar una decisión que se tomó con números |

@@ -1,13 +1,25 @@
-# Python
+# --- Secretos: nunca en git. La plantilla documentada sí. ---
+.env
+.env.*
+!.env.example
+
+# --- Salida cruda de mediciones, renders y auditorías (se reproduce con el harness) ---
+artifacts/
+
+# --- Python ---
 .venv/
+venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
 
-# Exportaciones generadas (se conserva la carpeta con .gitkeep)
+# --- Exportaciones generadas (se conserva la carpeta con .gitkeep) ---
 **/exports/*
 !**/exports/.gitkeep
 
-# Archivos binarios de otros CAD y del laminador
+# --- Archivos binarios de otros CAD y del laminador ---
 *.f3d
 *.f3z
 *.FCStd
@@ -21,17 +33,22 @@ __pycache__/
 *.gcode
 *.bgcode
 
-# Visor ocp-vscode
+# --- Visor ocp-vscode ---
 .ocpvscode
 
-# Editores
-.vscode/
+# --- Editores ---
+.vscode/*
+!.vscode/extensions.json
 .idea/
 *.swp
 *~
 
-# Sistema
+# --- Sistema ---
 Thumbs.db
 desktop.ini
 .DS_Store
 $RECYCLE.BIN/
+
+# --- Claude: lo local de cada máquina ---
+.claude/settings.local.json
+.claude/worktrees/
