@@ -1,0 +1,15 @@
+# Texto normalizado a LF en el repo y en la copia de trabajo
+* text=auto eol=lf
+
+# Scripts de Windows con CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios
+*.stl binary
+*.step binary
+*.stp binary
+*.3mf binary
+*.png binary
+*.jpg binary

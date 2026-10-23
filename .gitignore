@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Exportaciones generadas (se conserva la carpeta con .gitkeep)
+**/exports/*
+!**/exports/.gitkeep
+
+# Archivos binarios de otros CAD y del laminador
+*.f3d
+*.f3z
+*.FCStd
+*.FCStd1
+*.FCBak
+*.sldprt
+*.sldasm
+*.slddrw
+*.ipt
+*.iam
+*.gcode
+*.bgcode
+
+# Visor ocp-vscode
+.ocpvscode
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*~
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+$RECYCLE.BIN/
