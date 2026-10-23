@@ -1,7 +1,8 @@
 # Estado
 
-> **2026-10-23** · Fase 0 cerrada y estructura del estándar montada. En curso: fase 1
-> (verificación automática). El plan completo, en [roadmap.md](roadmap.md).
+> **2026-10-24** · Fase 1 en curso: tests (8) y ruff en verde, pre-commit con gitleaks instalado.
+> Siguen el escaneo del historial, la auditoría de seguridad y el render para el agente.
+> El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
 mismo commit que cierra o abre un hito.
@@ -11,7 +12,7 @@ mismo commit que cierra o abre un hito.
 | | Hito | Cerrado | Cómo se verificó |
 | --- | --- | --- | --- |
 | ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
-| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar hecha el 2026-10-23; faltan tests en verde, lint, render y auditoría |
+| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Faltan gitleaks del historial, auditoría, render y visor |
 | 🔲 | Fase 2 — Calibrar mi impresora | | |
 | 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
 | 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
@@ -25,23 +26,22 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
 
 **Fase 1**
 
-1. Instalar las dependencias de desarrollo en el venv: `pip install -r requirements-dev.txt`.
-2. Correr `python -m pytest` y `ruff check .`; arreglar lo que salga hasta tenerlos en verde.
-3. `pre-commit install` y escanear el historial: instalar gitleaks (`scoop install gitleaks`) y
-   `gitleaks git -v`.
-4. Primera auditoría de seguridad: `/security-audit light-cad` desde shared-standard.
-5. Probe [`agent-render`](probes/agent-render.md): probar los métodos de render y elegir uno.
-6. Escribir `scripts/render.py` con el método elegido (cuatro vistas PNG en `artifacts/renders/`).
-7. Visor: instalar `ocp_viewer`, fijarlo en `requirements.txt` y añadir `.claude/launch.json`.
-8. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.
-9. Cerrar la fase 1: actualizar este fichero y `roadmap.md`.
+1. ✅ 2026-10-24 · Dependencias de desarrollo instaladas; `pytest` (8 passed) y `ruff check .` en
+   verde sin cambios; `pre-commit install` hecho y `pre-commit run --all-files` pasa.
+2. Escanear el historial: instalar gitleaks (`scoop install gitleaks`) y `gitleaks git -v`.
+3. Primera auditoría de seguridad: `/security-audit light-cad` desde shared-standard.
+4. Probe [`agent-render`](probes/agent-render.md): probar los métodos de render y elegir uno.
+5. Escribir `scripts/render.py` con el método elegido (cuatro vistas PNG en `artifacts/renders/`).
+6. Visor: instalar `ocp_viewer`, fijarlo en `requirements.txt` y añadir `.claude/launch.json`.
+7. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.
+8. Cerrar la fase 1: actualizar este fichero y `roadmap.md`.
 
 **Preparar fase 2 y 3**
 
-10. 👤 Datos de la impresora para `docs/printer.md`: modelo, boquilla, materiales, laminador.
-11. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
+9. 👤 Datos de la impresora para `docs/printer.md`: modelo, boquilla, materiales, laminador.
+10. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
     probe [`fit-calibration`](probes/fit-calibration.md) con los valores concretos.
-12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
+11. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
 
 ## Aparcado
 

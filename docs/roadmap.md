@@ -55,9 +55,9 @@ una forma rara, sin que yo abra nada hasta que merezca la pena imprimirla.
 | Pieza | Nota |
 | --- | --- |
 | Estructura del estándar | README, CLAUDE.md, `docs/` (status, roadmap, decisiones, probes), seguridad, tests. **Hecho el 2026-10-23** |
-| Tests de piezas | `tests/test_projects.py`: cada script de `projects/` construye un sólido válido con volumen positivo. **Escrito; falta correrlo** con las dependencias de desarrollo instaladas |
-| Lint | ruff configurado en `pyproject.toml`; `ruff check .` limpio |
-| Escaneo de secretos | `pre-commit install` y un `gitleaks git -v` del historial |
+| Tests de piezas | `tests/test_projects.py`: cada script de `projects/` construye un sólido válido con volumen positivo. **Hecho el 2026-10-24**: 8 passed |
+| Lint | ruff configurado en `pyproject.toml`; `ruff check .` limpio. **Hecho el 2026-10-24** |
+| Escaneo de secretos | `pre-commit install` (**hecho el 2026-10-24**) y un `gitleaks git -v` del historial (pendiente) |
 | Primera auditoría de seguridad | `/security-audit light-cad` desde shared-standard |
 | Visor | `ocp_viewer` fijado en `requirements.txt` y `.claude/launch.json` para abrirlo en el panel de vista previa |
 | Render para el agente | `scripts/render.py <pieza>`: vistas isométrica, frontal, superior y lateral en PNG en `artifacts/renders/<pieza>/`, que Claude puede leer. El método se decide con el probe [`agent-render`](probes/agent-render.md) |
