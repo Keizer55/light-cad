@@ -1,7 +1,7 @@
 # Estado
 
-> **2026-10-24** · Fase 1 en curso: tests (8) y ruff en verde, pre-commit con gitleaks instalado.
-> Siguen el escaneo del historial, la auditoría de seguridad y el render para el agente.
+> **2026-10-24** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
+> y auditoría de seguridad hecha (2 bajas, corregidas). Siguen el render para el agente y el visor.
 > El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
@@ -12,7 +12,7 @@ mismo commit que cierra o abre un hito.
 | | Hito | Cerrado | Cómo se verificó |
 | --- | --- | --- | --- |
 | ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
-| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Faltan gitleaks del historial, auditoría, render y visor |
+| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Faltan render, visor y helper de medidas |
 | 🔲 | Fase 2 — Calibrar mi impresora | | |
 | 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
 | 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
@@ -28,8 +28,10 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
 
 1. ✅ 2026-10-24 · Dependencias de desarrollo instaladas; `pytest` (8 passed) y `ruff check .` en
    verde sin cambios; `pre-commit install` hecho y `pre-commit run --all-files` pasa.
-2. Escanear el historial: instalar gitleaks (`scoop install gitleaks`) y `gitleaks git -v`.
-3. Primera auditoría de seguridad: `/security-audit light-cad` desde shared-standard.
+2. ✅ 2026-10-24 · Historial escaneado con gitleaks (el binario que instala pre-commit): 0 hallazgos
+   en 3 commits.
+3. ✅ 2026-10-24 · `/security-audit light-cad`: 0 altas, 0 medias, 2 bajas, las dos corregidas el
+   mismo día (pytest 9.0.3; el hook de `.env` ya bloquea `.env.local` y demás variantes).
 4. Probe [`agent-render`](probes/agent-render.md): probar los métodos de render y elegir uno.
 5. Escribir `scripts/render.py` con el método elegido (cuatro vistas PNG en `artifacts/renders/`).
 6. Visor: instalar `ocp_viewer`, fijarlo en `requirements.txt` y añadir `.claude/launch.json`.

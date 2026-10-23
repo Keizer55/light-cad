@@ -4,7 +4,9 @@ Las reglas `permissions.deny` cubren las herramientas Read y Edit, pero no Bash:
 un `cat .env`, un `grep -r` o un `python -c "open('.env')"` las esquivan. Este
 hook cierra esa via.
 
-Deja pasar `.env.example` (plantilla publica, versionada) y `.envrc`.
+Bloquea `.env` y cualquier variante `.env.<sufijo>` (`.env.local`, `.env.production`,
+`.env.development.local`...). Deja pasar solo `.env.example` (plantilla publica,
+versionada) y nombres que no son `.env` (`.envrc`, `.environment`).
 
 Limitacion conocida: un comando que lea el fichero sin nombrarlo —por ejemplo un
 `grep -r` recursivo sobre todo el repo— no se detecta aqui. Para eso haria falta
@@ -18,9 +20,10 @@ import json
 import re
 import sys
 
-# `.env` seguido de algo que no sea punto ni alfanumerico, o fin de cadena.
-# Asi `.env.example` y `.envrc` no coinciden.
-ENV_PATTERN = re.compile(r"\.env([^.a-zA-Z0-9]|$)")
+# `.env` no seguido de letra o cifra (descarta `.envrc`), salvo que sea exactamente
+# `.env.example`. Hasta 2026-10-24 el patron exigia que no siguiera un punto, y por
+# eso dejaba pasar `.env.local` y `.env.production` (auditoria de light-cad, V2).
+ENV_PATTERN = re.compile(r"\.env(?!\.example(?![a-zA-Z0-9.]))(?![a-zA-Z0-9])")
 
 REASON = (
     "Acceso a .env bloqueado por la politica del proyecto (.claude/settings.json). "
