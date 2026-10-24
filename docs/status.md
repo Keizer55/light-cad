@@ -1,7 +1,8 @@
 # Estado
 
 > **2026-10-24** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
-> y auditoría de seguridad hecha (2 bajas, corregidas). Siguen el render para el agente y el visor.
+> y auditoría de seguridad hecha (2 bajas, corregidas). Probe `agent-render` decidido (aristas +
+> Pillow); siguen `scripts/render.py`, el visor y el helper de medidas.
 > El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
@@ -32,7 +33,8 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
    en 3 commits.
 3. ✅ 2026-10-24 · `/security-audit light-cad`: 0 altas, 0 medias, 2 bajas, las dos corregidas el
    mismo día (pytest 9.0.3; el hook de `.env` ya bloquea `.env.local` y demás variantes).
-4. Probe [`agent-render`](probes/agent-render.md): probar los métodos de render y elegir uno.
+4. ✅ 2026-10-24 · Probe [`agent-render`](probes/agent-render.md): se adopta aristas proyectadas +
+   Pillow. Empata con pyvista (15/15 rasgos en evaluación ciega) y no añade dependencias.
 5. Escribir `scripts/render.py` con el método elegido (cuatro vistas PNG en `artifacts/renders/`).
 6. Visor: instalar `ocp_viewer`, fijarlo en `requirements.txt` y añadir `.claude/launch.json`.
 7. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.

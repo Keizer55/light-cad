@@ -5,7 +5,7 @@ una opinión. Plantilla: [`_template.md`](_template.md).
 
 | Probe | Pregunta | Veredicto | Léelo cuando |
 | --- | --- | --- | --- |
-| [`agent-render`](agent-render.md) | ¿Qué render deja a Claude ver bien la pieza? | ⏳ abierto | Vas a escribir o cambiar `scripts/render.py` |
+| [`agent-render`](agent-render.md) | ¿Qué render deja a Claude ver bien la pieza? | ✅ adoptar: aristas proyectadas + Pillow (15/15 rasgos, 0 dependencias nuevas) | Vas a escribir o cambiar `scripts/render.py` |
 | [`fit-calibration`](fit-calibration.md) | ¿Qué holguras y sobredimensión de agujeros da mi impresora? | ⏳ abierto | Vas a tocar `common/tolerances.py` o un encaje falla |
 | [`ai-cad-workflow`](ai-cad-workflow.md) | ¿Con qué enfoque diseña mejor una IA mis piezas, frente a Fusion 360? | ⏳ abierto | Vas a diseñar una pieza con IA o a cambiar de lenguaje CAD |
 
