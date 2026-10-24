@@ -59,6 +59,9 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 ## Cómo diseñar una pieza con Claude
 
 1. Copiar `projects/_template/` a `projects/<pieza>/` y rellenar la especificación con el usuario.
+   Si el usuario manda un boceto o una foto, la especificación sale de ahí: se copian las cotas
+   que tenga, se preguntan las críticas que falten (nunca se estiman a ojo) y la imagen se guarda
+   como `projects/<pieza>/boceto.jpg`.
 2. Escribir `part.py` (o un nombre propio) con parámetros arriba y `build()`.
 3. Comprobar: `python -m pytest -k <pieza>` (construye un sólido válido) y mirar la pieza con
    `python scripts/render.py <pieza>`, leyendo los 4 PNG de `artifacts/renders/<pieza>/`. Las

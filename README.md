@@ -3,9 +3,9 @@
 > Piezas pequeñas para impresión 3D diseñadas como código (Python + build123d), y un banco de
 > pruebas para ver hasta dónde puede diseñarlas un LLM en lugar de hacerlas a mano en Fusion 360.
 
-**Estado** (2026-10-23): base del repo y estructura del estándar montadas; empieza la fase 1
-(verificación automática). El estado al día está en [docs/status.md](docs/status.md) y el plan
-en [docs/roadmap.md](docs/roadmap.md).
+**Estado** (2026-10-24): fase 1 en curso (verificación automática). Claude ya puede ver las
+piezas que diseña con `scripts/render.py`. El estado al día está en
+[docs/status.md](docs/status.md) y el plan en [docs/roadmap.md](docs/roadmap.md).
 
 ---
 
@@ -43,6 +43,76 @@ py -3.14 -m venv .venv
 No hay variables de entorno todavía (`.env.example` lo dice). Si PowerShell bloquea
 `Activate.ps1` por la política de ejecución, usa `.\.venv\Scripts\python.exe` en lugar de `python`.
 
+## Flujo de trabajo: de la idea a la pieza impresa
+
+Tú pones la idea, las medidas y el calibre. Claude escribe el modelo, lo comprueba y lo corrige.
+Una pieza está terminada cuando está impresa y medida, no cuando el modelo se ve bien.
+
+### 1. Cuenta qué quieres, mejor con un dibujo
+
+**Sí, puedes subir un dibujo.** Claude lee imágenes: un boceto a mano en papel, una foto del
+objeto con el que tiene que encajar o una captura de otro programa. En la app de Claude basta con
+arrastrar la imagen al chat (o pegarla) y escribir qué es. Si prefieres dejarla en el repo,
+guárdala como `projects/<pieza>/boceto.jpg` y dile a Claude la ruta.
+
+Un dibujo sirve mucho más si lleva:
+
+- **Cotas en mm** de lo que importa. Las que tienen que salir exactas, márcalas (con un círculo,
+  por ejemplo): esas serán las medidas críticas.
+- **Con qué encaja**: "aquí entra un tubo de Ø20 medido con calibre", "aquí va un tornillo M3".
+  Mide el objeto real con el calibre; no te fíes de la medida nominal.
+- **Qué cara apoya en la cama** de la impresora, si lo tienes claro.
+- **Un objeto de referencia** en la foto (una regla) si no hay cotas, aunque así solo sirve para
+  las proporciones.
+
+Lo que falte en el dibujo, Claude lo pregunta. No inventa medidas críticas.
+
+### 2. Claude redacta la especificación y tú la confirmas
+
+Claude copia `projects/_template/` a `projects/<pieza>/` y rellena el `README.md` a partir del
+dibujo: función, tabla de medidas críticas con su tolerancia, encajes y forma de imprimirla.
+**Revísala antes de que empiece a modelar**: es lo que luego se mide con el calibre, así que lo
+que no esté ahí no se comprueba. El dibujo se queda en la carpeta como referencia.
+
+### 3. Claude modela, mira y se corrige
+
+Claude escribe el script (`part.py`) con los parámetros arriba y después, sin que tengas que
+abrir nada:
+
+1. `pytest -k <pieza>`: comprueba que el modelo es un sólido válido.
+2. `python scripts/render.py <pieza>`: genera 4 vistas PNG y las mira para comprobar que la forma
+   es la que pide la especificación. Las aristas ocultas salen discontinuas, así se ve si un
+   agujero es pasante.
+3. Compara las medidas del modelo con la tabla de medidas críticas.
+
+Si algo falla, lo corrige y repite. Cada corrección queda apuntada en la tabla "Iteraciones con
+IA" del README de la pieza.
+
+### 4. Tú lo revisas y decides imprimir
+
+Claude te enseña los renders y las medidas. Si quieres girarla en 3D, ábrela en el visor de
+VS Code ("OCP CAD Viewer"). Para cambiar algo, pídelo con palabras ("el agujero 2 mm más a la
+izquierda") o con otro dibujo.
+
+### 5. Imprimir
+
+```powershell
+.\.venv\Scripts\python.exe projects\<pieza>\part.py
+```
+
+Deja el STL (para el laminador) y el STEP (para abrirlo en cualquier CAD) en
+`projects\<pieza>\exports\`.
+
+### 6. Medir con calibre y cerrar
+
+Mide las medidas críticas sobre la pieza impresa y pásale los números a Claude. Él los anota en
+la tabla "Impresiones" del README de la pieza y corrige el modelo si algo no encaja. La pieza
+está terminada cuando cumple todas sus medidas críticas.
+
+> **Mientras no termine la fase 2, los encajes pueden fallar a la primera.** Las holguras de
+> `common/tolerances.py` son valores de manual, todavía no calibrados con tu impresora. Si una
+> pieza no encaja por poco, apunta cuánto: esa medida sirve para la calibración.
+
 ## Arquitectura
 
 ```
@@ -54,7 +124,10 @@ projects/            una carpeta por pieza
   example-box/
     box.py           script con build() y parámetros en mm
     exports/         STEP/STL generados (no se versionan)
-tests/               cada pieza construye un sólido válido; common/ funciona
+scripts/
+  render.py          4 vistas PNG de una pieza, para que Claude la vea
+  probes/            harness de cada probe
+tests/               cada pieza construye un sólido válido; common/ y el render funcionan
 docs/                estado, roadmap, decisiones, probes
 ```
 

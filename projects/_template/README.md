@@ -8,9 +8,15 @@
 | **Diseño** | IA (Claude + build123d) · a mano |
 | **Script** | [`part.py`](part.py) |
 
+## Boceto
+
+<Si la pieza parte de un dibujo o una foto: `boceto.jpg` en esta carpeta, y una línea con lo que
+muestra. Si no, borrar esta sección.>
+
 ## Especificación
 
-Se escribe **antes** del código. Es lo que se le da al LLM y lo que se mide con el calibre.
+Se escribe **antes** del código. Es lo que se le da al LLM y lo que se mide con el calibre. Si
+hay boceto, sale de él; las medidas que el boceto no da se preguntan, no se suponen.
 
 ### Función
 
