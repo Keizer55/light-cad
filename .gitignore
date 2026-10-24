@@ -52,3 +52,4 @@ $RECYCLE.BIN/
 # --- Claude: lo local de cada máquina ---
 .claude/settings.local.json
 .claude/worktrees/
+light-cad.code-workspace
