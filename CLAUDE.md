@@ -60,8 +60,9 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 
 1. Copiar `projects/_template/` a `projects/<pieza>/` y rellenar la especificación con el usuario.
 2. Escribir `part.py` (o un nombre propio) con parámetros arriba y `build()`.
-3. Comprobar: `python -m pytest -k <pieza>` (construye un sólido válido) y mirar la pieza
-   (visor; el render automático para el agente llega en la fase 1).
+3. Comprobar: `python -m pytest -k <pieza>` (construye un sólido válido) y mirar la pieza con
+   `python scripts/render.py <pieza>`, leyendo los 4 PNG de `artifacts/renders/<pieza>/`. Las
+   aristas ocultas salen discontinuas: es así como se ve si un agujero es pasante.
 4. Comparar medidas del modelo con la especificación (`part.bounding_box().size`, volúmenes,
    posiciones de agujeros) antes de pedir una impresión.
 5. Tras imprimir, anotar en el README de la pieza qué se midió y qué se corrige.
@@ -83,6 +84,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Para | Comando |
 | --- | --- |
 | Generar una pieza | `.\.venv\Scripts\python.exe projects\<pieza>\<script>.py` |
+| Ver una pieza (4 vistas PNG) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 | Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |

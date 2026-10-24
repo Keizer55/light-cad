@@ -1,5 +1,8 @@
 # CAD como código
 build123d==0.13.0
 
+# Render para el agente (scripts/render.py); ya llegaba con ocp-vscode, se fija porque se usa directo
+pillow==13.0.0
+
 # Visor opcional (extensión de VS Code "OCP CAD Viewer" o visor independiente en el navegador)
 ocp-vscode==4.2.0

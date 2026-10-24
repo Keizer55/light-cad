@@ -60,7 +60,7 @@ una forma rara, sin que yo abra nada hasta que merezca la pena imprimirla.
 | Escaneo de secretos | `pre-commit install` y `gitleaks git` del historial: 0 hallazgos. **Hecho el 2026-10-24** |
 | Primera auditoría de seguridad | `/security-audit light-cad` desde shared-standard. **Hecho el 2026-10-24**: 2 bajas, corregidas |
 | Visor | `ocp_viewer` fijado en `requirements.txt` y `.claude/launch.json` para abrirlo en el panel de vista previa |
-| Render para el agente | `scripts/render.py <pieza>`: vistas isométrica, frontal, superior y lateral en PNG en `artifacts/renders/<pieza>/`, que Claude puede leer. El método se decide con el probe [`agent-render`](probes/agent-render.md) |
+| Render para el agente | `scripts/render.py <pieza>`: vistas isométrica, frontal, superior y lateral en PNG en `artifacts/renders/<pieza>/`, que Claude puede leer. El método se decide con el probe [`agent-render`](probes/agent-render.md). **Hecho el 2026-10-24**: aristas proyectadas + Pillow; los PNG de `example-box` son idénticos a los que describió correctamente el agente ciego del probe |
 | Comprobación de medidas | Un helper en `tests/` (o `common/`) para afirmar medidas críticas (`bounding_box`, diámetros, posiciones) desde el test de cada pieza |
 | Plantilla de pieza | `projects/_template/`. **Hecho el 2026-10-23** |
 
