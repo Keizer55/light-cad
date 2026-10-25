@@ -154,7 +154,10 @@ anima. Hoy lo usa la lámpara (`projects/lamp-truncated-triangle/`).
 Los dos usan `scripts/viewer_server.py`, que solo deja abrir el WebSocket a la página del propio
 visor: `ocp_viewer` no comprueba el origen y cualquier web abierta en el navegador podría
 escribir ficheros en disco mientras el visor corre. No lo sustituyas por
-`python -m ocp_viewer`. El servidor de `python -m ocp_vscode` ya no sirve para esto: desde
+`python -m ocp_viewer`. También evita que la página dibuje el logo OCP encima de una pieza que
+llegó antes de que terminara de cargar (en un navegador lento pasaba), y guarda la última pieza
+enviada: cualquier pestaña que se abra o se reconecte después la recibe. El servidor de
+`python -m ocp_vscode` ya no sirve para esto: desde
 `ocp_vscode` 4.2 el visor del navegador vive en el paquete `ocp_viewer`. La extensión de VS Code
 "OCP CAD Viewer" sigue sirviendo para mirar la pieza dentro del editor.
 

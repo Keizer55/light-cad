@@ -106,3 +106,39 @@ def test_accepts_the_own_page_and_python_clients(viewer):
         with websockets_sync.connect(f"ws://127.0.0.1:{viewer}/", additional_headers=headers) as ws:
             ws.send("C " + json.dumps("status"))
             assert json.loads(ws.recv(timeout=10))["command"] == "status"
+
+
+def test_page_does_not_draw_the_splash_over_a_model(viewer):
+    """La página del visor se sirve con la guarda: el logo de `onload` espera al modelo."""
+    import urllib.request
+
+    with urllib.request.urlopen(f"http://127.0.0.1:{viewer}/viewer", timeout=10) as response:
+        length = int(response.headers["Content-Length"])
+        html = response.read().decode("utf-8")
+    assert len(html.encode("utf-8")) == length
+    assert 'onload="window.__ocpModelShown || showViewer()"' in html
+    assert "__ocpModelShown = true" in html
+    assert html.count("onload=") == 1
+
+
+def test_a_page_that_registers_late_receives_the_last_model(viewer):
+    """La pieza se guarda: una pestaña que se abre o se reconecta después también la recibe."""
+    pytest.importorskip("build123d")
+    from build123d import Box
+    from ocp_viewer import show
+
+    show(Box(10, 10, 10), port=viewer, progress="")  # aún no hay ninguna página abierta
+
+    with websockets_sync.connect(
+        f"ws://127.0.0.1:{viewer}/", additional_headers={"Origin": f"http://127.0.0.1:{viewer}"}
+    ) as page:
+        page.send("L ")
+        received = []
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and not any('"type":"data"' in m for m in received):
+            try:
+                message = page.recv(timeout=1)
+            except TimeoutError:
+                continue
+            received.append(message if isinstance(message, str) else message.decode("utf-8"))
+    assert any('"type":"data"' in m for m in received), "la pestaña tardía no ha recibido la pieza"
