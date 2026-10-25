@@ -8,6 +8,8 @@ piezas que diseña con `scripts/render.py` y el usuario, girarlas en el navegado
 `scripts/view.py`. El estado al día está en
 [docs/status.md](docs/status.md) y el plan en [docs/roadmap.md](docs/roadmap.md).
 
+¿Primera vez en este equipo? La instalación está al final: [Quick start](#quick-start-powershell).
+
 ---
 
 ## Qué es y por qué
@@ -19,44 +21,43 @@ justo lo que un LLM escribe bien: el objetivo es describir la pieza en una espec
 que Claude escriba el script, verlo, imprimirlo y medir si encaja. El repo guarda las piezas y
 también la evidencia de cuánto funciona ese flujo.
 
-## Quick start (PowerShell)
-
-**Requisitos:** Python 3.11–3.14 (build123d 0.13 no admite 3.15 todavía).
-
-```powershell
-# 1. Clonar
-git clone https://github.com/Keizer55/light-cad.git
-cd light-cad
-
-# 2. Instalar
-py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\pre-commit.exe install
-
-# 3. Generar una pieza (STEP y STL en projects\example-box\exports\)
-.\.venv\Scripts\python.exe projects\example-box\box.py
-
-# 4. Comprobar que todas las piezas construyen
-.\.venv\Scripts\python.exe -m pytest
-```
-
-No hay variables de entorno todavía (`.env.example` lo dice). Si PowerShell bloquea
-`Activate.ps1` por la política de ejecución, usa `.\.venv\Scripts\python.exe` en lugar de `python`.
-
-## Flujo de trabajo: de la idea a la pieza impresa
+## Cómo se trabaja
 
 Tú pones la idea, las medidas y el calibre. Claude escribe el modelo, lo comprueba y lo corrige.
 Una pieza está terminada cuando está impresa y medida, no cuando el modelo se ve bien.
 
-### 1. Cuenta qué quieres, mejor con un dibujo
+### Dónde va cada cosa
+
+Cada pieza es una carpeta, `projects/<pieza>/`. Todo lo que es *entrada* de la pieza (el dibujo,
+las medidas) va en git; lo que se *genera* a partir de ella (STL, renders) no.
+
+| Qué | Dónde | En git |
+| --- | --- | --- |
+| Boceto o foto principal | `projects/<pieza>/boceto.jpg` | sí (hasta ~2 MB) |
+| Más fotos o capturas (el objeto con el que encaja, otra vista) | `projects/<pieza>/foto-<qué>.jpg` | sí |
+| Especificación: función, medidas críticas, encajes | `projects/<pieza>/README.md` | sí |
+| Script con los parámetros y `build()` | `projects/<pieza>/part.py` | sí |
+| STL (laminador) y STEP (otro CAD) | `projects/<pieza>/exports/` | no |
+| Renders que mira Claude (4 PNG) | `artifacts/renders/<pieza>/` | no |
+| Medidas de la pieza impresa, con calibre | tabla "Impresiones" del README de la pieza | sí |
+| Correcciones hechas con IA | tabla "Iteraciones con IA" del README de la pieza | sí |
+| Datos de tu impresora (fase 2, por escribir) | `docs/printer.md` | sí |
+| Tolerancias y holguras de impresión | `common/tolerances.py` | sí |
+| Salida cruda de mediciones y logs de probes | `artifacts/` | no |
+
+**Las imágenes.** Para que Claude la lea, basta con arrastrar el dibujo al chat (o pegarlo) y
+decirle qué es. Para que además quede en el repo, cópiala tú a la carpeta de la pieza con ese
+nombre (`boceto.jpg`) y dile la ruta: lo que pegas en el chat no siempre se puede volcar a un
+fichero. Si pesa más de ~2 MB, redúcela antes: las imágenes están en git y un dibujo de pieza no
+necesita más.
+
+### El flujo, paso a paso
+
+#### 1. Cuenta qué quieres, mejor con un dibujo
 
 **Sí, puedes subir un dibujo.** Claude lee imágenes: un boceto a mano en papel, una foto del
-objeto con el que tiene que encajar o una captura de otro programa. En la app de Claude basta con
-arrastrar la imagen al chat (o pegarla) y escribir qué es. Si prefieres dejarla en el repo,
-guárdala como `projects/<pieza>/boceto.jpg` y dile a Claude la ruta.
-
-Un dibujo sirve mucho más si lleva:
+objeto con el que tiene que encajar o una captura de otro programa. Un dibujo sirve mucho más
+si lleva:
 
 - **Cotas en mm** de lo que importa. Las que tienen que salir exactas, márcalas (con un círculo,
   por ejemplo): esas serán las medidas críticas.
@@ -68,14 +69,14 @@ Un dibujo sirve mucho más si lleva:
 
 Lo que falte en el dibujo, Claude lo pregunta. No inventa medidas críticas.
 
-### 2. Claude redacta la especificación y tú la confirmas
+#### 2. Claude redacta la especificación y tú la confirmas
 
 Claude copia `projects/_template/` a `projects/<pieza>/` y rellena el `README.md` a partir del
 dibujo: función, tabla de medidas críticas con su tolerancia, encajes y forma de imprimirla.
 **Revísala antes de que empiece a modelar**: es lo que luego se mide con el calibre, así que lo
 que no esté ahí no se comprueba. El dibujo se queda en la carpeta como referencia.
 
-### 3. Claude modela, mira y se corrige
+#### 3. Claude modela, mira y se corrige
 
 Claude escribe el script (`part.py`) con los parámetros arriba y después, sin que tengas que
 abrir nada:
@@ -89,18 +90,18 @@ abrir nada:
 Si algo falla, lo corrige y repite. Cada corrección queda apuntada en la tabla "Iteraciones con
 IA" del README de la pieza.
 
-### 4. Tú lo revisas y decides imprimir
+#### 4. Tú lo revisas y decides imprimir
 
-Claude te enseña los renders y las medidas. Si quieres girarla en 3D, ábrela en el visor:
+Claude te enseña los renders y las medidas. Si quieres girarla en 3D, ábrela en el
+[visor](#el-visor-3d):
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\view.py <pieza>
 ```
 
-Para cambiar algo, pídelo con palabras ("el agujero 2 mm más a la
-izquierda") o con otro dibujo.
+Para cambiar algo, pídelo con palabras ("el agujero 2 mm más a la izquierda") o con otro dibujo.
 
-### 5. Imprimir
+#### 5. Imprimir
 
 ```powershell
 .\.venv\Scripts\python.exe projects\<pieza>\part.py
@@ -109,7 +110,7 @@ izquierda") o con otro dibujo.
 Deja el STL (para el laminador) y el STEP (para abrirlo en cualquier CAD) en
 `projects\<pieza>\exports\`.
 
-### 6. Medir con calibre y cerrar
+#### 6. Medir con calibre y cerrar
 
 Mide las medidas críticas sobre la pieza impresa y pásale los números a Claude. Él los anota en
 la tabla "Impresiones" del README de la pieza y corrige el modelo si algo no encaja. La pieza
@@ -118,6 +119,34 @@ está terminada cuando cumple todas sus medidas críticas.
 > **Mientras no termine la fase 2, los encajes pueden fallar a la primera.** Las holguras de
 > `common/tolerances.py` son valores de manual, todavía no calibrados con tu impresora. Si una
 > pieza no encaja por poco, apunta cuánto: esa medida sirve para la calibración.
+
+### Comandos del día a día
+
+Desde la raíz del repo, en PowerShell. `<pieza>` es el nombre de la carpeta de `projects/`.
+
+| Para | Comando |
+| --- | --- |
+| Generar STL y STEP | `.\.venv\Scripts\python.exe projects\<pieza>\part.py` |
+| Ver la pieza en 4 PNG (lo que mira Claude) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
+| Girarla en 3D en el navegador | `.\.venv\Scripts\python.exe scripts\view.py <pieza>` |
+| Parar el visor | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
+| Comprobar que las piezas construyen | `.\.venv\Scripts\python.exe -m pytest` |
+| Lint | `.\.venv\Scripts\ruff.exe check .` |
+
+### El visor 3D
+
+`python scripts/view.py <pieza>` envía la pieza al visor 3D del navegador, donde se gira
+arrastrando. Arranca el servidor si nadie lo está escuchando y lo deja corriendo solo en
+`http://127.0.0.1:3939` (nunca en `0.0.0.0`); `--stop` lo para, y `--no-open` evita abrir otra
+pestaña cuando la página ya está abierta. En Claude Code, `preview_start` con
+`.claude/launch.json` levanta el mismo visor en el panel de vista previa.
+
+Los dos usan `scripts/viewer_server.py`, que solo deja abrir el WebSocket a la página del propio
+visor: `ocp_viewer` no comprueba el origen y cualquier web abierta en el navegador podría
+escribir ficheros en disco mientras el visor corre. No lo sustituyas por
+`python -m ocp_viewer`. El servidor de `python -m ocp_vscode` ya no sirve para esto: desde
+`ocp_vscode` 4.2 el visor del navegador vive en el paquete `ocp_viewer`. La extensión de VS Code
+"OCP CAD Viewer" sigue sirviendo para mirar la pieza dentro del editor.
 
 ## Arquitectura
 
@@ -143,21 +172,34 @@ docs/                estado, roadmap, decisiones, probes
 Un script de pieza define sus parámetros arriba, una función `build()` que devuelve el sólido y,
 al ejecutarse, exporta con `common.export.export_all`. Los tests importan `build()` sin exportar.
 
-**Visor**: `python scripts/view.py <pieza>` envía la pieza al visor 3D del navegador, donde se
-gira arrastrando. Arranca el servidor si nadie lo está escuchando y lo deja corriendo solo en
-`http://127.0.0.1:3939` (nunca en `0.0.0.0`); `scripts/view.py --stop` lo para, y `--no-open`
-evita abrir otra pestaña cuando la página ya está abierta. En Claude Code, `preview_start` con
-`.claude/launch.json` levanta el mismo visor en el panel de vista previa. Los dos usan
-`scripts/viewer_server.py`, que solo deja abrir el WebSocket a la página del propio visor:
-`ocp_viewer` no comprueba el origen y cualquier web abierta en el navegador podría escribir
-ficheros en disco mientras el visor corre. No lo sustituyas por `python -m ocp_viewer`. El servidor de
-`python -m ocp_vscode` ya no sirve para esto: desde `ocp_vscode` 4.2 el visor del navegador vive
-en el paquete `ocp_viewer`. La extensión de VS Code "OCP CAD Viewer" sigue sirviendo para mirar
-la pieza dentro del editor.
-
 ## Documentación
 
 El índice, con cuándo leer cada documento, está en [docs/README.md](docs/README.md).
+
+## Quick start (PowerShell)
+
+**Requisitos:** Python 3.11–3.14 (build123d 0.13 no admite 3.15 todavía).
+
+```powershell
+# 1. Clonar
+git clone https://github.com/Keizer55/light-cad.git
+cd light-cad
+
+# 2. Instalar
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\pre-commit.exe install
+
+# 3. Generar una pieza (STEP y STL en projects\example-box\exports\)
+.\.venv\Scripts\python.exe projects\example-box\box.py
+
+# 4. Comprobar que todas las piezas construyen
+.\.venv\Scripts\python.exe -m pytest
+```
+
+No hay variables de entorno todavía (`.env.example` lo dice). Si PowerShell bloquea
+`Activate.ps1` por la política de ejecución, usa `.\.venv\Scripts\python.exe` en lugar de `python`.
 
 ## Licencia
 
