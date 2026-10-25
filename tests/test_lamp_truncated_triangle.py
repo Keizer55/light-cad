@@ -1,0 +1,91 @@
+"""Medidas críticas de projects/lamp-truncated-triangle/ (las del README de la pieza)."""
+
+import importlib.util
+import math
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("build123d")
+
+from build123d import Pos  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+BED = 256.0  # mm, lado del volumen de impresión de la Bambu Lab A1
+
+
+@pytest.fixture(scope="module")
+def lamp():
+    path = ROOT / "projects" / "lamp-truncated-triangle" / "part.py"
+    spec = importlib.util.spec_from_file_location("lc_lamp_truncated_triangle", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def blocks(lamp):
+    return lamp.blocks()
+
+
+def test_each_block_is_one_valid_solid(blocks):
+    for name, block in blocks.items():
+        assert block.is_valid, name
+        assert len(block.solids()) == 1, name
+
+
+def test_assembled_height_is_the_sum_of_the_blocks(lamp):
+    size = lamp.build().bounding_box().size
+    expected = lamp.BOTTOM_HEIGHT + lamp.MIDDLE_HEIGHT + lamp.TOP_HEIGHT
+    assert size.Z == pytest.approx(expected)
+
+
+def test_plan_matches_the_truncated_triangle(lamp):
+    size = lamp.build().bounding_box().size
+    # Lados alternos largo y corte, ángulos de 120°.
+    width = lamp.LONG_SIDE + lamp.CORNER_CUT
+    depth = (lamp.LONG_SIDE + lamp.CORNER_CUT) * math.sin(math.radians(60))
+    assert size.X == pytest.approx(width)
+    assert size.Y == pytest.approx(depth)
+
+
+def test_blocks_fit_the_printer_bed(blocks):
+    for name, block in blocks.items():
+        size = block.bounding_box().size
+        assert max(size.X, size.Y, size.Z) <= BED, name
+
+
+def test_plate_hole_matches_the_socket_thread(lamp, blocks):
+    bottom = blocks["bottom"]
+    z = lamp.BOTTOM_HEIGHT - lamp.PLATE / 2
+    radius = lamp.hole_diameter(lamp.SOCKET_THREAD) / 2
+    assert not bottom.is_inside((0, 0, z))
+    assert not bottom.is_inside((radius - 0.05, 0, z))
+    assert bottom.is_inside((radius + 0.05, 0, z))
+
+
+def test_cable_slot_is_open_at_the_bottom_edge(lamp, blocks):
+    bottom = blocks["bottom"]
+    reach = lamp.face_normal_offset()
+    wall_mid = -reach + lamp.WALL / 2
+    half = lamp.CABLE_SLOT_WIDTH / 2
+    assert not bottom.is_inside((0, wall_mid, lamp.CABLE_SLOT_HEIGHT / 2))
+    assert bottom.is_inside((half + 1, wall_mid, lamp.CABLE_SLOT_HEIGHT / 2))
+    assert bottom.is_inside((0, wall_mid, lamp.CABLE_SLOT_HEIGHT + 2))
+
+
+def test_top_slots_go_through_the_wall(lamp, blocks):
+    top = blocks["top"]
+    reach = lamp.face_normal_offset()
+    wall_mid = -reach + lamp.WALL / 2
+    z = lamp.SLOT_BOTTOM + lamp.SLOT_LENGTH / 2
+    assert not top.is_inside((0, wall_mid, z))  # centro de la ranura central
+    assert top.is_inside((lamp.SLOT_PITCH / 2, wall_mid, z))  # entre dos ranuras
+
+
+def test_joints_do_not_touch_the_neighbour_block(lamp, blocks):
+    """Los rebordes entran en el bloque vecino con holgura, sin solaparse con él."""
+    middle = Pos(0, 0, lamp.BOTTOM_HEIGHT) * blocks["middle"]
+    top = Pos(0, 0, lamp.BOTTOM_HEIGHT + lamp.MIDDLE_HEIGHT) * blocks["top"]
+    assert (blocks["bottom"] & middle).volume == pytest.approx(0, abs=1e-6)
+    assert (middle & top).volume == pytest.approx(0, abs=1e-6)

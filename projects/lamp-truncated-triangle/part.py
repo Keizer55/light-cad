@@ -1,0 +1,161 @@
+"""Lámpara de triángulo truncado en tres bloques (inferior, central y superior).
+
+Ejecutar desde la raíz del repo:
+    python projects\\lamp-truncated-triangle\\part.py
+
+Deja en exports/ un STEP y un STL por bloque (para imprimir) y uno del conjunto montado.
+"""
+
+import math
+import sys
+from pathlib import Path
+
+# Permite importar common/ al ejecutar el script directamente.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from build123d import Box, Compound, Cylinder, Polygon, Pos, Rotation, extrude
+
+from common.export import export_all
+from common.tolerances import CLEARANCE_PRESS, MIN_WALL, hole_diameter
+
+# --- Parámetros de diseño (mm) ---
+# Cada medida crítica de la especificación (README.md) tiene aquí su parámetro.
+
+# Planta: hexágono de lados alternos LONG_SIDE y CORNER_CUT, todos los ángulos de 120°.
+LONG_SIDE = 100.0  # mm, lado largo de la planta (los tres lados sin cortar)
+CORNER_CUT = 30.0  # mm, lado de cada esquina cortada
+
+# Alturas de los tres bloques (el conjunto mide la suma).
+BOTTOM_HEIGHT = 50.0  # mm, bloque inferior (caja abierta por abajo con la placa arriba)
+MIDDLE_HEIGHT = 145.0  # mm, bloque central translúcido
+TOP_HEIGHT = 50.0  # mm, bloque superior (tapa con ranuras)
+
+WALL = 2.0  # mm, pared de los tres bloques
+ROOF = 3.0  # mm, techo del bloque superior
+
+# Casquillo E27: su rosca fina atraviesa la placa y la tuerca moleteada aprieta desde abajo.
+SOCKET_THREAD = 10.0  # mm, diámetro de la rosca del casquillo (agujero a hole_diameter)
+PLATE = 4.0  # mm, grosor de la placa del bloque inferior (rosca libre ≈ 15)
+
+# Salida del cable: ranura abierta en el borde inferior de una cara larga del bloque inferior.
+CABLE_SLOT_WIDTH = 8.0  # mm, ancho de la ranura (cable + holgura, sin medir)
+CABLE_SLOT_HEIGHT = 12.0  # mm, alto de la ranura desde el borde inferior
+
+# Unión a presión: un reborde de cada bloque entra en el siguiente.
+LIP_WALL = MIN_WALL  # mm, grosor del reborde
+LIP_HEIGHT = 8.0  # mm, cuánto sobresale el reborde del borde del bloque
+LIP_ANCHOR = 8.0  # mm, cuánto se funde el reborde con el bloque al que pertenece
+
+# Ranuras de ventilación del bloque superior (verticales, en las tres caras largas).
+SLOT_WIDTH = 3.0  # mm, ancho de cada ranura
+SLOT_LENGTH = 30.0  # mm, largo (vertical) de cada ranura
+SLOT_BOTTOM = 14.0  # mm, altura del extremo inferior de la ranura sobre el borde del bloque
+SLOTS_PER_FACE = 5  # ranuras por cada cara larga
+SLOT_PITCH = 12.0  # mm, distancia entre ranuras de una misma cara
+
+NAME = "lamp-truncated-triangle"  # nombre base de los archivos exportados
+
+# Al desplazar una pared hacia dentro `d`, cada lado del hexágono de ángulos de 120° se acorta
+# 2 d / tan(60°).
+_SHRINK = 2 / math.sqrt(3)
+
+
+def outline(inset: float = 0.0):
+    """Planta hexagonal con todos los lados desplazados `inset` mm hacia dentro, centrada."""
+    long_side = LONG_SIDE - _SHRINK * inset
+    cut = CORNER_CUT - _SHRINK * inset
+    points = []
+    x = y = 0.0
+    for i, length in enumerate([long_side, cut] * 3):
+        points.append((x, y))
+        angle = math.radians(60 * i)
+        x += length * math.cos(angle)
+        y += length * math.sin(angle)
+    cx = sum(p[0] for p in points) / len(points)
+    cy = sum(p[1] for p in points) / len(points)
+    return Polygon(*[(px - cx, py - cy) for px, py in points], align=None)
+
+
+def prism(inset: float, z0: float, z1: float):
+    """Prisma de la planta, desplazada `inset` hacia dentro, entre las alturas z0 y z1."""
+    return Pos(0, 0, z0) * extrude(outline(inset), amount=z1 - z0)
+
+
+def ring(inset_out: float, inset_in: float, z0: float, z1: float):
+    """Anillo de la planta entre dos desplazamientos, entre las alturas z0 y z1."""
+    return prism(inset_out, z0, z1) - prism(inset_in, z0 - 1, z1 + 1)
+
+
+def lip(z_edge: float, direction: int):
+    """Reborde que sobresale del borde z_edge `direction` (+1 hacia arriba, -1 hacia abajo).
+
+    La parte que sobresale queda `CLEARANCE_PRESS` por dentro de la pared, para entrar en el
+    bloque vecino; la parte de dentro del bloque llega hasta la pared, y así queda fundida con él.
+    """
+    inner = WALL + CLEARANCE_PRESS
+    protruding = ring(inner, inner + LIP_WALL, *sorted((z_edge, z_edge + direction * LIP_HEIGHT)))
+    anchor = ring(WALL, inner + LIP_WALL, *sorted((z_edge, z_edge - direction * LIP_ANCHOR)))
+    return protruding + anchor
+
+
+def face_normal_offset() -> float:
+    """Distancia del centro de la planta a cada cara larga (radio del círculo inscrito)."""
+    return (LONG_SIDE + 2 * CORNER_CUT) / (2 * math.sqrt(3))
+
+
+def build_bottom():
+    """Caja abierta por abajo: placa arriba con el agujero del casquillo y ranura del cable."""
+    block = prism(0, 0, BOTTOM_HEIGHT) - prism(WALL, -1, BOTTOM_HEIGHT - PLATE)
+    block += lip(BOTTOM_HEIGHT, +1)
+    block -= Pos(0, 0, BOTTOM_HEIGHT - PLATE) * Cylinder(
+        radius=hole_diameter(SOCKET_THREAD) / 2, height=PLATE * 3
+    )
+    reach = face_normal_offset()
+    slot = Box(CABLE_SLOT_WIDTH, WALL * 4, CABLE_SLOT_HEIGHT * 2)
+    block -= Pos(0, -reach, 0) * slot
+    return block
+
+
+def build_middle():
+    """Tubo abierto por los dos extremos; el reborde de los vecinos entra por dentro."""
+    return prism(0, 0, MIDDLE_HEIGHT) - prism(WALL, -1, MIDDLE_HEIGHT + 1)
+
+
+def build_top():
+    """Tapa abierta por abajo con el reborde hacia abajo y ranuras de ventilación."""
+    height = TOP_HEIGHT
+    block = prism(0, 0, height) - prism(WALL, -1, height - ROOF)
+    block += lip(0, -1)
+    reach = face_normal_offset()
+    slot = Box(SLOT_WIDTH, WALL * 4, SLOT_LENGTH)
+    for face in range(3):
+        angle = 120 * face
+        for i in range(SLOTS_PER_FACE):
+            offset = (i - (SLOTS_PER_FACE - 1) / 2) * SLOT_PITCH
+            # Cada ranura se coloca en la cara inferior y se gira alrededor del eje de la lámpara.
+            placed = Pos(offset, -reach, SLOT_BOTTOM + SLOT_LENGTH / 2) * slot
+            block -= Rotation(0, 0, angle) * placed
+    return block
+
+
+def blocks():
+    """Los tres bloques tal como se imprimen: apoyados en z = 0, sin girar."""
+    return {"bottom": build_bottom(), "middle": build_middle(), "top": build_top()}
+
+
+def build():
+    """Devuelve el conjunto montado sin exportar; los tests lo llaman directamente."""
+    parts = blocks()
+    return Compound(
+        [
+            parts["bottom"],
+            Pos(0, 0, BOTTOM_HEIGHT) * parts["middle"],
+            Pos(0, 0, BOTTOM_HEIGHT + MIDDLE_HEIGHT) * parts["top"],
+        ]
+    )
+
+
+if __name__ == "__main__":
+    for key, block in blocks().items():
+        export_all(block, __file__, f"{NAME}-{key}")
+    export_all(build(), __file__, f"{NAME}-assembled")
