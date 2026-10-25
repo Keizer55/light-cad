@@ -4,5 +4,8 @@ build123d==0.13.0
 # Render para el agente (scripts/render.py); ya llegaba con ocp-vscode, se fija porque se usa directo
 pillow==13.0.0
 
-# Visor opcional (extensión de VS Code "OCP CAD Viewer" o visor independiente en el navegador)
+# Extensión de VS Code "OCP CAD Viewer"; desde 4.2 el visor en el navegador vive en ocp_viewer
 ocp-vscode==4.2.0
+
+# Visor 3D en el navegador (scripts/view.py y el panel de vista previa de preview_start)
+ocp_viewer==1.2.0

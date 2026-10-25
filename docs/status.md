@@ -1,9 +1,9 @@
 # Estado
 
-> **2026-10-24** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
+> **2026-10-25** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
 > y auditoría de seguridad hecha (2 bajas, corregidas). Render para el agente listo
-> (`scripts/render.py`, decidido con el probe `agent-render`); siguen el visor y el helper de medidas.
-> El plan completo, en [roadmap.md](roadmap.md).
+> (`scripts/render.py`, decidido con el probe `agent-render`) y visor en el navegador listo
+> (`scripts/view.py`); sigue el helper de medidas. El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
 mismo commit que cierra o abre un hito.
@@ -13,7 +13,7 @@ mismo commit que cierra o abre un hito.
 | | Hito | Cerrado | Cómo se verificó |
 | --- | --- | --- | --- |
 | ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
-| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Faltan visor y helper de medidas |
+| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Falta el helper de medidas |
 | 🔲 | Fase 2 — Calibrar mi impresora | | |
 | 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
 | 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
@@ -38,7 +38,14 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
 5. ✅ 2026-10-24 · `scripts/render.py <pieza>` deja 4 PNG en `artifacts/renders/<pieza>/`. Los de
    `example-box` son idénticos píxel a píxel a los del método A del probe, que el agente ciego
    describió bien (agujero centrado, chaflán en todas las aristas). Test en `tests/test_render.py`.
-6. Visor: instalar `ocp_viewer`, fijarlo en `requirements.txt` y añadir `.claude/launch.json`.
+6. ✅ 2026-10-25 · Visor: `ocp_viewer==1.2.0` fijado en `requirements.txt`, `.claude/launch.json`
+   para `preview_start` y `scripts/view.py <pieza>` (con `load_part` extraído a `common/parts.py`).
+   Verificado con un navegador real (Chrome headless por CDP, capturas en `artifacts/verify/`):
+   `example-box` se ve con el agujero centrado y el chaflán en las aristas, y un arrastre cambia
+   el 11,6 % de los píxeles (gira); sin página abierta reintenta 5 veces y sale con error. El
+   comando de `launch.json` sirve `/viewer` con 200 en `127.0.0.1:3939` y el servidor escucha solo
+   en esa dirección; el propio panel de `preview_start` no se pudo ejecutar desde aquí.
+   `/security-review` (2026-10-25) encontró que `ocp_viewer` no comprueba el origen del WebSocket y deja a cualquier cliente escribir un fichero en la ruta que quiera (mensaje `screenshot`): una web abierta en el navegador podía escribir en disco con el visor corriendo. Mitigado con `scripts/viewer_server.py` (solo el origen propio y localhost; ver decisions.md), que usan `view.py` y `launch.json`; `tests/test_viewer_server.py` lo comprueba con el servidor real y la prueba de concepto ya no escribe nada. `view.py --stop` solo termina el pid si sigue siendo el visor.
 7. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.
 8. Cerrar la fase 1: actualizar este fichero y `roadmap.md`.
 

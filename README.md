@@ -3,8 +3,9 @@
 > Piezas pequeñas para impresión 3D diseñadas como código (Python + build123d), y un banco de
 > pruebas para ver hasta dónde puede diseñarlas un LLM en lugar de hacerlas a mano en Fusion 360.
 
-**Estado** (2026-10-24): fase 1 en curso (verificación automática). Claude ya puede ver las
-piezas que diseña con `scripts/render.py`. El estado al día está en
+**Estado** (2026-10-25): fase 1 en curso (verificación automática). Claude ya puede ver las
+piezas que diseña con `scripts/render.py` y el usuario, girarlas en el navegador con
+`scripts/view.py`. El estado al día está en
 [docs/status.md](docs/status.md) y el plan en [docs/roadmap.md](docs/roadmap.md).
 
 ---
@@ -90,8 +91,13 @@ IA" del README de la pieza.
 
 ### 4. Tú lo revisas y decides imprimir
 
-Claude te enseña los renders y las medidas. Si quieres girarla en 3D, ábrela en el visor de
-VS Code ("OCP CAD Viewer"). Para cambiar algo, pídelo con palabras ("el agujero 2 mm más a la
+Claude te enseña los renders y las medidas. Si quieres girarla en 3D, ábrela en el visor:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\view.py <pieza>
+```
+
+Para cambiar algo, pídelo con palabras ("el agujero 2 mm más a la
 izquierda") o con otro dibujo.
 
 ### 5. Imprimir
@@ -119,6 +125,7 @@ está terminada cuando cumple todas sus medidas críticas.
 common/              utilidades compartidas
   export.py          exportación a STEP y STL (export_all)
   tolerances.py      tolerancias de impresión FDM: holguras, agujeros, paredes mínimas
+  parts.py           carga el build() de una pieza de projects/ (load_part)
 projects/            una carpeta por pieza
   _template/         plantilla: README con la especificación + part.py
   example-box/
@@ -126,17 +133,27 @@ projects/            una carpeta por pieza
     exports/         STEP/STL generados (no se versionan)
 scripts/
   render.py          4 vistas PNG de una pieza, para que Claude la vea
+  view.py            visor 3D en el navegador de una pieza (ocp_viewer)
+  viewer_server.py   el servidor del visor, limitado a su propio origen y a localhost
   probes/            harness de cada probe
-tests/               cada pieza construye un sólido válido; common/ y el render funcionan
+tests/               cada pieza construye un sólido válido; common/, el render y el visor funcionan
 docs/                estado, roadmap, decisiones, probes
 ```
 
 Un script de pieza define sus parámetros arriba, una función `build()` que devuelve el sólido y,
 al ejecutarse, exporta con `common.export.export_all`. Los tests importan `build()` sin exportar.
 
-**Visor**: la extensión de VS Code "OCP CAD Viewer" muestra la pieza con `from ocp_vscode import
-show; show(part)`. El visor independiente en el navegador ya no viene en `ocp_vscode` 4.2 (pasó
-al paquete `ocp_viewer`); montarlo es una tarea de la fase 1.
+**Visor**: `python scripts/view.py <pieza>` envía la pieza al visor 3D del navegador, donde se
+gira arrastrando. Arranca el servidor si nadie lo está escuchando y lo deja corriendo solo en
+`http://127.0.0.1:3939` (nunca en `0.0.0.0`); `scripts/view.py --stop` lo para, y `--no-open`
+evita abrir otra pestaña cuando la página ya está abierta. En Claude Code, `preview_start` con
+`.claude/launch.json` levanta el mismo visor en el panel de vista previa. Los dos usan
+`scripts/viewer_server.py`, que solo deja abrir el WebSocket a la página del propio visor:
+`ocp_viewer` no comprueba el origen y cualquier web abierta en el navegador podría escribir
+ficheros en disco mientras el visor corre. No lo sustituyas por `python -m ocp_viewer`. El servidor de
+`python -m ocp_vscode` ya no sirve para esto: desde `ocp_vscode` 4.2 el visor del navegador vive
+en el paquete `ocp_viewer`. La extensión de VS Code "OCP CAD Viewer" sigue sirviendo para mirar
+la pieza dentro del editor.
 
 ## Documentación
 

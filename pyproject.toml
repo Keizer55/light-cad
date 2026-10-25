@@ -17,5 +17,6 @@ extend-exclude = [".venv"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-# Los scripts de pieza añaden la raíz al sys.path antes de importar common/.
+# Los scripts de pieza y los de scripts/ añaden la raíz al sys.path antes de importar common/.
 "projects/**/*.py" = ["E402"]
+"scripts/**/*.py" = ["E402"]
