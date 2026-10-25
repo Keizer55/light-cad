@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import webbrowser
+from dataclasses import dataclass
 from pathlib import Path
 
 # Permite importar common/ al ejecutar el script directamente.
@@ -24,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ocp_viewer import show, status
 
-from common.parts import ROOT, load_part
+from common.parts import ROOT, load_assembly, load_part
 
 HOST = "127.0.0.1"  # solo localhost: el visor no se expone a la red
 PORT = 3939  # puerto fijo, el mismo que .claude/launch.json
@@ -34,14 +35,41 @@ LOG_DIR = ROOT / "artifacts" / "logs"
 LOG = LOG_DIR / "ocp-viewer.log"  # salida del servidor que arranca este script
 PID = LOG_DIR / "ocp-viewer.pid"
 DROPPED = "No browser registered"  # el servidor dice que el modelo no llegó a nadie
+REGISTERED = "Browser as viewer client registered"  # el servidor dice que una página se ha abierto
 
 START_TIMEOUT = 20  # s, a esperar a que el servidor abra el puerto
+PAGE_TIMEOUT = 30  # s, a esperar a que la pestaña recién abierta se registre en el servidor
 PROBE_TIMEOUT = 15  # s, a esperar a que el sistema diga qué proceso es un pid
 SEND_TIMEOUT = 1  # s, a esperar a que el servidor diga si ha descartado el modelo
 RENDER_TIMEOUT = 3  # s, a esperar a que el navegador pase a dibujar
 RETRY_DELAY = 1.5  # s, entre intentos mientras la página carga
 GRACE = 2  # s, margen para cargar la página cuando no vemos el log del servidor
 ATTEMPTS = 5  # intentos de envío
+
+
+@dataclass
+class Scene:
+    """Lo que se envía al visor: uno o varios objetos con su nombre y su aspecto."""
+
+    objects: list
+    names: list[str]
+    colors: list[str] | None = None
+    alphas: list[float] | None = None
+    explode: bool = False
+
+
+def make_scene(piece: str, script: str | None, explode: bool) -> Scene:
+    """Los bloques de la pieza por separado si su script define `assembly()`, o la pieza entera."""
+    assembly = load_assembly(piece, script)
+    if assembly is None:
+        if explode:
+            print(f"{piece} no define assembly(): no hay bloques que separar, la envío entera.")
+        return Scene([load_part(piece, script)], [piece])
+
+    names = list(assembly.shapes)
+    colors = [assembly.colors[name] for name in names] if assembly.colors else None
+    alphas = [assembly.alphas.get(name, 1.0) for name in names] if assembly.alphas else None
+    return Scene(list(assembly.shapes.values()), names, colors, alphas, explode)
 
 
 def viewer_up() -> bool:
@@ -109,6 +137,23 @@ def dropped_after(mark: int) -> bool:
         time.sleep(0.1)
 
 
+def wait_for_page(mark: int, timeout: float = PAGE_TIMEOUT) -> bool:
+    """Espera a que una página se registre en el servidor después del byte `mark` del log.
+
+    El servidor manda cada modelo a la última página registrada. Si se envía antes de que la
+    pestaña nueva se registre, lo recibe una pestaña vieja y la nueva se queda con el logo.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if REGISTERED.encode() in LOG.read_bytes()[mark:]:
+                return True
+        except OSError:
+            pass
+        time.sleep(0.2)
+    return False
+
+
 def rendered() -> bool:
     """¿El navegador ya ha dibujado algo (su estado deja de estar vacío)?"""
     deadline = time.monotonic() + RENDER_TIMEOUT
@@ -119,7 +164,7 @@ def rendered() -> bool:
     return False
 
 
-def push_part(part, piece: str, watching: bool, was_empty: bool) -> bool:
+def push_part(scene: Scene, watching: bool, was_empty: bool) -> bool:
     """Envía la pieza al visor hasta que algo confirma que hay un navegador detrás.
 
     `watching` es True cuando el log del servidor es nuestro: entonces se ve si el
@@ -132,7 +177,15 @@ def push_part(part, piece: str, watching: bool, was_empty: bool) -> bool:
             time.sleep(GRACE)
         mark = log_size()
         # progress="" apaga la barra de progreso de la teselación en la terminal.
-        show(part, port=PORT, names=[piece], progress="")
+        show(
+            *scene.objects,
+            port=PORT,
+            names=scene.names,
+            colors=scene.colors,
+            alphas=scene.alphas,
+            explode=True if scene.explode else None,
+            progress="",
+        )
 
         if watching:
             delivered = not dropped_after(mark)
@@ -185,12 +238,32 @@ def stop_viewer() -> None:
     print(f"Visor detenido (pid {pid}).")
 
 
+def deliver(scene: Scene, open_page: bool) -> bool:
+    """Abre la página (si se pide) y envía la pieza cuando hay una página que la reciba."""
+    watching = log_size() is not None
+    was_empty = not status(port=PORT)
+    mark = log_size() or 0
+
+    if open_page:
+        if not webbrowser.open(URL):
+            print(f"No he podido abrir el navegador; abre {URL} a mano.")
+        elif watching and not wait_for_page(mark):
+            print("La pestaña nueva tarda en cargar; envío la pieza igualmente.")
+
+    return push_part(scene, watching, was_empty)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("piece", nargs="?", help="carpeta de projects/, p. ej. example-box")
     parser.add_argument("--script", help="script de la pieza si la carpeta tiene más de uno")
     parser.add_argument(
         "--no-open", action="store_true", help="no abrir el navegador (la página ya está abierta)"
+    )
+    parser.add_argument(
+        "--explode",
+        action="store_true",
+        help="abrir el visor con la vista explosionada (si la pieza tiene varios bloques)",
     )
     parser.add_argument(
         "--stop", action="store_true", help="parar el visor que arrancó este script"
@@ -203,7 +276,7 @@ def main():
     if not args.piece:
         parser.error("falta la pieza, p. ej. example-box (o usa --stop)")
 
-    part = load_part(args.piece, args.script)
+    scene = make_scene(args.piece, args.script, args.explode)
 
     if not viewer_up():
         print("Arrancando el visor ...")
@@ -212,13 +285,8 @@ def main():
             raise SystemExit(
                 f"El visor no ha arrancado en {URL}; la salida está en {LOG.relative_to(ROOT)}"
             )
-    watching = log_size() is not None
-    was_empty = not status(port=PORT)
 
-    if not args.no_open and not webbrowser.open(URL):
-        print(f"No he podido abrir el navegador; abre {URL} a mano.")
-
-    if not push_part(part, args.piece, watching, was_empty):
+    if not deliver(scene, open_page=not args.no_open):
         raise SystemExit(
             f"No hay ninguna página del visor en {URL}. "
             "Ábrela (o quita --no-open) y vuelve a ejecutar el comando."

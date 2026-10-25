@@ -78,3 +78,19 @@ def test_stop_does_not_kill_a_reused_pid(tmp_path, monkeypatch, capsys):
     finally:
         other.kill()
         other.wait(timeout=10)
+
+
+def test_scene_of_a_multi_block_piece_has_one_named_object_per_block():
+    scene = load_view().make_scene("lamp-truncated-triangle", None, explode=True)
+    assert scene.names == ["bottom", "middle", "top"]
+    assert len(scene.objects) == 3
+    assert scene.explode
+    assert scene.alphas[scene.names.index("middle")] < 1.0  # el central es translúcido
+
+
+def test_scene_of_a_single_piece_is_the_whole_piece(capsys):
+    scene = load_view().make_scene("example-box", None, explode=True)
+    assert scene.names == ["example-box"]
+    assert len(scene.objects) == 1
+    assert not scene.explode
+    assert "no define assembly()" in capsys.readouterr().out

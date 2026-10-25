@@ -55,6 +55,10 @@ SLOT_PITCH = 12.0  # mm, distancia entre ranuras de una misma cara
 
 NAME = "lamp-truncated-triangle"  # nombre base de los archivos exportados
 
+# Cómo se ve cada bloque en el visor (scripts/view.py): el central es el de PLA translúcido.
+VIEW_COLORS = {"bottom": "#a9b1b8", "middle": "#ffd166", "top": "#a9b1b8"}
+VIEW_ALPHAS = {"bottom": 1.0, "middle": 0.45, "top": 1.0}
+
 # Al desplazar una pared hacia dentro `d`, cada lado del hexágono de ángulos de 120° se acorta
 # 2 d / tan(60°).
 _SHRINK = 2 / math.sqrt(3)
@@ -143,16 +147,19 @@ def blocks():
     return {"bottom": build_bottom(), "middle": build_middle(), "top": build_top()}
 
 
+def assembly():
+    """Los tres bloques por separado, cada uno en su posición de montaje."""
+    parts = blocks()
+    return {
+        "bottom": parts["bottom"],
+        "middle": Pos(0, 0, BOTTOM_HEIGHT) * parts["middle"],
+        "top": Pos(0, 0, BOTTOM_HEIGHT + MIDDLE_HEIGHT) * parts["top"],
+    }
+
+
 def build():
     """Devuelve el conjunto montado sin exportar; los tests lo llaman directamente."""
-    parts = blocks()
-    return Compound(
-        [
-            parts["bottom"],
-            Pos(0, 0, BOTTOM_HEIGHT) * parts["middle"],
-            Pos(0, 0, BOTTOM_HEIGHT + MIDDLE_HEIGHT) * parts["top"],
-        ]
-    )
+    return Compound(list(assembly().values()))
 
 
 if __name__ == "__main__":

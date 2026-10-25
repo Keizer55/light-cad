@@ -129,6 +129,7 @@ Desde la raíz del repo, en PowerShell. `<pieza>` es el nombre de la carpeta de 
 | Generar STL y STEP | `.\.venv\Scripts\python.exe projects\<pieza>\part.py` |
 | Ver la pieza en 4 PNG (lo que mira Claude) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
 | Girarla en 3D en el navegador | `.\.venv\Scripts\python.exe scripts\view.py <pieza>` |
+| Ver los bloques de una pieza separados (vista explosionada) | `.\.venv\Scripts\python.exe scripts\view.py <pieza> --explode` |
 | Parar el visor | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
 | Comprobar que las piezas construyen | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
@@ -137,9 +138,18 @@ Desde la raíz del repo, en PowerShell. `<pieza>` es el nombre de la carpeta de 
 
 `python scripts/view.py <pieza>` envía la pieza al visor 3D del navegador, donde se gira
 arrastrando. Arranca el servidor si nadie lo está escuchando y lo deja corriendo solo en
-`http://127.0.0.1:3939` (nunca en `0.0.0.0`); `--stop` lo para, y `--no-open` evita abrir otra
-pestaña cuando la página ya está abierta. En Claude Code, `preview_start` con
-`.claude/launch.json` levanta el mismo visor en el panel de vista previa.
+`http://127.0.0.1:3939` (nunca en `0.0.0.0`). Cada ejecución abre una pestaña nueva y manda la
+pieza a esa, la más reciente: las pestañas viejas se quedan con lo que tenían y puedes cerrarlas.
+`--no-open` evita abrir otra cuando ya tienes la página abierta, y `--stop` para el visor. En
+Claude Code, `preview_start` con `.claude/launch.json` levanta el mismo visor en el panel de
+vista previa.
+
+**Piezas de varios bloques.** Si el script de la pieza define `assembly()` (un diccionario
+`{nombre: sólido}` con cada bloque en su posición de montaje) y, opcionalmente, `VIEW_COLORS` y
+`VIEW_ALPHAS`, el visor los enseña como objetos separados, cada uno con su color; el de PLA
+translúcido, con transparencia. Con `--explode` se abre con la herramienta de explosión
+activada: el control `E` de abajo a la derecha separa los bloques, y el botón de reproducir lo
+anima. Hoy lo usa la lámpara (`projects/lamp-truncated-triangle/`).
 
 Los dos usan `scripts/viewer_server.py`, que solo deja abrir el WebSocket a la página del propio
 visor: `ocp_viewer` no comprueba el origen y cualquier web abierta en el navegador podría
