@@ -66,7 +66,9 @@ def start_viewer() -> int:
         kwargs["start_new_session"] = True
     with LOG.open("ab") as log:
         process = subprocess.Popen(
-            [sys.executable, str(SERVER), "--host", HOST, "--port", str(PORT)],
+            # -u: sin búfer, o el aviso "No browser registered" no llega al log a tiempo y un
+            # modelo descartado se da por enviado.
+            [sys.executable, "-u", str(SERVER), "--host", HOST, "--port", str(PORT)],
             stdout=log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,

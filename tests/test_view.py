@@ -31,6 +31,29 @@ def test_viewer_url_is_localhost():
     assert view.URL.startswith("http://127.0.0.1:")
 
 
+def test_viewer_starts_unbuffered_so_dropped_models_are_seen(tmp_path, monkeypatch):
+    view = load_view()
+    started = []
+
+    class FakeProcess:
+        pid = 1
+
+    def fake_popen(cmd, **kwargs):
+        started.append(cmd)
+        return FakeProcess()
+
+    monkeypatch.setattr(view, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(view, "LOG", tmp_path / "ocp-viewer.log")
+    monkeypatch.setattr(view, "PID", tmp_path / "ocp-viewer.pid")
+    monkeypatch.setattr(view.subprocess, "Popen", fake_popen)
+
+    view.start_viewer()
+
+    (cmd,) = started
+    assert cmd[1] == "-u"  # sin búfer: el log tiene que enseñar "No browser registered" al momento
+    assert Path(cmd[2]) == view.SERVER
+
+
 def test_stop_without_pid_says_so(tmp_path, monkeypatch, capsys):
     view = load_view()
     monkeypatch.setattr(view, "PID", tmp_path / "ocp-viewer.pid")
