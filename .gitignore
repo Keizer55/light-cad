@@ -50,6 +50,9 @@ desktop.ini
 $RECYCLE.BIN/
 
 # --- Claude: lo local de cada máquina ---
+# Skills de terceros: 27 MB de ejemplos y tests. Se restauran desde skills-lock.json
+# con `npx skills experimental_install`.
+.claude/skills/anatomy/
 .claude/settings.local.json
 .claude/worktrees/
 light-cad.code-workspace

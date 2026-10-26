@@ -135,6 +135,10 @@ bloque se imprime con el borde abierto en la cama. Hay dos salidas, a decidir al
 de árbol bajo la placa, o cambiar el modelo por una placa con tres brazos. No lo he hecho porque
 es una decisión de impresión que conviene tomar con la pieza delante.
 
+## Ilustración de montaje
+
+[`ilustracion/build.mjs`](ilustracion/build.mjs) genera una página interactiva (`artifacts/anatomy/lamp-truncated-triangle/lamp.html`, no va a git) con la lámpara montada y los cinco pasos de montaje, en fondo oscuro y claro, para enseñarla a los compañeros. Se dibuja a partir de las medidas de esta especificación, no del CAD, y lo estimado (⚠️) o propuesto (❓) sale marcado como provisional en la propia página. Se regenera con `node projects/lamp-truncated-triangle/ilustracion/build.mjs` (necesita la skill `anatomy`: `npx skills experimental_install`).
+
 ## Preguntas abiertas
 
 1. **Revisa los renders** (`python scripts\render.py lamp-truncated-triangle`, o el visor con
@@ -144,6 +148,8 @@ es una decisión de impresión que conviene tomar con la pieza delante.
 3. **Altura real de la bombilla sobre el casquillo**, cuando tengas la bombilla: enróscala y mide
    de la boca del casquillo a la punta. Trabajo con 110 mm.
 4. **Bombilla de 5 W**: ¿la compras? Reduce el calor y deja de ser un problema para el PLA.
+5. **El enchufe no cabe por el agujero de la placa** (detectado el 2026-10-26 al dibujar el montaje): el casquillo se baja desde arriba y su cable ya va pegado a la rosca, así que el cable con el enchufe moldeado tendría que pasar por el agujero de Ø10,3 antes que la rosca. Opciones: una ranura en la placa que llegue desde el borde hasta el agujero, o comprobar si el casquillo real se puede desmontar y sacar el cable.
+6. **La punta de la bombilla queda en el bloque opaco** (detectado el 2026-10-26): con la bombilla a ≈ 228 mm y el bloque central acabando en 195, el globo (su parte más ancha, a ≈ 193 mm) queda a caballo entre el bloque translúcido y el superior. Para que luzca entera a través del PLA translúcido, el central debería acabar hacia 230 mm (≈ 180 de alto).
 
 ## Impresiones
 
