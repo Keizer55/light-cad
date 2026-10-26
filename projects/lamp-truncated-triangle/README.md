@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| **Estado** | 🚧 modelo v1 hecho el 2026-10-25 (3 bloques que construyen y pasan los tests); pendiente de tu revisión y de imprimir |
+| **Estado** | 🚧 modelo v2 hecho el 2026-10-26 (placa más baja, planta más ancha y medidas de la bombilla de tu boceto; construye y pasa los tests); pendiente de tu revisión y de imprimir. El v1 del 2026-10-25 queda en el historial de git |
 | **Diseño** | IA (Claude + build123d) |
 | **Script** | [`part.py`](part.py) |
 
@@ -19,6 +19,11 @@ Fotos del casquillo real, que es lo que hay que sujetar:
 - [`foto-casquillo-rosca.jpg`](foto-casquillo-rosca.jpg): el casquillo con su rosca fina en el
   extremo del cable y la tuerca moleteada que se enrosca en ella.
 - [`foto-casquillo-regla.jpg`](foto-casquillo-regla.jpg): el casquillo junto a una regla.
+- [`foto-bombilla-casquillo-regla.jpg`](foto-bombilla-casquillo-regla.jpg) (2026-10-26): la bombilla
+  ya enroscada en el casquillo, junto a una regla.
+- [`boceto-bombilla-casquillo-cotas.jpg`](boceto-bombilla-casquillo-cotas.jpg) (2026-10-26): tus cotas
+  de esa misma pieza: bombilla 9 cm, casquillo 6 cm, tuerca 2 cm, casquillo de 4 cm de diámetro y
+  el globo de la bombilla con una cota vertical que se lee "6 cm".
 - [`foto-casquillo-anuncio-modelos.avif`](foto-casquillo-anuncio-modelos.avif), [`foto-casquillo-anuncio-cotas.avif`](foto-casquillo-anuncio-cotas.avif) y
   [`foto-casquillo-anuncio-ficha.png`](foto-casquillo-anuncio-ficha.png): fotos y ficha del anuncio (E27 sin bombilla, cable de 180 cm).
 
@@ -37,11 +42,11 @@ calor por ranuras. Se enciende con el interruptor del cable.
 
 | Medida | Valor (mm) | Tolerancia (mm) | Por qué es crítica | Estado |
 | --- | --- | --- | --- | --- |
-| Altura bloque inferior | 50 | ± 0,5 (propuesta) | Hueco de la tuerca bajo la placa | ✅ boceto |
-| Altura bloque central | ≈ 145 (el boceto decía 100) | ± 0,5 (propuesta) | La bombilla entera queda dentro del bloque translúcido | ❓ propuesta mía |
-| Altura bloque superior | 50 | ± 0,5 (propuesta) | Aloja la punta de la bombilla y las ranuras | ✅ boceto |
-| Altura total | ≈ 245 | | Que quepa la bombilla A70; ver "Espacio para la bombilla" | ⚠️ estimada |
-| Lado largo de la planta (×3) | 100 (el boceto decía 90) | ± 0,5 (propuesta) | Más separación entre la bombilla y la pared | ✅ tú ("más grande"), ❓ valor propuesta mía |
+| Altura bloque inferior | 38 (`PLATE` 4 + tuerca 20 + 14 para que el cable gire) | ± 0,5 (propuesta) | Hueco de la tuerca bajo la placa | ❓ propuesta mía (el boceto decía 50) |
+| Altura bloque central | 162 (casquillo 60 + bombilla 90 + 12 de aire) | ± 0,5 (propuesta) | La bombilla entera queda dentro del bloque translúcido | ❓ propuesta mía (el boceto decía 100) |
+| Altura bloque superior | 50 | ± 0,5 (propuesta) | Cierra la lámpara y lleva las ranuras | ✅ boceto |
+| Altura total | 250 | | Suma de los tres bloques | ⚠️ depende de la bombilla y el casquillo |
+| Lado largo de la planta (×3) | 110 (el boceto decía 90; el v1, 100) | ± 0,5 (propuesta) | Más separación entre la bombilla y la pared | ✅ tú ("más ancha"), ❓ valor propuesta mía |
 | Lado del corte de cada esquina (×3) | 30 | ± 0,5 (propuesta) | Forma de la planta | ✅ tú |
 | Pared de los bloques | 2 | | Aguanta la pared y deja pasar luz en el bloque translúcido | ✅ tú |
 | Rosca del casquillo, la que atraviesa la placa | Ø 10 | agujero a `hole_diameter(10)` = 10,3 | El casquillo queda pinzado entre su cuerpo y la tuerca | ✅ tú, ✅ foto |
@@ -49,27 +54,51 @@ calor por ranuras. Se enciende con el interruptor del cable.
 | Tuerca moleteada, largo | 20 | | Cuánto hueco hay que dejar bajo la placa | ✅ tú |
 | Rosca libre sobre el cuerpo | ≈ 15 | | Grosor máximo de la placa más lo que muerde la tuerca | ⚠️ foto |
 | Grosor de la placa | 4 | ± 0,2 (propuesta) | Menos que la rosca libre, y aguanta el casquillo y la bombilla | ❓ propuesta mía |
-| Longitud del casquillo (sin la rosca) | ≈ 70 | | Altura que ocupa dentro de la lámpara | ✅ tú, ⚠️ foto (7,0–7,1 cm con la regla) |
-| Diámetro del cuerpo del casquillo | 38 | | Hueco donde se aloja | ✅ tú (el del anuncio), ⚠️ sin calibre |
-| Bombilla | E27, A70: Ø 70 × 130, 15 W, RGB wifi | | Altura total y calor | ✅ tú (anuncio) |
-| Bombilla fuera del casquillo | ≈ 105–110 | | Altura total | ⚠️ estimada: 130 menos 20–25 mm de casquillo E27 |
+| Longitud del casquillo (de la boca a la cúpula) | 60 | | Altura que ocupa dentro de la lámpara | ✅ boceto 2026-10-26; la foto antigua daba 70 y la nueva 62–66 |
+| Diámetro del cuerpo del casquillo | 40 | | Hueco donde se aloja | ✅ boceto 2026-10-26; el anuncio decía 38 |
+| Bombilla fuera del casquillo | 90 | | Altura del bloque central | ✅ tú, confirmado el 2026-10-26 (la foto con regla la hacía parecer más larga) |
+| Ancho del globo de la bombilla | 60 | | Aire entre el globo y la pared | ✅ tú, confirmado el 2026-10-26 (el anuncio decía A70 y la foto lo hace parecer más ancho) |
+| Bombilla: potencia | 15 W (anuncio) | | Calor | ❓ mira la etiqueta de la bombilla real |
 
-La planta es un hexágono de lados alternos 100 y 30 mm. Equivale a un triángulo de 160 mm de lado
-con las esquinas cortadas 30 mm. El círculo máximo que cabe dentro mide unos 92,4 mm; con paredes
-de 2 mm quedan unos 88,4 mm útiles, es decir, unos 9 mm de aire a cada lado de la bombilla.
+La planta es un hexágono de lados alternos 110 y 30 mm. Equivale a un triángulo de 170 mm de lado
+con las esquinas cortadas 30 mm. El círculo máximo que cabe dentro mide unos 98,1 mm; con paredes
+de 2 mm quedan unos 94,1 mm útiles, es decir, unos 17 mm de aire a cada lado de un globo de 60 mm.
+
+### Bombilla enroscada en el casquillo (2026-10-26)
+
+Tu boceto y la foto con regla no coinciden del todo. La foto no se puede leer con exactitud: la
+regla está sobre la mesa y la bombilla más cerca de la cámara, así que a esas cotas hay que
+sumarles un 5–10 % de aumento. Por eso van como rango.
+
+| Medida (mm) | Tu boceto | Foto con regla (rango) | README anterior |
+| --- | --- | --- | --- |
+| Bombilla fuera del casquillo | 90 (confirmado) | 100–108 | ≈ 105–110 ⚠️ |
+| Ancho del globo | 60 (confirmado) | 67–72 | 70 (A70, anuncio) |
+| Cuerpo del casquillo, de la boca a la cúpula | 60 | 62–66 | ≈ 70 ⚠️ |
+| Tuerca moleteada | 20 | 18–19 | 20 ✅ |
+| Diámetro del casquillo | 40 | 36–39 | 38 ⚠️ |
+
+El v2 se diseña con las cotas de tu boceto (decidido el 2026-10-26). El ancho del globo (60) y la
+bombilla fuera del casquillo (90) los confirmaste tú: la foto los hacía parecer mayores porque la
+bombilla está más cerca de la cámara que la regla.
 
 ### Disposición propuesta (a confirmar)
 
 - El bloque inferior es una caja hueca **abierta por abajo**, con una **placa** en su cara
-  superior. El casquillo apoya sobre la placa, con su rosca de Ø 10 atravesándola hacia abajo, y
-  la tuerca moleteada se aprieta desde dentro de la caja. No hay que imprimir ninguna rosca.
+  superior. El casquillo apoya sobre la placa por la cúpula, con su rosca de Ø 10 atravesándola
+  hacia abajo, y la tuerca moleteada se aprieta desde dentro de la caja. No hay que imprimir
+  ninguna rosca.
 - La tuerca ya va montada en el cable: se desenrosca y se desliza, así que el enchufe no tiene
-  que pasar por ningún agujero. Mide 20 mm de largo y Ø 14: bajo la placa sobra sitio en los 50 mm
-  del bloque.
-- El cable sale por una **ranura abierta** en el borde inferior del bloque, como en el boceto.
-- **Bloque central más alto que en el boceto (≈ 145)**: con la bombilla A70 el globo queda casi
-  entero por encima de los 100 mm del boceto. Si el bloque translúcido es el de 100, la luz
-  brillaría sobre todo a través del bloque superior, que es opaco.
+  que pasar por ningún agujero. Mide 20 mm de largo y Ø 14.
+- **Bloque inferior más bajo (38 mm, antes 50)**: la placa baja hasta lo justo para alojar la
+  tuerca (20) y que el cable gire hacia la ranura (14 por debajo de la tuerca), más los 4 mm de
+  placa. El casquillo queda 12 mm más abajo y la bombilla, más centrada.
+- **Entrada del cable**: un corte de 8 mm de ancho, de arriba abajo, en la cara larga del frente,
+  que sigue por la placa hasta el agujero. El cable entra de lado, antes de bajar el casquillo (el
+  enchufe no cabe por el agujero de Ø10,3), y queda en los 12 mm de abajo. El reborde de unión lleva
+  el mismo hueco.
+- **Bloque central más alto que en el boceto (162)**: abarca el casquillo (60), la bombilla (90)
+  y 12 mm de aire sobre la punta, así que la bombilla entera luce a través del PLA translúcido.
 - **Ventilación**: ranuras verticales en las caras del bloque superior, en la parte alta.
   Propuesta de partida: 3 mm de ancho, número y largo por decidir al ver el render.
 
@@ -80,7 +109,7 @@ de 2 mm quedan unos 88,4 mm útiles, es decir, unos 9 mm de aire a cada lado de 
 | Bloque inferior con el central | A presión (primera versión): saliente que entra en el otro bloque | `CLEARANCE_PRESS` (0,1 por lado) |
 | Bloque central con el superior | A presión (primera versión) | `CLEARANCE_PRESS` (0,1 por lado) |
 | Rosca de Ø 10 del casquillo con la placa | Agujero pasante, la tuerca aprieta | `hole_diameter(10)` |
-| Cable, con el enchufe ya moldeado | Ranura abierta en el borde inferior | ❓ ancho = diámetro del cable + holgura |
+| Cable, con el enchufe ya moldeado | Corte vertical en la pared del frente y canal por la placa hasta el agujero | ❓ ancho = diámetro del cable + holgura |
 
 ### Impresión
 
@@ -90,29 +119,29 @@ de 2 mm quedan unos 88,4 mm útiles, es decir, unos 9 mm de aire a cada lado de 
 | **Material** | PLA. El bloque central, PLA translúcido |
 | **Orientación** | Central: de pie, como en el montaje. Superior: boca abajo (el techo en la cama), con el reborde hacia arriba. Inferior: ver "Riesgo de impresión" |
 | **Soportes** | Ninguno en el central ni en el superior. El inferior, ver "Riesgo de impresión" |
-| **Tamaño máximo** | Cabe: la planta de 160 mm de lado y el bloque más alto (≈ 145 mm) están dentro de 256 mm |
+| **Tamaño máximo** | Cabe: la planta de 140 × 121 mm y el bloque más alto (162 mm) están dentro de 256 mm |
 
 ### Restricciones y notas
 
 - **Solo bombilla LED.** Las ranuras del bloque superior sacan el calor.
-- **Espacio para la bombilla.** El casquillo apoya sobre la placa, a 50 mm, y llega a unos 120. Un
-  casquillo E27 mide unos 25–27 mm de largo (catálogo Philips/Vitrite, orientativo), así que de la
-  A70 de 130 mm sobresalen unos 105–110. La punta queda a unos 230 mm; con 10 mm de aire y 3 mm de
-  tapa, la lámpara mide **unos 245 mm**, no los 200 del boceto. Son cuentas estimadas: se
-  sustituyen midiendo con la bombilla puesta. La A70 cabe en la planta (Ø 70 en unos 88 mm útiles).
-- **Calor.** Una bombilla de 15 W en una caja cerrada es lo más delicado del diseño: el PLA se
-  ablanda hacia 55–60 °C. Hemos ampliado la planta (unos 9 mm de aire a cada lado) y habrá
-  ranuras, pero conviene una bombilla de menos potencia (unos 9 W o menos) o PETG. Hay que probarla
-  encendida y tocar el cuerpo de la lámpara a los 15–20 minutos antes de dejarla sola.
+- **Espacio para la bombilla.** El casquillo apoya sobre la placa, a 38 mm, y su boca queda a 98.
+  La bombilla sobresale 90, así que la punta llega a 188; con 12 mm de aire el bloque central acaba
+  en 200 y la lámpara mide **250 mm**. Son las cotas de tu boceto: se sustituyen midiendo con
+  calibre. El globo de 60 mm cabe en la planta con unos 17 mm de aire a cada lado.
+- **Calor.** No sé la potencia de la bombilla real (el anuncio decía 15 W, de una A70): en una caja
+  cerrada es lo más delicado del diseño, porque el PLA se ablanda hacia 55–60 °C. Hay ranuras y
+  aire a los lados, pero conviene una bombilla de menos potencia (unos 9 W o menos) o PETG. Hay que
+  probarla encendida y tocar el cuerpo de la lámpara a los 15–20 minutos antes de dejarla sola.
 - La corriente de red la lleva el casquillo comercial; los bloques solo lo sujetan. El cable no
   debe quedar tirando del casquillo: la ranura del bloque lo sujeta.
 
-## Modelo v1
+## Modelo v2
 
 `part.py` genera los tres bloques por separado (STL y STEP en `exports/`, que no va a git) y el
-conjunto montado. Alturas confirmadas: 50 + 145 + 50 = 245 mm, planta de lado largo 100 y corte
-30. Los 5 W son una posibilidad tuya: el diseño sirve para cualquier bombilla de hasta Ø 70 y
-130 mm.
+conjunto montado. Alturas: 38 + 162 + 50 = 250 mm, planta de lado largo 110 y corte 30. Las alturas
+salen de las medidas del casquillo y la bombilla (`SOCKET_LENGTH`, `BULB_OUT`, `NUT_LENGTH`...), y
+`tests/test_lamp_truncated_triangle.py` comprueba que la punta queda dentro del bloque translúcido,
+que la tuerca cabe bajo la placa sin tapar la ranura y que el globo tiene al menos 15 mm de aire.
 
 Detalles que he decidido yo para tener un primer modelo, y que se cambian con un número en
 `part.py`:
@@ -121,7 +150,9 @@ Detalles que he decidido yo para tener un primer modelo, y que se cambian con un
 | --- | --- | --- |
 | Reborde de unión a presión | 1,2 de grosor, sobresale 8, holgura 0,1 por lado | `LIP_WALL`, `LIP_HEIGHT`, `CLEARANCE_PRESS` |
 | Grosor de la placa | 4 | `PLATE` |
-| Ranura del cable | 8 de ancho × 12 de alto, en la cara larga del frente | `CABLE_SLOT_WIDTH`, `CABLE_SLOT_HEIGHT` |
+| Aire sobre la punta de la bombilla | 12 | `AIR_ABOVE_BULB` |
+| Hueco bajo la tuerca para el giro del cable | 14 | `CABLE_DROP` |
+| Entrada del cable | Corte de 8 de ancho, de arriba abajo, en la cara larga del frente y por la placa hasta el agujero; el cable reposa en los 12 de abajo | `CABLE_SLOT_WIDTH`, `CABLE_SLOT_HEIGHT` |
 | Ranuras de ventilación | 5 por cara larga (15 en total), 3 × 30, a 14 mm del borde del bloque superior | `SLOT_*` |
 | Techo del bloque superior | 3 | `ROOF` |
 
@@ -137,6 +168,8 @@ es una decisión de impresión que conviene tomar con la pieza delante.
 
 ## Ilustración de montaje
 
+[`ilustracion/compuerta.mjs`](ilustracion/compuerta.mjs) dibuja el antes y el después de la entrada del cable (`artifacts/anatomy/lamp-truncated-triangle/antes-despues.html`).
+
 [`ilustracion/build.mjs`](ilustracion/build.mjs) genera una página interactiva (`artifacts/anatomy/lamp-truncated-triangle/lamp.html`, no va a git) con la lámpara montada y los cinco pasos de montaje, en fondo oscuro y claro, para enseñarla a los compañeros. Se dibuja a partir de las medidas de esta especificación, no del CAD, y lo estimado (⚠️) o propuesto (❓) sale marcado como provisional en la propia página. Se regenera con `node projects/lamp-truncated-triangle/ilustracion/build.mjs` (necesita la skill `anatomy`: `npx skills experimental_install`).
 
 ## Preguntas abiertas
@@ -145,11 +178,13 @@ es una decisión de impresión que conviene tomar con la pieza delante.
    `scripts\view.py lamp-truncated-triangle`): forma de la planta, las ranuras y la ranura del
    cable.
 2. **Ancho real del cable** con calibre: la ranura es de 8 mm y es una suposición.
-3. **Altura real de la bombilla sobre el casquillo**, cuando tengas la bombilla: enróscala y mide
-   de la boca del casquillo a la punta. Trabajo con 110 mm.
+3. ✅ **Bombilla fuera del casquillo y ancho del globo**: confirmados el 2026-10-26, 90 y 60 mm. La
+   foto con regla daba algo más por estar la bombilla más cerca de la cámara.
 4. **Bombilla de 5 W**: ¿la compras? Reduce el calor y deja de ser un problema para el PLA.
-5. **El enchufe no cabe por el agujero de la placa** (detectado el 2026-10-26 al dibujar el montaje): el casquillo se baja desde arriba y su cable ya va pegado a la rosca, así que el cable con el enchufe moldeado tendría que pasar por el agujero de Ø10,3 antes que la rosca. Opciones: una ranura en la placa que llegue desde el borde hasta el agujero, o comprobar si el casquillo real se puede desmontar y sacar el cable.
-6. **La punta de la bombilla queda en el bloque opaco** (detectado el 2026-10-26): con la bombilla a ≈ 228 mm y el bloque central acabando en 195, el globo (su parte más ancha, a ≈ 193 mm) queda a caballo entre el bloque translúcido y el superior. Para que luzca entera a través del PLA translúcido, el central debería acabar hacia 230 mm (≈ 180 de alto).
+5. ✅ **El enchufe no cabía por el agujero de la placa** (detectado el 2026-10-26 al dibujar el montaje): el casquillo se baja desde arriba y su cable va pegado a la rosca, así que el enchufe moldeado tendría que haber pasado por el agujero de Ø10,3 antes que la rosca. El v2 abre un corte de 8 mm desde la pared del frente hasta el agujero: el cable entra de lado y el casquillo baja después (dibujo en `antes-despues.html`).
+6. ✅ **La punta de la bombilla quedaba en el bloque opaco** (detectado el 2026-10-26): con la bombilla A70 el globo caía a caballo entre el bloque translúcido y el superior. El v2 lo resuelve con las medidas de tu boceto: la punta llega a 188 y el bloque central acaba en 200.
+7. **El casquillo apoya por la cúpula** (visto en la foto con regla): el cuerpo termina en una cúpula, no en una base plana, así que sobre la placa solo toca el cuello de la rosca y la tuerca lo aprieta contra ella. El modelo no hace asiento para la cúpula. Si al imprimir el casquillo baila o se inclina, la placa llevará un asiento cónico, que además lo bajaría otros 10–12 mm.
+8. **Giro del cable bajo la tuerca**: dejo 14 mm entre el fondo de la tuerca y el suelo del bloque para que el cable (Ø6, suposición) gire hacia la ranura. Pruébalo con el cable real: si no gira bien, `CABLE_DROP` sube y el bloque inferior crece lo mismo.
 
 ## Impresiones
 
@@ -170,3 +205,6 @@ corregir el script.
 | 4 | Fijar la bombilla A70 (Ø 70 × 130, 15 W) | Con ella la lámpara mide ≈ 245 mm, no 200; 15 W es mucho calor para PLA en caja cerrada | |
 | 5 | Planta más grande, tuerca de 20 mm, pared de 2 mm, Bambu A1 | Alargar el bloque superior dejaba el globo de la bombilla en un bloque opaco: la altura extra va al bloque central | |
 | 6 | Primer modelo `part.py` con los tres bloques | Construyó a la primera y pasó los tests; sin imprimir todavía. Previsto desde el diseño: el reborde se funde con la pared (con la holgura de 0,1 mm solo, quedaría suelto) y la placa puede necesitar soportes | |
+| 7 | Medidas de la bombilla enroscada (boceto y foto con regla); bajar el casquillo y ensanchar la planta | Las cotas del boceto y de la foto difieren hasta un 10 % y el boceto da una bombilla más pequeña que la del anuncio (A70): se rediseñó con las del boceto. El v1 dejaba la punta en el bloque opaco | |
+| 8 | Modelo v2: placa a 38 mm, central de 162, planta de lado 110 | Las alturas pasan a salir de las medidas del casquillo y la bombilla, con tests; en el v1 eran parámetros independientes de lo que alojan | |
+| 9 | Entrada del cable de lado (opción 1): corte vertical en la pared del frente, canal por la placa hasta el agujero y hueco en el reborde | El v1 y el v2 inicial pedían pasar el enchufe por un agujero de Ø10,3: no se vio hasta dibujar el montaje | |

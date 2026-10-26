@@ -22,12 +22,22 @@ from common.tolerances import CLEARANCE_PRESS, MIN_WALL, hole_diameter
 # Cada medida crítica de la especificación (README.md) tiene aquí su parámetro.
 
 # Planta: hexágono de lados alternos LONG_SIDE y CORNER_CUT, todos los ángulos de 120°.
-LONG_SIDE = 100.0  # mm, lado largo de la planta (los tres lados sin cortar)
+LONG_SIDE = 110.0  # mm, lado largo de la planta (los tres lados sin cortar)
 CORNER_CUT = 30.0  # mm, lado de cada esquina cortada
 
-# Alturas de los tres bloques (el conjunto mide la suma).
-BOTTOM_HEIGHT = 50.0  # mm, bloque inferior (caja abierta por abajo con la placa arriba)
-MIDDLE_HEIGHT = 145.0  # mm, bloque central translúcido
+# Lo que va dentro, medido con regla (boceto del 2026-10-26, README "Bombilla enroscada").
+SOCKET_LENGTH = 60.0  # mm, cuerpo del casquillo, de la boca a la cúpula
+BULB_OUT = 90.0  # mm, bombilla fuera del casquillo, enroscada
+BULB_DIAMETER = 60.0  # mm, ancho del globo de la bombilla
+NUT_LENGTH = 20.0  # mm, tuerca moleteada (Ø14)
+AIR_ABOVE_BULB = 12.0  # mm, aire entre la punta de la bombilla y la tapa
+CABLE_DROP = 14.0  # mm, hueco bajo la tuerca para que el cable gire hacia la ranura
+
+# Alturas de los tres bloques (el conjunto mide la suma). La placa baja hasta lo justo para
+# alojar la tuerca y el giro del cable, y el bloque central abarca el casquillo y la bombilla.
+PLATE = 4.0  # mm, grosor de la placa del bloque inferior (rosca libre ≈ 15)
+BOTTOM_HEIGHT = PLATE + NUT_LENGTH + CABLE_DROP  # mm, bloque inferior (caja abierta, placa arriba)
+MIDDLE_HEIGHT = SOCKET_LENGTH + BULB_OUT + AIR_ABOVE_BULB  # mm, bloque central translúcido
 TOP_HEIGHT = 50.0  # mm, bloque superior (tapa con ranuras)
 
 WALL = 2.0  # mm, pared de los tres bloques
@@ -35,11 +45,12 @@ ROOF = 3.0  # mm, techo del bloque superior
 
 # Casquillo E27: su rosca fina atraviesa la placa y la tuerca moleteada aprieta desde abajo.
 SOCKET_THREAD = 10.0  # mm, diámetro de la rosca del casquillo (agujero a hole_diameter)
-PLATE = 4.0  # mm, grosor de la placa del bloque inferior (rosca libre ≈ 15)
 
-# Salida del cable: ranura abierta en el borde inferior de una cara larga del bloque inferior.
-CABLE_SLOT_WIDTH = 8.0  # mm, ancho de la ranura (cable + holgura, sin medir)
-CABLE_SLOT_HEIGHT = 12.0  # mm, alto de la ranura desde el borde inferior
+# Entrada del cable: un corte vertical, de arriba abajo, en una cara larga del bloque inferior que
+# sigue por la placa hasta el agujero. El cable entra de lado, antes de bajar el casquillo (el
+# enchufe no cabe por el agujero), y queda en la parte baja del corte.
+CABLE_SLOT_WIDTH = 8.0  # mm, ancho del corte (cable + holgura, sin medir)
+CABLE_SLOT_HEIGHT = 12.0  # mm, alto donde reposa el cable, desde el borde inferior
 
 # Unión a presión: un reborde de cada bloque entra en el siguiente.
 LIP_WALL = MIN_WALL  # mm, grosor del reborde
@@ -108,15 +119,17 @@ def face_normal_offset() -> float:
 
 
 def build_bottom():
-    """Caja abierta por abajo: placa arriba con el agujero del casquillo y ranura del cable."""
+    """Caja abierta por abajo: placa arriba con el agujero del casquillo y entrada del cable."""
     block = prism(0, 0, BOTTOM_HEIGHT) - prism(WALL, -1, BOTTOM_HEIGHT - PLATE)
     block += lip(BOTTOM_HEIGHT, +1)
     block -= Pos(0, 0, BOTTOM_HEIGHT - PLATE) * Cylinder(
         radius=hole_diameter(SOCKET_THREAD) / 2, height=PLATE * 3
     )
     reach = face_normal_offset()
-    slot = Box(CABLE_SLOT_WIDTH, WALL * 4, CABLE_SLOT_HEIGHT * 2)
-    block -= Pos(0, -reach, 0) * slot
+    # El corte atraviesa la pared, el reborde y la placa, del borde exterior al centro del agujero.
+    gate_height = BOTTOM_HEIGHT + LIP_HEIGHT + 2
+    gate = Box(CABLE_SLOT_WIDTH, reach + 1, gate_height)
+    block -= Pos(0, -(reach + 1) / 2, gate_height / 2 - 1) * gate
     return block
 
 

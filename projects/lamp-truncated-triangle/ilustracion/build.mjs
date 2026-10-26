@@ -18,18 +18,17 @@ import { kitScript } from "../../../.claude/skills/anatomy/scripts/inline-kit.mj
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, "..", "..", "..", "artifacts", "anatomy", "lamp-truncated-triangle");
 
-// --- Medidas de part.py (mm) ---
-const LONG_SIDE = 100; // mm, lado largo de la planta
+// --- Medidas de part.py, modelo v2 (mm) ---
+const LONG_SIDE = 110; // mm, lado largo de la planta
 const CORNER_CUT = 30; // mm, lado de cada esquina cortada
 const WALL = 2; // mm, pared de los tres bloques
-const BOTTOM_H = 50; // mm, bloque inferior
-const MIDDLE_H = 145; // mm, bloque central translúcido
+const BOTTOM_H = 38; // mm, bloque inferior (placa 4 + tuerca 20 + 14 para el cable)
+const MIDDLE_H = 162; // mm, bloque central translúcido (casquillo 60 + bombilla 90 + 12 de aire)
 const TOP_H = 50; // mm, bloque superior
 const ROOF = 3; // mm, techo del bloque superior
 const PLATE = 4; // mm, placa del bloque inferior
 const HOLE_D = 10.3; // mm, agujero del casquillo (rosca Ø10 + 0,3)
 const SLOT_W = 8; // mm, ancho de la ranura del cable (sin medir)
-const SLOT_H = 12; // mm, alto de la ranura del cable
 const LIP_WALL = 1.2; // mm, grosor del reborde de unión
 const LIP_H = 8; // mm, cuánto sobresale el reborde
 const PRESS = 0.1; // mm, holgura a presión por lado
@@ -39,22 +38,26 @@ const VENT_FROM = 14; // mm, altura del extremo inferior sobre el borde del bloq
 const VENTS = 5; // ranuras por cara larga
 const VENT_PITCH = 12; // mm, separación entre ranuras
 
-// --- Estimadas (marcadas ⚠️ en el README: sin calibre) ---
-const BODY_R = 19; // mm, cuerpo del casquillo Ø38
-const SOCKET_TOP = 120; // mm, boca del casquillo sobre el suelo de la lámpara
+// --- Del boceto del 2026-10-26 (medidas con regla; la foto da algo más) ---
+const SOCKET_LEN = 60; // mm, cuerpo del casquillo, de la boca a la cúpula
+const BODY_R = 20; // mm, cuerpo del casquillo Ø40
+const DOME_H = 14; // mm, altura de la cúpula (estimada de la foto)
+const SOCKET_TOP = BOTTOM_H + SOCKET_LEN; // mm, boca del casquillo sobre el suelo de la lámpara
 const NIPPLE_R = 5; // mm, rosca Ø10
-const NIPPLE_FROM = 35; // mm, extremo de la rosca (≈15 libres bajo la placa)
+const NIPPLE_FROM = BOTTOM_H - 15; // mm, extremo de la rosca (≈15 libres bajo la placa)
 const NUT_R = 7; // mm, tuerca Ø14
-const NUT_FROM = 26; // mm, base de la tuerca (20 de largo, apretada a la placa)
 const NUT_LEN = 20; // mm, largo de la tuerca
+const NUT_FROM = BOTTOM_H - PLATE - NUT_LEN; // mm, base de la tuerca apretada a la placa
 const CABLE_R = 3; // mm, cable Ø6 (suposición)
-const BULB_FROM = 98; // mm, base de la bombilla dentro del casquillo
+const BULB_OUT = 90; // mm, bombilla fuera del casquillo
+const BULB_R = 30; // mm, globo Ø60
 const BULB_CAP = 22; // mm, casquillo metálico E27 (dentro del casquillo del soporte)
 const BULB_NECK = 3; // mm, aislante entre el casquillo y el vidrio
-const BULB_GLASS = 105; // mm, vidrio visible (A70 mide 130 en total)
+const BULB_FROM = SOCKET_TOP - BULB_CAP; // mm, base de la bombilla dentro del casquillo
+const BULB_GLASS = BULB_OUT - BULB_NECK; // mm, vidrio visible
 
 const LIFT = 100; // mm, la figura flota sobre su sombra para ver la tuerca por debajo
-const HOVER = { S: 70, N: -110, M: 90, Bu: 125, T: 70 }; // mm, cuánto se separa cada pieza
+const HOVER = { S: 70, N: -95, M: 90, Bu: 150, T: 70 }; // mm, cuánto se separa cada pieza
 
 const WIDTH = 520;
 const HEIGHT = 640;
@@ -85,7 +88,7 @@ const TOP_Z = BOTTOM_H + MIDDLE_H; // mm, base del bloque superior
 
 const P = k.fitProjection(
   [
-    ...k.boxCorners({ x: -80, y: -80, w: 160, d: 160 }, -LIFT - 4, TOP_Z + TOP_H + HOVER.T + 4),
+    ...k.boxCorners({ x: -80, y: -80, w: 160, d: 160 }, -LIFT - 4, Math.max(TOP_Z + TOP_H + HOVER.T, SOCKET_TOP + BULB_OUT + HOVER.Bu) + 4),
     [0, 150, -LIFT],
     [-10, 150, -LIFT],
     [10, 150, -LIFT],
@@ -107,31 +110,38 @@ const dark = (d) => `<path class="slot" d="${d}"/>`;
 
 // Un tubo hueco de pared fina: `front` son las paredes que miran al visor (cara exterior) y
 // `back` las del fondo (cara interior), para pintar lo que hay dentro entre las dos mitades.
-function walls(outer, inner, z, height, side) {
+// Con `gap`, la pared delantera (la arista 0) lleva el hueco de la entrada del cable.
+function walls(outer, inner, z, height, side, gap = false) {
   const shades = [[], [], [], []];
   const fills = [];
   const tops = [];
   const outline = [];
+  const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   for (let i = 0; i < outer.length; i++) {
-    const a = outer[i];
-    const b = outer[(i + 1) % outer.length];
-    const c = inner[(i + 1) % outer.length];
-    const d = inner[i];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
+    const next = (i + 1) % outer.length;
+    const dx = outer[next][0] - outer[i][0];
+    const dy = outer[next][1] - outer[i][1];
     const length = Math.hypot(dx, dy);
     const normal = [dy / length, -dx / length];
     const facing = normal[0] * V[0] + normal[1] * V[1] > 1e-9;
     if (facing !== (side === "front")) continue;
-    const top = [at([...a, z + height]), at([...b, z + height]), at([...c, z + height]), at([...d, z + height])];
-    const edge = facing ? [a, b] : [d, c];
-    const face = [at([...edge[0], z + height]), at([...edge[1], z + height]), at([...edge[1], z]), at([...edge[0], z])];
-    const lit = facing ? normal : [-normal[0], -normal[1]];
-    tops.push(k.pathOf(top, true));
-    shades[shadeOf(lit)].push(k.pathOf(face, true));
-    fills.push(k.pathOf(top, true), k.pathOf(face, true));
-    outline.push(k.pathOf(face, true));
-    outline.push(facing ? k.pathOf([top[3], top[2]]) : k.pathOf([top[0], top[1]]));
+    const half = SLOT_W / 2 / length;
+    const ranges = gap && i === 0 ? [[0, 0.5 - half], [0.5 + half, 1]] : [[0, 1]];
+    for (const [t0, t1] of ranges) {
+      const a = mix(outer[i], outer[next], t0);
+      const b = mix(outer[i], outer[next], t1);
+      const c = mix(inner[i], inner[next], t1);
+      const d = mix(inner[i], inner[next], t0);
+      const top = [at([...a, z + height]), at([...b, z + height]), at([...c, z + height]), at([...d, z + height])];
+      const edge = facing ? [a, b] : [d, c];
+      const face = [at([...edge[0], z + height]), at([...edge[1], z + height]), at([...edge[1], z]), at([...edge[0], z])];
+      const lit = facing ? normal : [-normal[0], -normal[1]];
+      tops.push(k.pathOf(top, true));
+      shades[shadeOf(lit)].push(k.pathOf(face, true));
+      fills.push(k.pathOf(top, true), k.pathOf(face, true));
+      outline.push(k.pathOf(face, true));
+      outline.push(facing ? k.pathOf([top[3], top[2]]) : k.pathOf([top[0], top[1]]));
+    }
   }
   return { fill: fills.join(""), outline: outline.join(""), crease: "", top: tops.join(""), shades: shades.map((s) => s.join("")), seamless: true };
 }
@@ -160,38 +170,51 @@ function bottomBlock() {
   const seam = L(k.ringSeam(OUTER, BOTTOM_H - PLATE, P), { tone: "faint" });
   out.push(S(k.extrude(OUTER, 0, BOTTOM_H, P, { bevel: 0.6 }), { tone: "mid", inner: seam }));
   out.push(L(k.onTop(outline(7), BOTTOM_H, P, true), { tone: "faint" }));
+  // entrada del cable: un corte de arriba abajo en la cara larga delantera, y un canal por la
+  // placa hasta el agujero (el agujero se pinta después y tapa el final de los dos bordes)
+  const gate = faceRect(0, OUTER, 0, SLOT_W, 0, BOTTOM_H);
+  const half = SLOT_W / 2;
+  out.push(dark(k.onTop([[-half, 0], [half, 0], [half, REACH], [-half, REACH]], BOTTOM_H, P, true)));
+  out.push(L(k.onTop([[-half, REACH], [-half, 0]], BOTTOM_H, P) + k.onTop([[half, REACH], [half, 0]], BOTTOM_H, P), { tone: "lo" }));
+  out.push(dark(gate));
+  out.push(L(gate, { tone: "lo" }));
   // agujero del casquillo en la placa
   out.push(dark(k.ring(0, 0, HOLE_D / 2, BOTTOM_H, P, 28)));
   out.push(L(k.ring(0, 0, HOLE_D / 2, BOTTOM_H, P, 28), { tone: "lo" }));
-  // ranura del cable en el borde inferior de la cara larga delantera
-  const slot = faceRect(0, OUTER, 0, SLOT_W, 0, SLOT_H);
-  out.push(dark(slot));
-  out.push(L(slot, { tone: "lo" }));
   return out.join("");
 }
 
-const lipBottom = (side) => S(walls(LIP_OUT, LIP_IN, BOTTOM_H, LIP_H, side), { tone: "mid", crease: "none" });
+const lipBottom = (side) => S(walls(LIP_OUT, LIP_IN, BOTTOM_H, LIP_H, side, true), { tone: "mid", crease: "none" });
 const lipTop = (side) => S(walls(LIP_OUT, LIP_IN, TOP_Z - LIP_H, LIP_H, side), { tone: "mid", crease: "none" });
 
 function nipple() {
   const out = [S(k.cylinder(0, 0, NIPPLE_R, NIPPLE_FROM, BOTTOM_H - NIPPLE_FROM, P, 20), { tone: "mid" })];
-  const threads = [38, 41, 44, 47].map((z) => k.sideArc(0, 0, NIPPLE_R, z, P, 10)).join("");
+  const threads = [NIPPLE_FROM + 3, NIPPLE_FROM + 6, NIPPLE_FROM + 9, NIPPLE_FROM + 12].map((z) => k.sideArc(0, 0, NIPPLE_R, z, P, 10)).join("");
   out.push(L(threads, { tone: "lo" }));
   return out.join("");
 }
 
+// El cuerpo acaba abajo en una cúpula que apoya en la placa por el cuello de la rosca.
+const domeR = (s) => (s >= DOME_H ? BODY_R : 6.5 + (BODY_R - 6.5) * Math.sqrt(Math.max(1 - ((s - DOME_H) / DOME_H) ** 2, 0)));
+const domeSlope = (s) => {
+  if (s >= DOME_H) return 0;
+  const t = (s - DOME_H) / DOME_H;
+  return ((BODY_R - 6.5) * -t) / (DOME_H * Math.sqrt(Math.max(1 - t * t, 1e-4)));
+};
+
 function socketBody() {
   const out = [];
-  out.push(S(k.cylinder(0, 0, BODY_R, BOTTOM_H, 10, P, 48, 0.5), { tone: "mid" }));
-  out.push(L(k.knurl(0, 0, BODY_R, BOTTOM_H, BOTTOM_H + 10, 40, P), { tone: "lo" }));
-  out.push(S(k.cylinder(0, 0, BODY_R - 2, BOTTOM_H + 10, 36, P, 48), { tone: "hi", crease: "none" }));
-  out.push(L([72, 84].map((z) => k.sideArc(0, 0, BODY_R - 2, z, P, 24)).join(""), { tone: "faint" }));
-  out.push(S(k.cylinder(0, 0, BODY_R - 3, BOTTOM_H + 46, SOCKET_TOP - BOTTOM_H - 46, P, 48, 0.4), { tone: "mid" }));
-  out.push(L([100, 104, 108, 112, 116].map((z) => k.sideArc(0, 0, BODY_R - 3, z, P, 20)).join(""), { tone: "faint" }));
-  out.push(dark(k.ring(0, 0, 13.8, SOCKET_TOP, P, 40)));
-  out.push(L(k.ring(0, 0, 13.8, SOCKET_TOP, P, 40), { tone: "lo" }));
-  const screws = [0, 120, 240].map((deg) => at([(BODY_R - 3.4) * Math.cos((deg * Math.PI) / 180), (BODY_R - 3.4) * Math.sin((deg * Math.PI) / 180), BOTTOM_H + 10]));
-  out.push(D(screws, { size: 0.5 }));
+  const frame = G.frameAlong([0, 0, BOTTOM_H], [0, 0, 1]);
+  const profile = [];
+  for (let s = 0.2; s <= DOME_H; s += 1.4) profile.push([s, domeR(s), 1]);
+  profile.push([DOME_H, BODY_R, 1], [SOCKET_LEN, BODY_R, 0]);
+  const solid = G.solidOf(profile, frame, P, { smooth: { slope: domeSlope, radius: domeR } });
+  out.push(S(solid, { tone: "hi", crease: "none" }));
+  const seams = [DOME_H, DOME_H + 22, SOCKET_LEN - 8].map((s) => k.sideArc(0, 0, BODY_R, BOTTOM_H + s, P, 28)).join("");
+  out.push(L(seams, { tone: "faint" }));
+  out.push(dark(k.ring(0, 0, 14.5, SOCKET_TOP, P, 40)));
+  out.push(L(k.ring(0, 0, 14.5, SOCKET_TOP, P, 40), { tone: "lo" }));
+  out.push(L(k.ring(0, 0, BODY_R - 2, SOCKET_TOP, P, 40), { tone: "faint" }));
   return out.join("");
 }
 
@@ -216,11 +239,11 @@ function plug() {
 
 const middle = (side) => S(walls(OUTER, INNER, BOTTOM_H, MIDDLE_H, side), { tone: "mid", crease: "none" });
 
-// Bombilla A70: el vidrio sale de una esfera de radio 35 con un cuello que se abre hasta ella.
-const GLASS_FROM = BULB_FROM + BULB_CAP + BULB_NECK;
-const GR = 35;
-const GC = 70;
-const GJ = 45;
+// Bombilla de globo Ø60: el vidrio sale de una esfera con un cuello que se abre hasta ella.
+const GLASS_FROM = SOCKET_TOP + BULB_NECK;
+const GR = BULB_R;
+const GC = BULB_GLASS - BULB_R;
+const GJ = 36;
 const GR0 = 12.5;
 const GM0 = 0.12;
 const sphereR = (u) => Math.sqrt(Math.max(GR * GR - (u - GC) ** 2, 0));
@@ -238,7 +261,7 @@ function glassSlope(u) {
 
 function bulbCap() {
   const out = [S(k.cylinder(0, 0, 13.2, BULB_FROM, BULB_CAP, P, 36), { tone: "mid", crease: "none" })];
-  out.push(L([102, 106, 110, 114, 118].map((z) => k.sideArc(0, 0, 13.2, z, P, 16)).join(""), { tone: "lo" }));
+  out.push(L([4, 8, 12, 16, 20].map((d) => k.sideArc(0, 0, 13.2, BULB_FROM + d, P, 16)).join(""), { tone: "lo" }));
   return out.join("");
 }
 
@@ -282,34 +305,33 @@ const STEPS = [
     id: "Montada",
     part: "Bu",
     title: "La lámpara montada",
-    text: "Tres bloques apilados sobre un casquillo E27. El central es de PLA translúcido y deja ver la bombilla; el superior tiene ranuras para sacar el calor.",
+    text: "Tres bloques apilados sobre un casquillo E27. El central es de PLA translúcido y deja ver la bombilla entera; el superior tiene ranuras para sacar el calor.",
     dims: [
-      ["Altura total", "≈ 245 mm", "est"],
-      ["Planta", "lados 100 y 30 mm", "ok"],
-      ["Bombilla", "A70, Ø70 × 130", "ok"],
+      ["Altura total", "250 mm", "est"],
+      ["Planta", "lados 110 y 30 mm", "prop"],
+      ["Bombilla", "Ø60, 90 fuera del casquillo", "ok"],
     ],
   },
   {
     id: "1",
     part: "S",
     title: "Casquillo sobre la placa",
-    text: "Con el cable ya pasado por el agujero de la placa, baja el casquillo hasta que apoye. La rosca queda asomando por debajo.",
+    text: "Mete el cable de lado por el corte del frente hasta el agujero, y baja el casquillo hasta que apoye por la cúpula. La rosca queda asomando por debajo.",
     dims: [
+      ["Entrada del cable", "corte de 8 mm, de arriba abajo", "prop"],
       ["Agujero de la placa", "Ø10,3 (para la rosca Ø10)", "ok"],
-      ["Placa", "4 mm", "prop"],
-      ["Rosca libre bajo la placa", "≈ 15 mm", "est"],
+      ["Casquillo", "60 mm de largo, Ø40", "ok"],
     ],
-    warning: "Pendiente de resolver: el enchufe no cabe por un agujero de Ø10,3. Habrá que abrir una ranura hasta el agujero o desmontar el casquillo.",
   },
   {
     id: "2",
     part: "N",
     title: "Tuerca desde abajo",
-    text: "Por el hueco abierto del bloque, enrosca la tuerca moleteada en la rosca hasta apretar la placa. Después saca el cable por la ranura.",
+    text: "Por el hueco abierto del bloque, enrosca la tuerca moleteada en la rosca hasta apretar la placa. Después deja el cable abajo, en el corte.",
     dims: [
       ["Tuerca", "Ø14 × 20 mm", "ok"],
-      ["Ranura del cable", "8 × 12 mm", "prop"],
-      ["Bloque inferior", "50 mm", "ok"],
+      ["Corte del cable", "8 mm de ancho", "prop"],
+      ["Bloque inferior", "38 mm", "prop"],
     ],
   },
   {
@@ -318,7 +340,7 @@ const STEPS = [
     title: "Bloque central",
     text: "Baja el bloque translúcido sobre el reborde del inferior. Encaja a presión: debe quedar a ras, sin holgura visible.",
     dims: [
-      ["Altura del bloque central", "≈ 145 mm (el boceto decía 100)", "prop"],
+      ["Altura del bloque central", "162 mm", "prop"],
       ["Reborde de unión", "1,2 mm de grosor, 8 de alto", "prop"],
       ["Holgura a presión", "0,1 mm por lado", "ok"],
     ],
@@ -329,8 +351,9 @@ const STEPS = [
     title: "Bombilla",
     text: "Por la boca abierta del bloque central, enrosca la bombilla en el casquillo hasta el tope.",
     dims: [
-      ["Bombilla", "A70, Ø70 × 130, 15 W", "ok"],
-      ["Sobresale del casquillo", "≈ 105–110 mm", "est"],
+      ["Bombilla fuera del casquillo", "90 mm", "ok"],
+      ["Ancho del globo", "60 mm", "ok"],
+      ["Aire sobre la punta", "12 mm", "prop"],
     ],
   },
   {
@@ -341,27 +364,29 @@ const STEPS = [
     dims: [
       ["Altura del bloque superior", "50 mm", "ok"],
       ["Ventilación", "5 ranuras de 3 × 30 por cara", "prop"],
-      ["Altura total", "≈ 245 mm", "est"],
+      ["Altura total", "250 mm", "est"],
     ],
-    warning: "Solo bombilla LED. Con 15 W el PLA se puede ablandar: prueba encendida 15–20 min y toca el cuerpo antes de dejarla sola.",
+    warning: "Solo bombilla LED. En una caja cerrada el PLA se puede ablandar: prueba la lámpara encendida 15–20 min y toca el cuerpo antes de dejarla sola.",
   },
 ];
 
 const MEDIDAS = [
-  ["Altura bloque inferior", "50", "ok"],
-  ["Altura bloque central", "≈ 145", "prop"],
+  ["Altura bloque inferior", "38", "prop"],
+  ["Altura bloque central", "162", "prop"],
   ["Altura bloque superior", "50", "ok"],
-  ["Altura total", "≈ 245", "est"],
-  ["Lado largo de la planta (×3)", "100", "prop"],
+  ["Altura total", "250", "est"],
+  ["Lado largo de la planta (×3)", "110", "prop"],
   ["Lado del corte de cada esquina (×3)", "30", "ok"],
   ["Pared de los bloques", "2", "ok"],
   ["Rosca del casquillo / agujero", "Ø10 / Ø10,3", "ok"],
   ["Tuerca moleteada", "Ø14 × 20", "ok"],
   ["Rosca libre sobre el cuerpo", "≈ 15", "est"],
   ["Grosor de la placa", "4", "prop"],
-  ["Longitud del casquillo (sin la rosca)", "≈ 70", "est"],
-  ["Diámetro del cuerpo del casquillo", "38", "est"],
-  ["Bombilla fuera del casquillo", "≈ 105–110", "est"],
+  ["Entrada del cable (ancho del corte)", "8", "prop"],
+  ["Longitud del casquillo (boca a cúpula)", "60", "ok"],
+  ["Diámetro del cuerpo del casquillo", "40", "ok"],
+  ["Bombilla fuera del casquillo", "90", "ok"],
+  ["Ancho del globo de la bombilla", "60", "ok"],
 ];
 
 const figure = k.figureSvg({
@@ -438,7 +463,7 @@ function route() {
   const N = [0, 0, NIPPLE_FROM + HOVER.S * pose.S.h];
   const zf = 3 - LIFT;
   const hang = [N, [0, 0, zf - 8], [0, 6, zf], [0, 30, zf], [0, 70, zf], [0, 110, zf], [0, 140, zf]];
-  const slot = [N, [0, 0, 18], [0, 22, 6], [0, REACH, 6], [0, REACH + 18, 2], [0, 96, zf + 5], [0, 140, zf]];
+  const slot = [N, [0, 0, 10], [0, 16, 6], [0, REACH, 6], [0, REACH + 18, 2], [0, 96, zf + 5], [0, 140, zf]];
   const points = hang.map((p, i) => mix(slot[i], p, pose.hang.h));
   const samples = [];
   for (let i = 0; i < points.length - 1; i++) {
@@ -560,6 +585,7 @@ apply(); lightUp(); panel();
 const page = `
 <style>
 .slot{fill:var(--anatomy-shade-0);stroke:none}
+.iso[data-theme="light"] .slot{fill:#bdbdb7}
 .cab path{vector-effect:none;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .cab-edge{stroke:var(--anatomy-hi)}
 .cab-body{stroke:var(--anatomy-shade-1)}
@@ -603,7 +629,7 @@ const page = `
 </style>
 <header class="lamp-head">
   <h1>Lámpara de triángulo truncado</h1>
-  <span class="badge">modelo v1 · sin imprimir</span>
+  <span class="badge">modelo v2 · sin imprimir</span>
   <button class="theme" data-theme-toggle aria-label="Cambiar entre fondo oscuro y claro">fondo claro</button>
   <p>Cómo se ve y cómo se monta. Las cotas marcadas como estimadas o propuestas son provisionales hasta imprimir y medir con calibre.</p>
 </header>
@@ -638,7 +664,7 @@ ${k.plateHtml({
 </div>
 <section class="medidas">
   <h2>Medidas críticas y su estado</h2>
-  <p><span data-s="ok">dato tuyo</span> · <span data-s="est">estimada, sin calibre</span> · <span data-s="prop">propuesta, a confirmar</span>. Fuente: README de la pieza, a fecha de 2026-10-26. Tolerancias propuestas ± 0,5 mm (± 0,2 en la placa).</p>
+  <p><span data-s="ok">dato tuyo</span> · <span data-s="est">estimada, sin calibre</span> · <span data-s="prop">propuesta, a confirmar</span>. Fuente: README de la pieza (modelo v2), a fecha de 2026-10-26. La bombilla (Ø60, 90 fuera del casquillo) la mediste tú. Tolerancias propuestas ± 0,5 mm (± 0,2 en la placa).</p>
   <table><tbody>${MEDIDAS.map(([name, value, status]) => `<tr><td>${name}</td><td>${value} mm</td><td data-s="${status}">${ESTADO[status]}</td></tr>`).join("")}</tbody></table>
 </section>`;
 

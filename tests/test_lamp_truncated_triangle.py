@@ -64,14 +64,26 @@ def test_plate_hole_matches_the_socket_thread(lamp, blocks):
     assert bottom.is_inside((radius + 0.05, 0, z))
 
 
-def test_cable_slot_is_open_at_the_bottom_edge(lamp, blocks):
+def test_cable_gate_runs_from_the_front_wall_to_the_plate_hole(lamp, blocks):
+    """El corte llega de la pared al agujero por la placa y el reborde: el cable entra de lado."""
     bottom = blocks["bottom"]
     reach = lamp.face_normal_offset()
     wall_mid = -reach + lamp.WALL / 2
     half = lamp.CABLE_SLOT_WIDTH / 2
-    assert not bottom.is_inside((0, wall_mid, lamp.CABLE_SLOT_HEIGHT / 2))
-    assert bottom.is_inside((half + 1, wall_mid, lamp.CABLE_SLOT_HEIGHT / 2))
-    assert bottom.is_inside((0, wall_mid, lamp.CABLE_SLOT_HEIGHT + 2))
+    plate_mid = lamp.BOTTOM_HEIGHT - lamp.PLATE / 2
+    lip_mid = lamp.BOTTOM_HEIGHT + lamp.LIP_HEIGHT / 2
+    lip_y = -reach + lamp.WALL + lamp.CLEARANCE_PRESS + lamp.LIP_WALL / 2
+    # Abierto de arriba abajo en la pared del frente, y cerrado a los lados.
+    for z in (1, lamp.CABLE_SLOT_HEIGHT + 2, plate_mid):
+        assert not bottom.is_inside((0, wall_mid, z))
+        assert bottom.is_inside((half + 1, wall_mid, z))
+    # Sigue por la placa hasta el agujero, y la placa de detrás del agujero queda entera.
+    assert not bottom.is_inside((0, -reach / 2, plate_mid))
+    assert bottom.is_inside((half + 1, -reach / 2, plate_mid))
+    assert bottom.is_inside((0, 8, plate_mid))
+    # El reborde de unión lleva el mismo hueco.
+    assert not bottom.is_inside((0, lip_y, lip_mid))
+    assert bottom.is_inside((half + 1, lip_y, lip_mid))
 
 
 def test_top_slots_go_through_the_wall(lamp, blocks):
@@ -89,3 +101,26 @@ def test_joints_do_not_touch_the_neighbour_block(lamp, blocks):
     top = Pos(0, 0, lamp.BOTTOM_HEIGHT + lamp.MIDDLE_HEIGHT) * blocks["top"]
     assert (blocks["bottom"] & middle).volume == pytest.approx(0, abs=1e-6)
     assert (middle & top).volume == pytest.approx(0, abs=1e-6)
+
+
+def test_bulb_fits_inside_the_translucent_block(lamp):
+    """La punta de la bombilla queda dentro del bloque central, con el aire previsto."""
+    socket_mouth = lamp.BOTTOM_HEIGHT + lamp.SOCKET_LENGTH
+    bulb_tip = socket_mouth + lamp.BULB_OUT
+    middle_top = lamp.BOTTOM_HEIGHT + lamp.MIDDLE_HEIGHT
+    assert middle_top - bulb_tip == pytest.approx(lamp.AIR_ABOVE_BULB)
+    assert middle_top - bulb_tip >= 10
+
+
+def test_nut_fits_under_the_plate_and_clears_the_cable_slot(lamp):
+    nut_bottom = lamp.BOTTOM_HEIGHT - lamp.PLATE - lamp.NUT_LENGTH
+    assert nut_bottom == pytest.approx(lamp.CABLE_DROP)
+    assert nut_bottom >= lamp.CABLE_SLOT_HEIGHT
+
+
+def test_bulb_has_air_around_it(lamp):
+    """Entre el globo y la pared interior de una cara larga quedan al menos 15 mm."""
+    # Diámetro del círculo inscrito en la planta.
+    inscribed = (lamp.LONG_SIDE + 2 * lamp.CORNER_CUT) / math.sqrt(3)
+    clear = inscribed - 2 * lamp.WALL
+    assert (clear - lamp.BULB_DIAMETER) / 2 >= 15
