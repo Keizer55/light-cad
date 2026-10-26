@@ -25,8 +25,8 @@ experiments: [LC-E03, LC-E05]
 ## Pregunta
 
 ¿Merece la pena diseñar mis piezas describiéndolas a un LLM en lugar de dibujarlas? ¿Y con qué
-lenguaje o herramienta: Claude + build123d, Claude + OpenSCAD, Claude + CadQuery o un servicio de
-texto a CAD?
+lenguaje o herramienta: Claude + build123d, Claude + OpenSCAD, Claude + CadQuery, Claude manejando
+SolidCraft por MCP o un servicio de texto a CAD?
 
 ## Qué decidiría el resultado
 
@@ -47,7 +47,15 @@ Escrito antes de medir (2026-10-23).
 | **Datos** | Especificaciones de las piezas de la fase 3 + 2–3 nuevas de dificultad creciente |
 | **Máquina** | Equipo local; impresora de `docs/printer.md` |
 | **Versiones** | Modelo de Claude y versiones de cada herramienta, fijadas al medir |
-| **Alternativas** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · servicio de texto a CAD · Fusion 360 a mano (referencia) |
+| **Alternativas** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft vía MCP · servicio de texto a CAD · Fusion 360 a mano (referencia) |
+
+**SolidCraft** (añadido 2026-10-26): CAD paramétrico de código abierto en Rust, con bocetos
+restringidos e historial de operaciones al estilo Fusion, y un servidor MCP con el que modela un
+agente. Es el único candidato en que Claude no escribe un script sino que opera el CAD con
+herramientas, así que mide si eso itera mejor que escribir código. Se cuenta como una iteración
+cada vuelta en que el usuario revisa la pieza y pide un cambio, igual que en los demás. Antes de
+medirlo hay que comprobar que exporta STEP y fijar su versión (v0.13 en 2026-10-26, todavía
+temprana), y pasar `/security-review` al añadirlo al entorno.
 
 ## Métricas
 

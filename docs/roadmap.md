@@ -124,7 +124,7 @@ uso, diseñada sin abrir Fusion 360, con su registro de iteraciones completo.
 | Pieza | Nota |
 | --- | --- |
 | Batería de casos fija | Las especificaciones de la fase 3 más 2–3 nuevas de dificultad creciente (encajes, roscas, piezas con curvas) |
-| Candidatos | Claude + build123d (referencia) · Claude + OpenSCAD · Claude + CadQuery · un servicio de texto a CAD paramétrico · Fusion 360 a mano como referencia humana. Texto a malla (modelos generativos) solo para piezas decorativas, fuera de la comparación de encajes |
+| Candidatos | Claude + build123d (referencia) · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft vía MCP (CAD paramétrico al estilo Fusion; candidato, no reabre el MCP aparcado) · un servicio de texto a CAD paramétrico · Fusion 360 a mano como referencia humana. Texto a malla (modelos generativos) solo para piezas decorativas, fuera de la comparación de encajes |
 | Métricas | Sólido válido · medidas críticas dentro de tolerancia · iteraciones hasta imprimible · minutos humanos · encaja a la primera impresión |
 | Suite | Si la comparación se repite, añadir el módulo `probe-suite` del estándar (`benchmarks/suite.yaml`, `candidates.yaml`, resultados en CSV) |
 | Probe | [`ai-cad-workflow`](probes/ai-cad-workflow.md) con veredicto; experimento en la ficha de shared-standard |
