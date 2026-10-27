@@ -66,8 +66,9 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
 11. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
     probe [`fit-calibration`](probes/fit-calibration.md) con los valores concretos.
 12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
-13. 👤 `/security-review` sobre el catálogo (dependencias JS nuevas en `web/vendor/`), cuando se
-    pida commitear.
+13. ✅ 2026-10-27 · `/security-review` sobre el catálogo (dependencias JS nuevas en `web/vendor/`):
+    sin hallazgos. Queda por hacer, sin urgencia, comprobar `web/vendor/` contra `npm pack` y
+    endurecer `serve_catalog.py` (cabecera `Host`, `::1`).
 
 ## Aparcado
 
