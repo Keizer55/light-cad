@@ -1,9 +1,11 @@
 # Estado
 
-> **2026-10-25** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
+> **2026-10-26** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
 > y auditoría de seguridad hecha (2 bajas, corregidas). Render para el agente listo
-> (`scripts/render.py`, decidido con el probe `agent-render`) y visor en el navegador listo
-> (`scripts/view.py`); sigue el helper de medidas. El plan completo, en [roadmap.md](roadmap.md).
+> (`scripts/render.py`, decidido con el probe `agent-render`), visor en el navegador listo
+> (`scripts/view.py`) y **catálogo web local** listo (`scripts/build_catalog.py` +
+> `scripts/serve_catalog.py`: piezas con visor 3D, anatomías, renders y docs en 127.0.0.1:3940).
+> El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
 mismo commit que cierra o abre un hito.
@@ -13,7 +15,7 @@ mismo commit que cierra o abre un hito.
 | | Hito | Cerrado | Cómo se verificó |
 | --- | --- | --- | --- |
 | ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
-| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Falta el helper de medidas |
+| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Catálogo web local (2026-10-26). Falta el helper de medidas |
 | 🔲 | Fase 2 — Calibrar mi impresora | | |
 | 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
 | 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
@@ -46,17 +48,29 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
    comando de `launch.json` sirve `/viewer` con 200 en `127.0.0.1:3939` y el servidor escucha solo
    en esa dirección; el propio panel de `preview_start` no se pudo ejecutar desde aquí.
    `/security-review` (2026-10-25) encontró que `ocp_viewer` no comprueba el origen del WebSocket y deja a cualquier cliente escribir un fichero en la ruta que quiera (mensaje `screenshot`): una web abierta en el navegador podía escribir en disco con el visor corriendo. Mitigado con `scripts/viewer_server.py` (solo el origen propio y localhost; ver decisions.md), que usan `view.py` y `launch.json`; `tests/test_viewer_server.py` lo comprueba con el servidor real y la prueba de concepto ya no escribe nada. `view.py --stop` solo termina el pid si sigue siendo el visor.
-7. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.
-8. Cerrar la fase 1: actualizar este fichero y `roadmap.md`.
+7. ✅ 2026-10-26 · **Catálogo web local**: `scripts/build_catalog.py` genera `artifacts/web/`
+   (GLB por bloque con `bake_location`, 4 renders, READMEs, anatomías y `docs/` a HTML en
+   cliente) y `scripts/serve_catalog.py` lo sirve en `127.0.0.1:3940` con el `http.server` de
+   la stdlib. SPA en `web/` (three.js y marked vendored con sus licencias): rejilla de piezas,
+   ficha con visor 3D (toggles de bloque, explode, descargas STL/STEP), ilustraciones anatomy
+   en iframe con `sandbox` y documentos navegables. Verificado con navegador real (Chrome
+   headless por CDP, 13 comprobaciones y capturas en `artifacts/verify/catalog/`); test de
+   regresión del apilado GLB (`test_glb_blocks_land_where_cad_says`) por el bug de localización
+   de OCP. Decisiones en [decisions.md](decisions.md).
+8. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.
+9. Cerrar la fase 1: actualizar este fichero y `roadmap.md`.
 
 **Preparar fase 2 y 3**
 
-9. 👤 Datos de la impresora para `docs/printer.md`: modelo, boquilla, materiales, laminador.
-10. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
+10. 👤 Datos de la impresora para `docs/printer.md`: modelo, boquilla, materiales, laminador.
+11. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
     probe [`fit-calibration`](probes/fit-calibration.md) con los valores concretos.
-11. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
+12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
+13. 👤 `/security-review` sobre el catálogo (dependencias JS nuevas en `web/vendor/`), cuando se
+    pida commitear.
 
 ## Aparcado
 
-Ver la tabla de [roadmap.md → Aparcado](roadmap.md#aparcado): publicar en shared-standard, catálogo web,
-servidor MCP de CAD y ensamblajes con movimiento.
+Ver la tabla de [roadmap.md → Aparcado](roadmap.md#aparcado): publicar en shared-standard, servidor MCP
+de CAD y ensamblajes con movimiento. El catálogo web quedó reabierto a medias el 2026-10-26
+(exploración local hecha; quedan parámetros editables y publicación, ver decisions.md).

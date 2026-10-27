@@ -6,6 +6,12 @@
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["scripts/viewer_server.py", "--host", "127.0.0.1", "--port", "3939"],
       "port": 3939
+    },
+    {
+      "name": "Catálogo web (piezas, anatomías, docs)",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["scripts/serve_catalog.py", "--host", "127.0.0.1", "--port", "3940"],
+      "port": 3940
     }
   ]
 }

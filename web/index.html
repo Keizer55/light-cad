@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo — light-cad</title>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/jsm/",
+    "marked": "./vendor/marked.esm.js"
+  }
+}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/">light-cad<span class="brand-sub">catálogo</span></a>
+  <nav id="nav">
+    <a href="#/" data-nav="pieces">Piezas</a>
+    <a href="#/illustrations" data-nav="illustrations">Ilustraciones</a>
+    <a href="#/docs" data-nav="docs">Documentos</a>
+  </nav>
+</header>
+<main id="app" aria-live="polite">
+  <p class="muted">Cargando…</p>
+</main>
+<footer class="footer">
+  <span id="generated"></span>
+  <span class="muted">Servido desde 127.0.0.1 · repo privado</span>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

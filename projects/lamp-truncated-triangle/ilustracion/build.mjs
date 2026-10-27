@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import * as k from "../../../.claude/skills/anatomy/kit/iso-kit.mjs";
 import * as G from "../../../.claude/skills/anatomy/kit/lathe.mjs";
 import { kitScript } from "../../../.claude/skills/anatomy/scripts/inline-kit.mjs";
+import { drawing, outline as hexOutline } from "./geometria.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, "..", "..", "..", "artifacts", "anatomy", "lamp-truncated-triangle");
@@ -22,8 +23,9 @@ const OUT_DIR = join(HERE, "..", "..", "..", "artifacts", "anatomy", "lamp-trunc
 const LONG_SIDE = 110; // mm, lado largo de la planta
 const CORNER_CUT = 30; // mm, lado de cada esquina cortada
 const WALL = 2; // mm, pared de los tres bloques
-const BOTTOM_H = 38; // mm, bloque inferior (placa 4 + tuerca 20 + 14 para el cable)
-const MIDDLE_H = 162; // mm, bloque central translúcido (casquillo 60 + bombilla 90 + 12 de aire)
+const PLATE_TOP = 38; // mm, cara de arriba de la placa (placa 4 + tuerca 20 + 14 para el cable)
+const GATE_ABOVE = 8; // mm, cuánto sube el corte del cable sobre la placa
+const MIDDLE_H = 102; // mm, bloque central translúcido (bombilla 90 + 12 de aire)
 const TOP_H = 50; // mm, bloque superior
 const ROOF = 3; // mm, techo del bloque superior
 const PLATE = 4; // mm, placa del bloque inferior
@@ -40,14 +42,16 @@ const VENT_PITCH = 12; // mm, separación entre ranuras
 
 // --- Del boceto del 2026-10-26 (medidas con regla; la foto da algo más) ---
 const SOCKET_LEN = 60; // mm, cuerpo del casquillo, de la boca a la cúpula
+const SOCKET_SINK = SOCKET_LEN; // mm, cuánto del casquillo queda dentro del bloque inferior
+const BASE_H = PLATE_TOP + SOCKET_SINK; // mm, bloque inferior: carcasa que esconde el casquillo
 const BODY_R = 20; // mm, cuerpo del casquillo Ø40
 const DOME_H = 14; // mm, altura de la cúpula (estimada de la foto)
-const SOCKET_TOP = BOTTOM_H + SOCKET_LEN; // mm, boca del casquillo sobre el suelo de la lámpara
+const SOCKET_TOP = PLATE_TOP + SOCKET_LEN; // mm, boca del casquillo sobre el suelo de la lámpara
 const NIPPLE_R = 5; // mm, rosca Ø10
-const NIPPLE_FROM = BOTTOM_H - 15; // mm, extremo de la rosca (≈15 libres bajo la placa)
+const NIPPLE_FROM = PLATE_TOP - 15; // mm, extremo de la rosca (≈15 libres bajo la placa)
 const NUT_R = 7; // mm, tuerca Ø14
 const NUT_LEN = 20; // mm, largo de la tuerca
-const NUT_FROM = BOTTOM_H - PLATE - NUT_LEN; // mm, base de la tuerca apretada a la placa
+const NUT_FROM = PLATE_TOP - PLATE - NUT_LEN; // mm, base de la tuerca apretada a la placa
 const CABLE_R = 3; // mm, cable Ø6 (suposición)
 const BULB_OUT = 90; // mm, bombilla fuera del casquillo
 const BULB_R = 30; // mm, globo Ø60
@@ -62,29 +66,14 @@ const HOVER = { S: 70, N: -95, M: 90, Bu: 150, T: 70 }; // mm, cuánto se separa
 const WIDTH = 520;
 const HEIGHT = 640;
 
-// Planta hexagonal de lados alternos, girada 180° para que la ranura del cable mire al visor.
-const SHRINK = 2 / Math.sqrt(3);
-function outline(inset = 0) {
-  const long = LONG_SIDE - SHRINK * inset;
-  const cut = CORNER_CUT - SHRINK * inset;
-  const points = [];
-  let x = 0;
-  let y = 0;
-  [long, cut, long, cut, long, cut].forEach((length, index) => {
-    points.push([x, y]);
-    x += length * Math.cos((Math.PI / 3) * index);
-    y += length * Math.sin((Math.PI / 3) * index);
-  });
-  const cx = points.reduce((sum, p) => sum + p[0], 0) / 6;
-  const cy = points.reduce((sum, p) => sum + p[1], 0) / 6;
-  return points.map(([px, py]) => [cx - px, cy - py]);
-}
+// Planta hexagonal de lados alternos, girada 180° para que el corte del cable mire al visor.
+const outline = (inset = 0) => hexOutline(LONG_SIDE, CORNER_CUT, inset);
 const OUTER = outline(0);
 const INNER = outline(WALL);
 const LIP_OUT = outline(WALL + PRESS);
 const LIP_IN = outline(WALL + PRESS + LIP_WALL);
 const REACH = (LONG_SIDE + 2 * CORNER_CUT) / (2 * Math.sqrt(3)); // mm, centro a cara larga
-const TOP_Z = BOTTOM_H + MIDDLE_H; // mm, base del bloque superior
+const TOP_Z = BASE_H + MIDDLE_H; // mm, base del bloque superior
 
 const P = k.fitProjection(
   [
@@ -102,93 +91,44 @@ const S = (paths, style) => k.solidSvg(paths, style);
 const L = (d, style) => k.lineSvg(d, style);
 const D = (points, style) => k.dotsSvg(points, style);
 const at = (point) => k.iso(point, P);
-const V = k.towardViewer(P);
-const LIGHT = [-Math.sin((P.azimuth * Math.PI) / 180), Math.cos((P.azimuth * Math.PI) / 180)];
-const shadeOf = (n) => Math.min(3, Math.max(0, Math.floor(((n[0] * LIGHT[0] + n[1] * LIGHT[1] + 1) / 2) * 4)));
-const flat = (ring, z) => ring.map(([x, y]) => at([x, y, z]));
+const { walls, faceRect, isFacing } = drawing(k, P, SLOT_W);
 const dark = (d) => `<path class="slot" d="${d}"/>`;
-
-// Un tubo hueco de pared fina: `front` son las paredes que miran al visor (cara exterior) y
-// `back` las del fondo (cara interior), para pintar lo que hay dentro entre las dos mitades.
-// Con `gap`, la pared delantera (la arista 0) lleva el hueco de la entrada del cable.
-function walls(outer, inner, z, height, side, gap = false) {
-  const shades = [[], [], [], []];
-  const fills = [];
-  const tops = [];
-  const outline = [];
-  const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-  for (let i = 0; i < outer.length; i++) {
-    const next = (i + 1) % outer.length;
-    const dx = outer[next][0] - outer[i][0];
-    const dy = outer[next][1] - outer[i][1];
-    const length = Math.hypot(dx, dy);
-    const normal = [dy / length, -dx / length];
-    const facing = normal[0] * V[0] + normal[1] * V[1] > 1e-9;
-    if (facing !== (side === "front")) continue;
-    const half = SLOT_W / 2 / length;
-    const ranges = gap && i === 0 ? [[0, 0.5 - half], [0.5 + half, 1]] : [[0, 1]];
-    for (const [t0, t1] of ranges) {
-      const a = mix(outer[i], outer[next], t0);
-      const b = mix(outer[i], outer[next], t1);
-      const c = mix(inner[i], inner[next], t1);
-      const d = mix(inner[i], inner[next], t0);
-      const top = [at([...a, z + height]), at([...b, z + height]), at([...c, z + height]), at([...d, z + height])];
-      const edge = facing ? [a, b] : [d, c];
-      const face = [at([...edge[0], z + height]), at([...edge[1], z + height]), at([...edge[1], z]), at([...edge[0], z])];
-      const lit = facing ? normal : [-normal[0], -normal[1]];
-      tops.push(k.pathOf(top, true));
-      shades[shadeOf(lit)].push(k.pathOf(face, true));
-      fills.push(k.pathOf(top, true), k.pathOf(face, true));
-      outline.push(k.pathOf(face, true));
-      outline.push(facing ? k.pathOf([top[3], top[2]]) : k.pathOf([top[0], top[1]]));
-    }
-  }
-  return { fill: fills.join(""), outline: outline.join(""), crease: "", top: tops.join(""), shades: shades.map((s) => s.join("")), seamless: true };
-}
-
-// Un rectángulo sobre una cara larga (ranuras y ventilación): centrado a `along` mm del centro.
-function faceRect(index, ring, along, width, z0, z1) {
-  const a = ring[index];
-  const b = ring[(index + 1) % ring.length];
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-  const mid = [(a[0] + b[0]) / 2 + u[0] * along, (a[1] + b[1]) / 2 + u[1] * along];
-  const corner = (s, z) => at([mid[0] + u[0] * s, mid[1] + u[1] * s, z]);
-  return k.pathOf([corner(-width / 2, z0), corner(width / 2, z0), corner(width / 2, z1), corner(-width / 2, z1)], true);
-}
-const isFacing = (index, ring) => {
-  const a = ring[index];
-  const b = ring[(index + 1) % ring.length];
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  return ((b[1] - a[1]) / length) * V[0] - ((b[0] - a[0]) / length) * V[1] > 1e-9;
-};
 
 // --- Piezas, dibujadas en su sitio de montaje y movidas luego con translateAlong ---
 
+// La parte de abajo del bloque inferior: el hueco de la tuerca, la placa y la entrada del cable.
 function bottomBlock() {
   const out = [`<path class="iso-halo" d="${k.extrude(OUTER, -LIFT, 0.1, P).fill}"/>`];
-  const seam = L(k.ringSeam(OUTER, BOTTOM_H - PLATE, P), { tone: "faint" });
-  out.push(S(k.extrude(OUTER, 0, BOTTOM_H, P, { bevel: 0.6 }), { tone: "mid", inner: seam }));
-  out.push(L(k.onTop(outline(7), BOTTOM_H, P, true), { tone: "faint" }));
-  // entrada del cable: un corte de arriba abajo en la cara larga delantera, y un canal por la
-  // placa hasta el agujero (el agujero se pinta después y tapa el final de los dos bordes)
-  const gate = faceRect(0, OUTER, 0, SLOT_W, 0, BOTTOM_H);
+  const seam = L(k.ringSeam(OUTER, PLATE_TOP - PLATE, P), { tone: "faint" });
+  out.push(S(k.extrude(OUTER, 0, PLATE_TOP, P, { bevel: 0.6 }), { tone: "mid", inner: seam }));
+  out.push(L(k.onTop(outline(7), PLATE_TOP, P, true), { tone: "faint" }));
+  // entrada del cable: un corte en la cara larga delantera, y un canal por la placa hasta el
+  // agujero (el agujero se pinta después y tapa el final de los dos bordes)
+  const gate = faceRect(0, OUTER, 0, SLOT_W, 0, PLATE_TOP);
   const half = SLOT_W / 2;
-  out.push(dark(k.onTop([[-half, 0], [half, 0], [half, REACH], [-half, REACH]], BOTTOM_H, P, true)));
-  out.push(L(k.onTop([[-half, REACH], [-half, 0]], BOTTOM_H, P) + k.onTop([[half, REACH], [half, 0]], BOTTOM_H, P), { tone: "lo" }));
+  out.push(dark(k.onTop([[-half, 0], [half, 0], [half, REACH], [-half, REACH]], PLATE_TOP, P, true)));
+  out.push(L(k.onTop([[-half, REACH], [-half, 0]], PLATE_TOP, P) + k.onTop([[half, REACH], [half, 0]], PLATE_TOP, P), { tone: "lo" }));
   out.push(dark(gate));
   out.push(L(gate, { tone: "lo" }));
   // agujero del casquillo en la placa
-  out.push(dark(k.ring(0, 0, HOLE_D / 2, BOTTOM_H, P, 28)));
-  out.push(L(k.ring(0, 0, HOLE_D / 2, BOTTOM_H, P, 28), { tone: "lo" }));
+  out.push(dark(k.ring(0, 0, HOLE_D / 2, PLATE_TOP, P, 28)));
+  out.push(L(k.ring(0, 0, HOLE_D / 2, PLATE_TOP, P, 28), { tone: "lo" }));
   return out.join("");
 }
 
-const lipBottom = (side) => S(walls(LIP_OUT, LIP_IN, BOTTOM_H, LIP_H, side, true), { tone: "mid", crease: "none" });
+// La carcasa que sigue por encima de la placa y esconde el casquillo. Delante lleva el corte del
+// cable hasta GATE_ABOVE sobre la placa, y la tira de pared que lo cierra por arriba.
+const pocket = (side) =>
+  side === "back"
+    ? S(walls(OUTER, INNER, PLATE_TOP, SOCKET_SINK, "back"), { tone: "mid", crease: "none" })
+    : S(walls(OUTER, INNER, PLATE_TOP, SOCKET_SINK, "front", "cut"), { tone: "mid", crease: "none" }) +
+      S(walls(OUTER, INNER, PLATE_TOP + GATE_ABOVE, SOCKET_SINK - GATE_ABOVE, "front", "strip"), { tone: "mid", crease: "none" });
+
+const lipBottom = (side) => S(walls(LIP_OUT, LIP_IN, BASE_H, LIP_H, side), { tone: "mid", crease: "none" });
 const lipTop = (side) => S(walls(LIP_OUT, LIP_IN, TOP_Z - LIP_H, LIP_H, side), { tone: "mid", crease: "none" });
 
 function nipple() {
-  const out = [S(k.cylinder(0, 0, NIPPLE_R, NIPPLE_FROM, BOTTOM_H - NIPPLE_FROM, P, 20), { tone: "mid" })];
+  const out = [S(k.cylinder(0, 0, NIPPLE_R, NIPPLE_FROM, PLATE_TOP - NIPPLE_FROM, P, 20), { tone: "mid" })];
   const threads = [NIPPLE_FROM + 3, NIPPLE_FROM + 6, NIPPLE_FROM + 9, NIPPLE_FROM + 12].map((z) => k.sideArc(0, 0, NIPPLE_R, z, P, 10)).join("");
   out.push(L(threads, { tone: "lo" }));
   return out.join("");
@@ -204,13 +144,13 @@ const domeSlope = (s) => {
 
 function socketBody() {
   const out = [];
-  const frame = G.frameAlong([0, 0, BOTTOM_H], [0, 0, 1]);
+  const frame = G.frameAlong([0, 0, PLATE_TOP], [0, 0, 1]);
   const profile = [];
   for (let s = 0.2; s <= DOME_H; s += 1.4) profile.push([s, domeR(s), 1]);
   profile.push([DOME_H, BODY_R, 1], [SOCKET_LEN, BODY_R, 0]);
   const solid = G.solidOf(profile, frame, P, { smooth: { slope: domeSlope, radius: domeR } });
   out.push(S(solid, { tone: "hi", crease: "none" }));
-  const seams = [DOME_H, DOME_H + 22, SOCKET_LEN - 8].map((s) => k.sideArc(0, 0, BODY_R, BOTTOM_H + s, P, 28)).join("");
+  const seams = [DOME_H, DOME_H + 22, SOCKET_LEN - 8].map((s) => k.sideArc(0, 0, BODY_R, PLATE_TOP + s, P, 28)).join("");
   out.push(L(seams, { tone: "faint" }));
   out.push(dark(k.ring(0, 0, 14.5, SOCKET_TOP, P, 40)));
   out.push(L(k.ring(0, 0, 14.5, SOCKET_TOP, P, 40), { tone: "lo" }));
@@ -237,7 +177,7 @@ function plug() {
   return out.join("");
 }
 
-const middle = (side) => S(walls(OUTER, INNER, BOTTOM_H, MIDDLE_H, side), { tone: "mid", crease: "none" });
+const middle = (side) => S(walls(OUTER, INNER, BASE_H, MIDDLE_H, side), { tone: "mid", crease: "none" });
 
 // Bombilla de globo Ø60: el vidrio sale de una esfera con un cuello que se abre hasta ella.
 const GLASS_FROM = SOCKET_TOP + BULB_NECK;
@@ -305,7 +245,7 @@ const STEPS = [
     id: "Montada",
     part: "Bu",
     title: "La lámpara montada",
-    text: "Tres bloques apilados sobre un casquillo E27. El central es de PLA translúcido y deja ver la bombilla entera; el superior tiene ranuras para sacar el calor.",
+    text: "Tres bloques apilados. El inferior esconde el casquillo E27, el central es de PLA translúcido y deja ver la bombilla entera, y el superior tiene ranuras para sacar el calor.",
     dims: [
       ["Altura total", "250 mm", "est"],
       ["Planta", "lados 110 y 30 mm", "prop"],
@@ -316,11 +256,11 @@ const STEPS = [
     id: "1",
     part: "S",
     title: "Casquillo sobre la placa",
-    text: "Mete el cable de lado por el corte del frente hasta el agujero, y baja el casquillo hasta que apoye por la cúpula. La rosca queda asomando por debajo.",
+    text: "Mete el cable de lado por el corte del frente hasta el agujero, y baja el casquillo dentro del bloque inferior hasta que apoye en la placa por la cúpula. La rosca queda asomando por debajo.",
     dims: [
-      ["Entrada del cable", "corte de 8 mm, de arriba abajo", "prop"],
+      ["Entrada del cable", "corte de 8 mm, hasta 8 sobre la placa", "prop"],
       ["Agujero de la placa", "Ø10,3 (para la rosca Ø10)", "ok"],
-      ["Casquillo", "60 mm de largo, Ø40", "ok"],
+      ["Casquillo", "60 mm de largo, Ø40, escondido", "ok"],
     ],
   },
   {
@@ -331,7 +271,7 @@ const STEPS = [
     dims: [
       ["Tuerca", "Ø14 × 20 mm", "ok"],
       ["Corte del cable", "8 mm de ancho", "prop"],
-      ["Bloque inferior", "38 mm", "prop"],
+      ["Cara de arriba de la placa", "38 mm", "prop"],
     ],
   },
   {
@@ -340,7 +280,7 @@ const STEPS = [
     title: "Bloque central",
     text: "Baja el bloque translúcido sobre el reborde del inferior. Encaja a presión: debe quedar a ras, sin holgura visible.",
     dims: [
-      ["Altura del bloque central", "162 mm", "prop"],
+      ["Altura del bloque central", "102 mm", "prop"],
       ["Reborde de unión", "1,2 mm de grosor, 8 de alto", "prop"],
       ["Holgura a presión", "0,1 mm por lado", "ok"],
     ],
@@ -371,8 +311,9 @@ const STEPS = [
 ];
 
 const MEDIDAS = [
-  ["Altura bloque inferior", "38", "prop"],
-  ["Altura bloque central", "162", "prop"],
+  ["Altura bloque inferior", "98 (placa a 38)", "prop"],
+  ["Altura bloque central", "102", "prop"],
+  ["Casquillo escondido en el bloque inferior", "60", "prop"],
   ["Altura bloque superior", "50", "ok"],
   ["Altura total", "250", "est"],
   ["Lado largo de la planta (×3)", "110", "prop"],
@@ -405,6 +346,7 @@ const figure = k.figureSvg({
     `<g data-part="N-plug">${plug()}</g>`,
     `<g id="L-nip-after"></g>`,
     `<g id="L-cable-roof" class="cab"></g>`,
+    pocket("back"),
     `<g data-pose="M" data-base="0.42">${middle("back")}</g>`,
     `<g data-pose="T" data-lip="back">${lipTop("back")}</g>`,
     lipBottom("back"),
@@ -413,6 +355,7 @@ const figure = k.figureSvg({
     `<g id="L-cap-after"></g>`,
     `<g data-pose="Bu" data-part="Bu"><g data-cap>${bulbCap()}</g>${bulbGlass()}</g>`,
     lipBottom("front"),
+    pocket("front"),
     `<g data-pose="T" data-lip="front">${lipTop("front")}</g>`,
     `<g id="L-guide-high" class="guides"></g>`,
     `<g data-pose="M" data-base="0.42" data-part="M">${middle("front")}</g>`,
@@ -425,12 +368,12 @@ const figure = k.figureSvg({
 const live = `
 const P = ${JSON.stringify(P)};
 const HOVER = ${JSON.stringify(HOVER)};
-const LIFT = ${LIFT}, REACH = ${REACH.toFixed(2)}, ROOF_Z = ${BOTTOM_H}, CABLE_R = ${CABLE_R};
+const LIFT = ${LIFT}, REACH = ${REACH.toFixed(2)}, ROOF_Z = ${PLATE_TOP}, CABLE_R = ${CABLE_R};
 const NUT_FROM = ${NUT_FROM}, NUT_LEN = ${NUT_LEN}, NIPPLE_FROM = ${NIPPLE_FROM}, BULB_FROM = ${BULB_FROM}, MOUTH = ${SOCKET_TOP};
 const EDGES = ${JSON.stringify(EDGES)};
 const STEPS = ${JSON.stringify(STEPS)};
 const ESTADO = ${JSON.stringify(ESTADO)};
-const BOTTOM_Z = ${BOTTOM_H}, TOP_Z = ${TOP_Z};
+const BOTTOM_Z = ${BASE_H}, TOP_Z = ${TOP_Z};
 const stage = document.querySelector(".iso-stage");
 const svg = stage.querySelector("svg");
 const $ = (selector) => svg.querySelector(selector);

@@ -27,6 +27,7 @@ CORNER_CUT = 30.0  # mm, lado de cada esquina cortada
 
 # Lo que va dentro, medido con regla (boceto del 2026-10-26, README "Bombilla enroscada").
 SOCKET_LENGTH = 60.0  # mm, cuerpo del casquillo, de la boca a la cúpula
+SOCKET_DIAMETER = 40.0  # mm, cuerpo del casquillo
 BULB_OUT = 90.0  # mm, bombilla fuera del casquillo, enroscada
 BULB_DIAMETER = 60.0  # mm, ancho del globo de la bombilla
 NUT_LENGTH = 20.0  # mm, tuerca moleteada (Ø14)
@@ -34,10 +35,15 @@ AIR_ABOVE_BULB = 12.0  # mm, aire entre la punta de la bombilla y la tapa
 CABLE_DROP = 14.0  # mm, hueco bajo la tuerca para que el cable gire hacia la ranura
 
 # Alturas de los tres bloques (el conjunto mide la suma). La placa baja hasta lo justo para
-# alojar la tuerca y el giro del cable, y el bloque central abarca el casquillo y la bombilla.
+# alojar la tuerca y el giro del cable. El bloque inferior sigue por encima de la placa como una
+# carcasa que esconde SOCKET_SINK mm del casquillo, y el bloque central, translúcido, abarca lo
+# que queda del casquillo y la bombilla.
 PLATE = 4.0  # mm, grosor de la placa del bloque inferior (rosca libre ≈ 15)
-BOTTOM_HEIGHT = PLATE + NUT_LENGTH + CABLE_DROP  # mm, bloque inferior (caja abierta, placa arriba)
-MIDDLE_HEIGHT = SOCKET_LENGTH + BULB_OUT + AIR_ABOVE_BULB  # mm, bloque central translúcido
+SOCKET_SINK = SOCKET_LENGTH  # mm, cuánto del cuerpo del casquillo queda dentro del bloque inferior
+GATE_ABOVE_PLATE = 8.0  # mm, cuánto sube el corte del cable sobre la placa (cable Ø6 + holgura)
+PLATE_TOP = PLATE + NUT_LENGTH + CABLE_DROP  # mm, cara de arriba de la placa
+BOTTOM_HEIGHT = PLATE_TOP + SOCKET_SINK  # mm, bloque inferior (carcasa con la placa dentro)
+MIDDLE_HEIGHT = SOCKET_LENGTH - SOCKET_SINK + BULB_OUT + AIR_ABOVE_BULB  # mm, central translúcido
 TOP_HEIGHT = 50.0  # mm, bloque superior (tapa con ranuras)
 
 WALL = 2.0  # mm, pared de los tres bloques
@@ -46,9 +52,9 @@ ROOF = 3.0  # mm, techo del bloque superior
 # Casquillo E27: su rosca fina atraviesa la placa y la tuerca moleteada aprieta desde abajo.
 SOCKET_THREAD = 10.0  # mm, diámetro de la rosca del casquillo (agujero a hole_diameter)
 
-# Entrada del cable: un corte vertical, de arriba abajo, en una cara larga del bloque inferior que
-# sigue por la placa hasta el agujero. El cable entra de lado, antes de bajar el casquillo (el
-# enchufe no cabe por el agujero), y queda en la parte baja del corte.
+# Entrada del cable: un corte vertical en una cara larga del bloque inferior, del borde de abajo
+# hasta GATE_ABOVE_PLATE sobre la placa, que sigue por la placa hasta el agujero. El cable entra de
+# lado, antes de bajar el casquillo (el enchufe no cabe por el agujero), y queda en la parte baja.
 CABLE_SLOT_WIDTH = 8.0  # mm, ancho del corte (cable + holgura, sin medir)
 CABLE_SLOT_HEIGHT = 12.0  # mm, alto donde reposa el cable, desde el borde inferior
 
@@ -119,15 +125,17 @@ def face_normal_offset() -> float:
 
 
 def build_bottom():
-    """Caja abierta por abajo: placa arriba con el agujero del casquillo y entrada del cable."""
-    block = prism(0, 0, BOTTOM_HEIGHT) - prism(WALL, -1, BOTTOM_HEIGHT - PLATE)
+    """Carcasa abierta por los dos lados, con la placa del casquillo y la entrada del cable."""
+    block = prism(0, 0, BOTTOM_HEIGHT)
+    block -= prism(WALL, -1, PLATE_TOP - PLATE)  # hueco de la tuerca, bajo la placa
+    block -= prism(WALL, PLATE_TOP, BOTTOM_HEIGHT + 1)  # hueco del casquillo, sobre la placa
     block += lip(BOTTOM_HEIGHT, +1)
-    block -= Pos(0, 0, BOTTOM_HEIGHT - PLATE) * Cylinder(
+    block -= Pos(0, 0, PLATE_TOP - PLATE) * Cylinder(
         radius=hole_diameter(SOCKET_THREAD) / 2, height=PLATE * 3
     )
     reach = face_normal_offset()
-    # El corte atraviesa la pared, el reborde y la placa, del borde exterior al centro del agujero.
-    gate_height = BOTTOM_HEIGHT + LIP_HEIGHT + 2
+    # El corte atraviesa la pared y la placa, del borde exterior al centro del agujero.
+    gate_height = PLATE_TOP + GATE_ABOVE_PLATE + 1
     gate = Box(CABLE_SLOT_WIDTH, reach + 1, gate_height)
     block -= Pos(0, -(reach + 1) / 2, gate_height / 2 - 1) * gate
     return block

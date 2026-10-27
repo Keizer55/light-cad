@@ -78,8 +78,9 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Ver el plan por fases y su criterio de cierre | `docs/roadmap.md` |
 | Saber por qué se hizo algo así | `docs/decisions.md` |
 | Cambiar una holgura, un diámetro de tornillo o una pared mínima | `common/tolerances.py` |
-| Cambiar formatos o precisión de exportación | `common/export.py` |
+| Cambiar formatos o precisión de exportación (STEP, STL, GLB) | `common/export.py` |
 | Empezar una pieza nueva | `projects/_template/` |
+| Explorar las piezas y docs en el navegador | `web/` (fuente) y `scripts/build_catalog.py` |
 | Encontrar un documento | `docs/README.md` |
 
 ## Comandos
@@ -88,6 +89,8 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | --- | --- |
 | Generar una pieza | `.\.venv\Scripts\python.exe projects\<pieza>\<script>.py` |
 | Ver una pieza (4 vistas PNG) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
+| Catálogo web (sitio estático) | `.\.venv\Scripts\python.exe scripts\build_catalog.py` |
+| Abrir el catálogo en el navegador | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (127.0.0.1:3940) |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 | Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |

@@ -1,0 +1,271 @@
+"""Genera el sitio del catálogo web en artifacts/web/ (o la carpeta que se le diga).
+
+Por cada pieza de projects/ exporta sus bloques a GLB, dibuja sus 4 renders y copia su
+README (con las imágenes que enlaza). Además copia las ilustraciones de artifacts/anatomy/,
+los documentos de docs/ y los STL/STEP ya exportados. Todo el sitio queda autocontenido en
+una sola carpeta, que después sirve scripts/serve_catalog.py con el http.server de la
+stdlib atado a 127.0.0.1.
+
+Ejecutar desde la raíz del repo:
+    python scripts/build_catalog.py [--out artifacts/web] [--piece <pieza>]
+
+Los colores y alfas de los bloques no se hornean en el GLB: van en manifest.json y los
+aplica el navegador (eso da los toggles y el explode sin más trabajo).
+
+Solo escribe en la carpeta de salida; para los tests eso es un tmp_path.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from datetime import date
+from pathlib import Path
+
+# Permite importar common/ al ejecutar el script directamente.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common.export import export_glb
+from common.parts import ROOT, load_module
+from scripts.render import render
+
+WEB_SRC = ROOT / "web"
+ANATOMY_SRC = ROOT / "artifacts" / "anatomy"
+DOCS_SRC = ROOT / "docs"
+PROJECTS_DIR = ROOT / "projects"
+
+# Extensiones que un README puede enlazar como imagen y que se copian al lado del HTML.
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg"}
+
+
+def _readme_meta(readme: Path) -> dict:
+    """Título, descripción y estado de un README de pieza (o vacíos si no hay)."""
+    if not readme.is_file():
+        return {"title": "", "description": "", "status": ""}
+    lines = readme.read_text(encoding="utf-8").splitlines()
+    title = description = status = ""
+    quote = []
+    in_quote = False
+    for line in lines:
+        if not title and line.startswith("# "):
+            title = line[2:].strip()
+            continue
+        if line.startswith(">"):
+            quote.append(line.lstrip("> ").strip())
+            in_quote = True
+            continue
+        if in_quote and line.strip() and not line.startswith(">"):
+            in_quote = False
+        match = re.match(r"\|\s*\*\*Estado\*\*\s*\|\s*(.*?)\s*\|", line)
+        if match:
+            status = match.group(1)
+    description = " ".join(part for part in quote if part)
+    return {"title": title, "description": description, "status": status}
+
+
+def _readme_assets(readme: Path) -> list[Path]:
+    """Los ficheros de imagen que el README enlaza con una ruta relativa."""
+    if not readme.is_file():
+        return []
+    targets = re.findall(r"\]\(([^)\s]+)\)", readme.read_text(encoding="utf-8"))
+    assets = []
+    for target in targets:
+        if target.startswith(("http://", "https://", "#")):
+            continue
+        path = (readme.parent / target.split("#")[0]).resolve()
+        if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES:
+            assets.append(path)
+    return assets
+
+
+def _piece_ids() -> list[str]:
+    return sorted(
+        entry.name
+        for entry in PROJECTS_DIR.iterdir()
+        if entry.is_dir() and not entry.name.startswith("_")
+    )
+
+
+def build_piece(piece: str, out: Path) -> dict:
+    """GLB por bloque, renders y README de una pieza; devuelve su entrada del manifiesto."""
+    module = load_module(piece)
+    if not hasattr(module, "build"):
+        raise SystemExit(f"{piece} no define build()")
+
+    if hasattr(module, "assembly"):
+        blocks = module.assembly()
+        colors = getattr(module, "VIEW_COLORS", {})
+        alphas = getattr(module, "VIEW_ALPHAS", {})
+    else:
+        blocks = {"part": module.build()}
+        colors, alphas = {}, {}
+
+    assets = out / "assets" / piece
+    block_entries = []
+    for name, shape in blocks.items():
+        glb = export_glb(shape, assets / f"{name}.glb")
+        block_entries.append(
+            {
+                "name": name,
+                "glb": glb.relative_to(out).as_posix(),
+                "color": colors.get(name),
+                "alpha": alphas.get(name, 1.0),
+            }
+        )
+
+    renders = [
+        path.relative_to(out).as_posix() for path in render(module.build(), assets)
+    ]
+
+    piece_dir = PROJECTS_DIR / piece
+    readme = piece_dir / "README.md"
+    meta = _readme_meta(readme)
+    readme_out = out / "parts" / piece / "README.md"
+    readme_out.parent.mkdir(parents=True, exist_ok=True)
+    if readme.is_file():
+        shutil.copy2(readme, readme_out)
+        for asset in _readme_assets(readme):
+            target = readme_out.parent / asset.name
+            if not target.exists():
+                shutil.copy2(asset, target)
+
+    downloads = []
+    exports_dir = piece_dir / "exports"
+    if exports_dir.is_dir():
+        for path in sorted(exports_dir.iterdir()):
+            if path.suffix.lower() in {".stl", ".step"}:
+                target = out / "exports" / piece / path.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+                downloads.append(
+                    {
+                        "name": path.name,
+                        "path": target.relative_to(out).as_posix(),
+                        "bytes": path.stat().st_size,
+                    }
+                )
+
+    return {
+        "id": piece,
+        "title": meta["title"] or piece,
+        "description": meta["description"],
+        "status": meta["status"],
+        "script": next(
+            (path.name for path in sorted(piece_dir.glob("*.py")) if path.suffix == ".py"),
+            "",
+        ),
+        "blocks": block_entries,
+        "renders": renders,
+        "thumbnail": renders[0] if renders else None,
+        "readme": (readme_out.relative_to(out).as_posix())
+        if readme.is_file()
+        else None,
+        "downloads": downloads,
+    }
+
+
+def build_anatomy(out: Path) -> list[dict]:
+    """Copia las ilustraciones HTML de artifacts/anatomy/ y devuelve su entrada."""
+    entries = []
+    if not ANATOMY_SRC.is_dir():
+        return entries
+    for folder in sorted(path for path in ANATOMY_SRC.iterdir() if path.is_dir()):
+        htmls = sorted(folder.glob("*.html"))
+        if not htmls:
+            continue
+        for html in htmls:
+            target = out / "anatomy" / folder.name / html.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(html, target)
+            entries.append(
+                {
+                    "piece": folder.name,
+                    "name": html.stem,
+                    "html": target.relative_to(out).as_posix(),
+                    "bytes": html.stat().st_size,
+                }
+            )
+    return entries
+
+
+def _doc_title(path: Path) -> str:
+    """Primer título real del documento: salta el front matter YAML si lo hay."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if lines and lines[0].strip() == "---":
+        for index, line in enumerate(lines[1:], start=1):
+            if line.strip() == "---":
+                lines = lines[index + 1 :]
+                break
+    for line in lines:
+        if line.startswith("# "):
+            return line[2:].strip()
+    return path.stem
+
+
+def build_docs(out: Path) -> list[dict]:
+    """Copia docs/ y docs/probes/ a out/docs/ y describe cada documento."""
+    entries = []
+    for source, prefix in ((DOCS_SRC, "docs"), (DOCS_SRC / "probes", "docs/probes")):
+        if not source.is_dir():
+            continue
+        for path in sorted(source.glob("*.md")):
+            target = out / prefix / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            doc_id = path.stem if prefix == "docs" else f"probes/{path.stem}"
+            entries.append(
+                {
+                    "id": doc_id,
+                    "title": _doc_title(path),
+                    "path": target.relative_to(out).as_posix(),
+                    "group": "probes" if prefix.endswith("probes") else "docs",
+                }
+            )
+    return entries
+
+
+def build_catalog(out: Path, piece: str | None = None) -> Path:
+    """Construye el catálogo completo en `out` y devuelve su manifiesto."""
+    if not WEB_SRC.is_dir():
+        raise SystemExit(f"Falta la fuente del front-end: {WEB_SRC}")
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(WEB_SRC, out, dirs_exist_ok=True)
+
+    wanted = [piece] if piece else _piece_ids()
+    entries = [build_piece(name, out) for name in wanted]
+    anatomy = build_anatomy(out)
+    docs = build_docs(out)
+
+    manifest = {
+        "generated": date.today().isoformat(),
+        "pieces": entries,
+        "illustrations": anatomy,
+        "docs": docs,
+    }
+    (out / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--out", type=Path, default=ROOT / "artifacts" / "web",
+        help="carpeta de salida (por defecto artifacts/web/)",
+    )
+    parser.add_argument("--piece", help="construir solo esa pieza de projects/")
+    args = parser.parse_args()
+
+    manifest = build_catalog(args.out.resolve(), args.piece)
+    for entry in manifest["pieces"]:
+        print(f"Pieza: {entry['id']} ({len(entry['blocks'])} bloques)")
+    print(
+        f"Catálogo: {args.out.resolve()} "
+        f"({len(manifest['pieces'])} piezas, {len(manifest['docs'])} documentos)"
+    )
+
+
+if __name__ == "__main__":
+    main()

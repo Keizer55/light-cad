@@ -60,6 +60,7 @@ una forma rara, sin que yo abra nada hasta que merezca la pena imprimirla.
 | Escaneo de secretos | `pre-commit install` y `gitleaks git` del historial: 0 hallazgos. **Hecho el 2026-10-24** |
 | Primera auditoría de seguridad | `/security-audit light-cad` desde shared-standard. **Hecho el 2026-10-24**: 2 bajas, corregidas |
 | Visor | `ocp_viewer` fijado en `requirements.txt`, `.claude/launch.json` para abrirlo en el panel de vista previa y `scripts/view.py <pieza>` para enviar una pieza al navegador. **Hecho el 2026-10-25**: verificado con un navegador real (Chrome headless): la pieza se ve con su agujero y su chaflán y gira con el arrastre; el comando de `launch.json` levanta el visor en `127.0.0.1:3939` |
+| Catálogo web local | `scripts/build_catalog.py` genera el sitio estático en `artifacts/web/` (GLB por bloque, renders, anatomías, docs) y `scripts/serve_catalog.py` lo sirve por localhost: SPA con rejilla de piezas, visor 3D con explode y toggles, descargas STL/STEP y documentos. **Hecho el 2026-10-26**: verificado con navegador real (13 comprobaciones, capturas en `artifacts/verify/catalog/`) |
 | Render para el agente | `scripts/render.py <pieza>`: vistas isométrica, frontal, superior y lateral en PNG en `artifacts/renders/<pieza>/`, que Claude puede leer. El método se decide con el probe [`agent-render`](probes/agent-render.md). **Hecho el 2026-10-24**: aristas proyectadas + Pillow; los PNG de `example-box` son idénticos a los que describió correctamente el agente ciego del probe |
 | Comprobación de medidas | Un helper en `tests/` (o `common/`) para afirmar medidas críticas (`bounding_box`, diámetros, posiciones) desde el test de cada pieza |
 | Plantilla de pieza | `projects/_template/`. **Hecho el 2026-10-23** |
@@ -156,6 +157,6 @@ Decidido no hacerlo ahora, con el motivo, para no reabrirlo sin querer.
 | Idea | Por qué no ahora | Qué la reabriría |
 | --- | --- | --- |
 | Publicar en el portfolio de shared-standard | Decisión del usuario (2026-10-23): no hasta que haya piezas que enseñar | Fase 3 cerrada y el usuario lo pide |
-| Catálogo web con visor y parámetros | Sin piezas, no hay catálogo | Fase 5 y más de 10 piezas |
+| Catálogo web con visor y parámetros | Sin piezas, no hay catálogo. **Reabierto el 2026-10-26 a medias**: la parte de exploración (ver piezas, anatomías, renders y docs con visor 3D en localhost) está hecha | Fase 5, más de 10 piezas, o que hagan falta parámetros editables |
 | Servidor MCP de CAD para el agente | El agente ya escribe y ejecuta Python; un MCP solo añade una capa | El render o la medición desde scripts se queda corto en la fase 1 |
 | Ensamblajes con movimiento | Fuera del alcance de "piezas pequeñas" | Una pieza real de la fase 3 lo necesita |
