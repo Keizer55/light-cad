@@ -169,6 +169,45 @@ def test_readme_assets_do_not_escape_site(site, manifest):
     assert len(referenced) > 2
 
 
+def test_copy_readme_keeps_subfolders_on_name_clash(tmp_path):
+    """Dos homónimos en carpetas distintas no se pisan: cada uno en la suya."""
+    build = load("build_catalog")
+
+    piece = tmp_path / "pieza"
+    (piece / "fotos").mkdir(parents=True)
+    (piece / "bocetos").mkdir()
+    (piece / "fotos" / "foto.jpg").write_bytes(b"foto")
+    (piece / "bocetos" / "foto.jpg").write_bytes(b"boceto")
+    (piece / "README.md").write_text(
+        "# X\n![foto](fotos/foto.jpg)\n![boceto](bocetos/foto.jpg)\n",
+        encoding="utf-8",
+    )
+
+    dest = tmp_path / "out" / "parts" / "pieza" / "README.md"
+    build._copy_readme(piece / "README.md", dest)
+
+    assert (dest.parent / "fotos" / "foto.jpg").read_bytes() == b"foto"
+    assert (dest.parent / "bocetos" / "foto.jpg").read_bytes() == b"boceto"
+
+
+def test_copy_readme_skips_links_outside_piece(tmp_path):
+    """Un enlace a fuera de la carpeta no se copia (y no rompe la ruta del site)."""
+    build = load("build_catalog")
+
+    outside = tmp_path / "otro.jpg"
+    outside.write_bytes(b"fuera")
+    piece = tmp_path / "pieza"
+    piece.mkdir()
+    (piece / "README.md").write_text("# X\n![a](../otro.jpg)\n", encoding="utf-8")
+
+    dest = tmp_path / "out" / "parts" / "pieza" / "README.md"
+    build._copy_readme(piece / "README.md", dest)
+
+    assert dest.is_file()
+    assert not (dest.parent / "otro.jpg").exists()
+    assert list(dest.parent.iterdir()) == [dest]
+
+
 def _get(port: int, path: str) -> tuple[int, bytes]:
     connection = HTTPConnection("127.0.0.1", port, timeout=10)
     try:
@@ -214,6 +253,88 @@ def test_server_only_listens_on_loopback(site, tmp_path):
         assert server.server_address[0] == "127.0.0.1"
     finally:
         server.server_close()
+
+
+def test_server_refuses_foreign_host(site):
+    """Un Host ajeno (web externa con su DNS en 127.0.0.1) recibe 403, no el sitio."""
+    serve = load("serve_catalog")
+    server = serve.make_server("127.0.0.1", 0, site)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        for host in ("evil.example", "evil.example:3940", f"127.0.0.1:{port}.evil.example"):
+            connection = HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                connection.request("GET", "/", headers={"Host": host})
+                response = connection.getresponse()
+                assert response.status == 403, f"Host {host} devolvió {response.status}"
+                response.read()
+            finally:
+                connection.close()
+
+        # La cabecera propia sigue funcionando (HTTPConnection la manda solo).
+        status, _ = _get(port, "/")
+        assert status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=10)
+
+
+def test_server_reports_port_in_use(site):
+    serve = load("serve_catalog")
+    # Simula otra app escuchando en el puerto (Windows necesita EXCLUSIVEADDRUSE
+    # para que el bind del servidor falle de verdad).
+    import socket
+
+    blocker = socket.socket()
+    blocker.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    blocker.bind(("127.0.0.1", 0))
+    blocker.listen(1)
+    port = blocker.getsockname()[1]
+    try:
+        with pytest.raises(SystemExit) as exit_info:
+            serve.make_server("127.0.0.1", port, site)
+        assert str(port) in str(exit_info.value)
+        assert "uso" in str(exit_info.value)
+    finally:
+        blocker.close()
+
+
+def test_stale_sources_flags_newer_pieces(tmp_path):
+    import os
+    import time
+
+    serve = load("serve_catalog")
+    site = tmp_path / "out"
+    site.mkdir()
+    root = tmp_path / "repo"
+    (root / "web").mkdir(parents=True)
+    (root / "projects" / "pieza").mkdir(parents=True)
+    (root / "docs").mkdir()
+
+    now = time.time()
+    fresh = root / "web" / "app.js"
+    fresh.write_text("// nuevo", encoding="utf-8")
+    old = root / "docs" / "status.md"
+    old.write_text("viejo", encoding="utf-8")
+    # Los binarios de Python no cuentan como fuente.
+    (root / "projects" / "pieza" / "__pycache__").mkdir()
+    cache = root / "projects" / "pieza" / "__pycache__" / "part.cpython-314.pyc"
+    cache.write_bytes(b"\x00")
+
+    manifest = site / "manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    os.utime(manifest, (now, now))
+    os.utime(fresh, (now + 10, now + 10))  # posterior al build
+    os.utime(old, (now - 10, now - 10))  # anterior al build
+    os.utime(cache, (now + 100, now + 100))  # nuevo, pero fuera de SOURCE_DIRS
+
+    assert serve.stale_sources(site, root=root) == [fresh]
+
+    # Sin manifest no hay sitio que comparar.
+    assert serve.stale_sources(tmp_path / "no-existe", root=root) == []
 
 
 def test_main_refuses_non_loopback(monkeypatch, capsys):

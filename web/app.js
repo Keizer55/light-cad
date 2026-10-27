@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { marked } from "marked";
+import DOMPurify from "dompurify";
 
 const app = document.getElementById("app");
 const loader = new GLTFLoader();
@@ -75,12 +76,14 @@ function pieceByReadmePath(path) {
 
 /**
  * Renderiza `md` dentro de `container`, con `base` el directorio del fichero en el
- * sitio. Los enlaces que resuelven a otro documento o pieza del catálogo se convierten
- * en rutas hash; los que no resuelven a nada se dejan como texto, para no enseñar
- * enlaces rotos.
+ * sitio. El HTML pasa por DOMPurify: hoy todo el contenido es del repo, pero si
+ * algún día se renderiza texto ajeno, un `<script>` en el markdown no debería
+ * ejecutarse. Los enlaces que resuelven a otro documento o pieza del catálogo se
+ * convierten en rutas hash; los que no resuelven a nada se dejan como texto, para
+ * no enseñar enlaces rotos.
  */
 function renderMarkdown(md, container, base) {
-  container.innerHTML = marked.parse(md);
+  container.innerHTML = DOMPurify.sanitize(marked.parse(md));
 
   for (const link of container.querySelectorAll("a[href]")) {
     const href = link.getAttribute("href");

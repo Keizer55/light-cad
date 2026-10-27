@@ -87,6 +87,25 @@ def _piece_ids() -> list[str]:
     )
 
 
+def _copy_readme(readme: Path, dest: Path) -> None:
+    """Copia `readme` a `dest` junto a las imágenes que enlaza.
+
+    Conserva la subcarpeta de cada imagen: aplanar por nombre silenciaría la
+    colisión de dos ficheros homónimos en carpetas distintas y el enlace del
+    markdown `](sub/imagen.jpg)` dejaría de resolver.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(readme, dest)
+    for asset in _readme_assets(readme):
+        try:
+            relative = asset.relative_to(readme.parent)
+        except ValueError:
+            continue  # el README enlaza fuera de su carpeta: no se copia
+        target = dest.parent / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(asset, target)
+
+
 def build_piece(piece: str, out: Path) -> dict:
     """GLB por bloque, renders y README de una pieza; devuelve su entrada del manifiesto."""
     module = load_module(piece)
@@ -122,13 +141,8 @@ def build_piece(piece: str, out: Path) -> dict:
     readme = piece_dir / "README.md"
     meta = _readme_meta(readme)
     readme_out = out / "parts" / piece / "README.md"
-    readme_out.parent.mkdir(parents=True, exist_ok=True)
     if readme.is_file():
-        shutil.copy2(readme, readme_out)
-        for asset in _readme_assets(readme):
-            target = readme_out.parent / asset.name
-            if not target.exists():
-                shutil.copy2(asset, target)
+        _copy_readme(readme, readme_out)
 
     downloads = []
     exports_dir = piece_dir / "exports"

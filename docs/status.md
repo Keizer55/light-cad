@@ -67,8 +67,11 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     probe [`fit-calibration`](probes/fit-calibration.md) con los valores concretos.
 12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
 13. ✅ 2026-10-27 · `/security-review` sobre el catálogo (dependencias JS nuevas en `web/vendor/`):
-    sin hallazgos. Queda por hacer, sin urgencia, comprobar `web/vendor/` contra `npm pack` y
-    endurecer `serve_catalog.py` (cabecera `Host`, `::1`).
+    sin hallazgos. Los dos seguimientos quedaron cerrados el 2026-10-27: `web/vendor/` está
+    verificado contra `npm pack` con SHA-256 y comando en `web/vendor/SOURCES.md`, y
+    `serve_catalog.py` se endureció (solo IPv4 de loopback, cabecera `Host` propia o 403,
+    mensaje claro si el puerto está ocupado, aviso de sitio obsoleto con `--rebuild`). Además
+    el markdown pasa por DOMPurify y el sitio tiene favicon (sin 404 en cada carga).
 
 ## Aparcado
 
