@@ -337,48 +337,89 @@ function pageCatalog() {
   }
 }
 
-function pagePiece(id) {
+const PIECE_TABS = [
+  ["model", "Modelo 3D"],
+  ["spec", "Especificación"],
+  ["renders", "Renders"],
+  ["illustrations", "Ilustraciones"],
+];
+
+// Ficha abierta: {id, show(tab, sub)}. Cambiar de pestaña dentro de la misma pieza no vuelve a
+// montar la página (ni el visor WebGL): el router llama a show() y listo.
+let piecePage = null;
+
+function pagePiece(id, tab = "model", sub = "") {
   setActiveNav("pieces");
   const piece = manifest.pieces.find((entry) => entry.id === id);
   if (!piece) return pageMissing(`No existe la pieza "${id}".`);
 
   document.title = `${piece.title} — light-cad`;
+  const illustrations = manifest.illustrations.filter((illo) => illo.piece === piece.id);
 
+  // Modelo 3D: visor con sus controles y, al lado, la ficha y las descargas.
   const canvas = el("canvas", { id: "viewer-canvas" });
   const status = el("p", { class: "muted" }, "Cargando el modelo…");
   const blockControls = el("div", {});
-  const viewerPanel = el(
+  const viewerPanel = el("div", { class: "viewer-panel" }, canvas, blockControls, status);
+  const modelPane = el(
     "div",
-    { class: "viewer-panel" },
-    canvas,
-    blockControls,
-    status
+    { class: "piece-layout" },
+    viewerPanel,
+    el(
+      "div",
+      { class: "side-panel" },
+      buildMetaTable(piece),
+      el("h2", {}, "Descargas"),
+      buildDownloads(piece)
+    )
   );
 
   const readme = el("div", { class: "md" }, el("p", { class: "muted" }, "Cargando el README…"));
+  const illoPane = buildIllustrations(piece, illustrations);
+  const panes = {
+    model: modelPane,
+    spec: readme,
+    renders: buildRenders(piece),
+    illustrations: illoPane,
+  };
+
+  const tabs = el(
+    "nav",
+    { class: "tabs", "aria-label": "Secciones de la pieza" },
+    PIECE_TABS.filter(([key]) => key !== "illustrations" || illustrations.length).map(
+      ([key, label]) =>
+        el(
+          "a",
+          { href: `#/piece/${piece.id}/${key}`, "data-tab": key },
+          label,
+          key === "illustrations"
+            ? el("span", { class: "count" }, String(illustrations.length))
+            : null
+        )
+    )
+  );
+
+  function show(wanted, wantedSub) {
+    const key =
+      panes[wanted] && (wanted !== "illustrations" || illustrations.length) ? wanted : "model";
+    tabs.querySelectorAll("a").forEach((link) => {
+      link.classList.toggle("active", link.dataset.tab === key);
+    });
+    for (const [name, pane] of Object.entries(panes)) pane.hidden = name !== key;
+    if (key === "illustrations") illoPane.select(wantedSub);
+  }
+  piecePage = { id: piece.id, show };
 
   app.replaceChildren(
-    el("a", { class: "back", href: "#/" }, "← Todas las piezas"),
-    el("h1", {}, piece.title),
-    piece.description ? el("p", { class: "lead" }, piece.description) : null,
-    el(
-      "div",
-      { class: "piece-layout" },
-      viewerPanel,
-      el(
-        "div",
-        { class: "side-panel" },
-        buildMetaTable(piece),
-        el("h2", {}, "Descargas"),
-        buildDownloads(piece)
-      )
-    ),
-    el("h2", {}, "Especificación"),
-    readme,
-    el("h2", {}, "Renders"),
-    buildRenders(piece),
-    buildIllustrations(piece)
+    ...[
+      el("a", { class: "back", href: "#/" }, "← Todas las piezas"),
+      el("h1", {}, piece.title),
+      piece.description ? el("p", { class: "lead" }, piece.description) : null,
+      tabs,
+      ...Object.values(panes),
+    ].filter(Boolean)
   );
+  show(tab, sub);
 
   let viewer;
   try {
@@ -501,40 +542,49 @@ function buildRenders(piece) {
   );
 }
 
-/** Las ilustraciones anatomy de la pieza, embebidas en su ficha; un div vacío si no tiene. */
-function buildIllustrations(piece) {
-  const list = manifest.illustrations.filter((illo) => illo.piece === piece.id);
-  if (!list.length) return el("div", { class: "illos" });
-  return el(
-    "div",
-    { class: "illos" },
-    el("h2", {}, "Ilustraciones"),
+/** Pestaña de ilustraciones de la pieza: selector por dibujo y un solo iframe, que se carga al
+ * elegirla (select). Devuelve el panel con ese método; vacío si la pieza no tiene dibujos. */
+function buildIllustrations(piece, list) {
+  const pane = el("div", { class: "illos" });
+  if (!list.length) {
+    pane.select = () => {};
+    return pane;
+  }
+  const switcher = el("div", { class: "subtabs" });
+  const open = el(
+    "a",
+    { class: "hint", target: "_blank", rel: "noopener" },
+    "abrir en una pestaña nueva ↗"
+  );
+  const frame = el("iframe", { class: "illo-frame", sandbox: "allow-scripts" });
+  list.forEach((illo) => {
+    switcher.append(
+      el(
+        "a",
+        { href: `#/piece/${piece.id}/illustrations/${illo.name}`, "data-illo": illo.name },
+        illo.name
+      )
+    );
+  });
+  pane.append(
     el(
       "p",
       { class: "muted" },
       "Dibujos del montaje hechos a partir de las cotas del README; la geometría la lleva el visor 3D."
     ),
-    list.map((illo) =>
-      el(
-        "section",
-        { class: "illo" },
-        el(
-          "h3",
-          {},
-          illo.name,
-          " ",
-          el("a", { class: "hint", href: `#/illustration/${illo.html}` }, "abrir sola")
-        ),
-        el("iframe", {
-          class: "illo-frame",
-          src: illo.html,
-          title: `Ilustración ${illo.name}`,
-          loading: "lazy",
-          sandbox: "allow-scripts",
-        })
-      )
-    )
+    el("div", { class: "illo-bar" }, switcher, open),
+    frame
   );
+  pane.select = (name) => {
+    const illo = list.find((entry) => entry.name === name) || list[0];
+    switcher.querySelectorAll("a").forEach((link) => {
+      link.classList.toggle("active", link.dataset.illo === illo.name);
+    });
+    if (frame.getAttribute("src") !== illo.html) frame.src = illo.html;
+    frame.title = `Ilustración ${illo.name}`;
+    open.href = illo.html;
+  };
+  return pane;
 }
 
 function pageIllustrations() {
@@ -554,7 +604,7 @@ function pageIllustrations() {
           list.map((illo) =>
             el(
               "a",
-              { class: "list-item", href: `#/illustration/${illo.html}` },
+              { class: "list-item", href: `#/piece/${illo.piece}/illustrations/${illo.name}` },
               el(
                 "span",
                 {},
@@ -574,21 +624,11 @@ function pageIllustrations() {
   );
 }
 
+/** Ruta antigua #/illustration/<html>: ahora cada dibujo vive en la pestaña de su pieza. */
 function pageIllustration(htmlPath) {
-  setActiveNav("illustrations");
   const illo = manifest.illustrations.find((entry) => entry.html === htmlPath);
   if (!illo) return pageMissing("No existe esa ilustración.");
-  document.title = `${illo.name} — light-cad`;
-  app.replaceChildren(
-    el("a", { class: "back", href: "#/illustrations" }, "← Ilustraciones"),
-    el("h1", {}, illo.name),
-    el("iframe", {
-      class: "illo-frame",
-      src: illo.html,
-      title: `Ilustración ${illo.name}`,
-      sandbox: "allow-scripts",
-    })
-  );
+  location.replace(`#/piece/${illo.piece}/illustrations/${illo.name}`);
 }
 
 function pageDocs() {
@@ -656,22 +696,28 @@ function pageMissing(message) {
 /* ---------- router ---------- */
 
 function route() {
+  const hash = location.hash.replace(/^#/, "") || "/";
+  const [path] = hash.split("#");
+  const segments = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const [head, ...rest] = segments;
+
+  // Misma pieza, otra pestaña: no se desmonta nada.
+  if (head === "piece" && piecePage && piecePage.id === rest[0]) {
+    return piecePage.show(rest[1], rest.slice(2).join("/"));
+  }
+  piecePage = null;
   if (disposeViewer) {
     disposeViewer();
     disposeViewer = null;
   }
-  const hash = location.hash.replace(/^#/, "") || "/";
-  const [path] = hash.split("#");
-  const segments = path.split("/").filter(Boolean);
   document.title = "Catálogo — light-cad";
 
   if (!segments.length) return pageCatalog();
-  const [head, ...rest] = segments;
-  if (head === "piece") return pagePiece(decodeURIComponent(rest.join("/")));
+  if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"));
   if (head === "illustrations") return pageIllustrations();
-  if (head === "illustration") return pageIllustration(decodeURIComponent(rest.join("/")));
+  if (head === "illustration") return pageIllustration(rest.join("/"));
   if (head === "docs") return pageDocs();
-  if (head === "doc") return pageDoc(decodeURIComponent(rest.join("/")));
+  if (head === "doc") return pageDoc(rest.join("/"));
   return pageMissing("Esa página no existe.");
 }
 

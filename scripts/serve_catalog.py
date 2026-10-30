@@ -93,6 +93,12 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             return None
         return super().send_head()
 
+    def end_headers(self):
+        # El sitio se regenera en el mismo directorio: el navegador debe revalidar cada
+        # fichero (304 si no cambió) en vez de servir app.js o el manifiesto de su caché.
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
 
 def make_server(host: str, port: int, directory: Path) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host."""

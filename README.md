@@ -43,9 +43,9 @@ changing its script.
 .\.venv\Scripts\python.exe scripts\serve_catalog.py
 ```
 
-Open `http://127.0.0.1:3940`. Each part shows an interactive 3D model (one toggle per block,
-plus an exploded view), its spec README, its STL/STEP downloads, its 4 renders and its assembly
-illustrations; the `docs/` folder is there too.
+Open `http://127.0.0.1:3940`. Each part page has four tabs: the interactive 3D model (one toggle
+per block, an exploded view and the STL/STEP downloads), the spec README, the 4 renders and the
+assembly illustrations; each tab has its own URL. The `docs/` folder is there too.
 
 The site is static and lives in `artifacts/web/`. The first run builds it; after that, the
 server warns you when parts or docs are newer than the site, and you rebuild with:

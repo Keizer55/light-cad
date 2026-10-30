@@ -84,7 +84,10 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     al README de la muestra, al de la lámpara y al probe `fit-calibration`.
 15. ✅ 2026-10-30 · Catálogo: el despiece aleja cada bloque en proporción a su distancia al
     centro del conjunto (antes el central y el superior se movían a la vez y no se separaban), y
-    las ilustraciones anatomy se embeben en la ficha de su pieza, bajo los renders.
+    la ficha de cada pieza se organiza en pestañas (Modelo 3D · Especificación · Renders ·
+    Ilustraciones), con URL propia por pestaña y por dibujo
+    (`#/piece/<pieza>/illustrations/<dibujo>`); cambiar de pestaña no recarga el visor. El
+    servidor manda `Cache-Control: no-cache` para que una reconstrucción se vea al recargar.
 
 ## Aparcado
 

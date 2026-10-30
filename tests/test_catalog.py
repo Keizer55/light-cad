@@ -247,6 +247,30 @@ def test_server_serves_site_and_refuses_traversal(site, tmp_path):
         thread.join(timeout=10)
 
 
+def test_server_tells_the_browser_to_revalidate(site):
+    """El sitio se regenera en el mismo directorio: app.js y el manifiesto no pueden
+    quedarse en la caché del navegador, o una reconstrucción no se ve hasta un Ctrl+F5."""
+    serve = load("serve_catalog")
+    server = serve.make_server("127.0.0.1", 0, site)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            connection.request("GET", "/app.js")
+            response = connection.getresponse()
+            response.read()
+            assert response.status == 200
+            assert response.getheader("Cache-Control") == "no-cache"
+        finally:
+            connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=10)
+
+
 def test_server_only_listens_on_loopback(site, tmp_path):
     serve = load("serve_catalog")
     server = serve.make_server("127.0.0.1", 0, site)
