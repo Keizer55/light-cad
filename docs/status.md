@@ -1,10 +1,10 @@
 # Estado
 
-> **2026-10-26** · Fase 1 en curso: tests y ruff en verde, pre-commit activo, historial sin secretos
-> y auditoría de seguridad hecha (2 bajas, corregidas). Render para el agente listo
-> (`scripts/render.py`, decidido con el probe `agent-render`), visor en el navegador listo
-> (`scripts/view.py`) y **catálogo web local** listo (`scripts/build_catalog.py` +
-> `scripts/serve_catalog.py`: piezas con visor 3D, anatomías, renders y docs en 127.0.0.1:3940).
+> **2026-10-30** · **Fase 1 cerrada**: tests y ruff en verde, pre-commit activo, historial sin
+> secretos, auditoría de seguridad hecha, render para el agente (`scripts/render.py`), visor en el
+> navegador (`scripts/view.py`), catálogo web local (`scripts/serve_catalog.py`, 127.0.0.1:3940) y
+> helper de medidas críticas (`common/measure.py`). Lo siguiente: imprimir y medir la muestra de
+> encaje de la lámpara (`projects/lamp-fit-sample/`) y los datos de la impresora para la fase 2.
 > El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
@@ -15,7 +15,7 @@ mismo commit que cierra o abre un hito.
 | | Hito | Cerrado | Cómo se verificó |
 | --- | --- | --- | --- |
 | ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
-| 🚧 | Fase 1 — Estándar y verificación automática | | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Catálogo web local (2026-10-26). Falta el helper de medidas |
+| ✅ | Fase 1 — Estándar y verificación automática | 2026-10-30 | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Catálogo web local (2026-10-26). Helper de medidas críticas `common/measure.py` (2026-10-30): `pytest` en verde con todas las piezas, render, visor, catálogo y medidas |
 | 🔲 | Fase 2 — Calibrar mi impresora | | |
 | 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
 | 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
@@ -57,8 +57,12 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
    headless por CDP, 13 comprobaciones y capturas en `artifacts/verify/catalog/`); test de
    regresión del apilado GLB (`test_glb_blocks_land_where_cad_says`) por el bug de localización
    de OCP. Decisiones en [decisions.md](decisions.md).
-8. Helper para afirmar medidas críticas en los tests; usarlo en el test de `example-box`.
-9. Cerrar la fase 1: actualizar este fichero y `roadmap.md`.
+8. ✅ 2026-10-30 · `common/measure.py`: medidas exactas sobre el sólido (`size`, `thickness`,
+   `gap`, `holes`, `hole_at`) para afirmar las medidas críticas desde el test de cada pieza. Lo
+   usan `example-box` (caja, agujero pasante, pared junto al agujero) y la lámpara (agujero de la
+   placa, grosor de pared, placa y techo, holgura de 0,1 y reborde de 1,2 en las dos juntas).
+   `tests/test_measure.py` lo prueba sobre geometría conocida.
+9. ✅ 2026-10-30 · Fase 1 cerrada: todo el criterio de cierre del roadmap está verificado.
 
 **Preparar fase 2 y 3**
 
@@ -72,6 +76,10 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     `serve_catalog.py` se endureció (solo IPv4 de loopback, cabecera `Host` propia o 403,
     mensaje claro si el puerto está ocupado, aviso de sitio obsoleto con `--rebuild`). Además
     el markdown pasa por DOMPurify y el sitio tiene favicon (sin 404 en cada carga).
+14. 👤 **Muestra de encaje de la lámpara** (`projects/lamp-fit-sample/`, modelada el 2026-10-30):
+    imprimir los dos anillos (el que recibe, en el PLA translúcido) y medir con calibre lo que dice
+    su README: si el reborde entra a mano, si aguanta y la holgura real por lado. El resultado va
+    al README de la muestra, al de la lámpara y al probe `fit-calibration`.
 
 ## Aparcado
 

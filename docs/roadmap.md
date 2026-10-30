@@ -41,7 +41,7 @@ Entorno build123d 0.13 con Python 3.14, `common/export.py` (STEP + STL), `common
 
 ---
 
-## Fase 1 — Estándar y verificación automática · **en curso** (desde 2026-10-23)
+## Fase 1 — Estándar y verificación automática · **hecha** (2026-10-23 → 2026-10-30)
 
 El repo se comprueba solo, y el agente puede ver lo que diseña.
 
@@ -62,7 +62,7 @@ una forma rara, sin que yo abra nada hasta que merezca la pena imprimirla.
 | Visor | `ocp_viewer` fijado en `requirements.txt`, `.claude/launch.json` para abrirlo en el panel de vista previa y `scripts/view.py <pieza>` para enviar una pieza al navegador. **Hecho el 2026-10-25**: verificado con un navegador real (Chrome headless): la pieza se ve con su agujero y su chaflán y gira con el arrastre; el comando de `launch.json` levanta el visor en `127.0.0.1:3939` |
 | Catálogo web local | `scripts/build_catalog.py` genera el sitio estático en `artifacts/web/` (GLB por bloque, renders, anatomías, docs) y `scripts/serve_catalog.py` lo sirve por localhost: SPA con rejilla de piezas, visor 3D con explode y toggles, descargas STL/STEP y documentos. **Hecho el 2026-10-26**: verificado con navegador real (13 comprobaciones, capturas en `artifacts/verify/catalog/`) |
 | Render para el agente | `scripts/render.py <pieza>`: vistas isométrica, frontal, superior y lateral en PNG en `artifacts/renders/<pieza>/`, que Claude puede leer. El método se decide con el probe [`agent-render`](probes/agent-render.md). **Hecho el 2026-10-24**: aristas proyectadas + Pillow; los PNG de `example-box` son idénticos a los que describió correctamente el agente ciego del probe |
-| Comprobación de medidas | Un helper en `tests/` (o `common/`) para afirmar medidas críticas (`bounding_box`, diámetros, posiciones) desde el test de cada pieza |
+| Comprobación de medidas | Un helper en `tests/` (o `common/`) para afirmar medidas críticas (`bounding_box`, diámetros, posiciones) desde el test de cada pieza. **Hecho el 2026-10-30**: `common/measure.py` (`size`, `thickness`, `gap`, `holes`, `hole_at`), usado por los tests de `example-box` y de la lámpara |
 | Plantilla de pieza | `projects/_template/`. **Hecho el 2026-10-23** |
 
 ### Qué NO incluye, a propósito
@@ -72,7 +72,7 @@ Ninguna pieza nueva, ninguna calibración, ningún servicio externo.
 **Cerrada cuando:** `pytest` pasa construyendo todas las piezas; `ruff check .` sale limpio; el
 pre-commit está instalado; `python scripts/render.py example-box` deja cuatro PNG que Claude lee
 y describe correctamente (agujero centrado, chaflán en las aristas); y hay una auditoría de
-seguridad sin hallazgos altos.
+seguridad sin hallazgos altos. Verificado el 2026-10-30 (detalle en [status.md](status.md)).
 
 ---
 

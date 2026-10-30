@@ -10,8 +10,12 @@ pytest.importorskip("build123d")
 
 from build123d import Pos  # noqa: E402
 
+from common import measure  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BED = 256.0  # mm, lado del volumen de impresión de la Bambu Lab A1
+Y = (0, 1, 0)
+Z = (0, 0, 1)
 
 
 @pytest.fixture(scope="module")
@@ -58,10 +62,22 @@ def test_blocks_fit_the_printer_bed(blocks):
 def test_plate_hole_matches_the_socket_thread(lamp, blocks):
     bottom = blocks["bottom"]
     z = lamp.PLATE_TOP - lamp.PLATE / 2
-    radius = lamp.hole_diameter(lamp.SOCKET_THREAD) / 2
-    assert not bottom.is_inside((0, 0, z))
-    assert not bottom.is_inside((radius - 0.05, 0, z))
-    assert bottom.is_inside((radius + 0.05, 0, z))
+    hole = measure.hole_at(bottom, (0, 0, z), Z)
+    assert hole.diameter == pytest.approx(lamp.hole_diameter(lamp.SOCKET_THREAD))
+    assert hole.length == pytest.approx(lamp.PLATE)  # atraviesa la placa entera y nada más
+
+
+def test_walls_plate_and_roof_have_their_thickness(lamp, blocks):
+    """Pared, placa y techo miden lo que dice el README, medidos a través del material."""
+    reach = lamp.face_normal_offset()
+    # Cara larga del frente (en -Y), a un lado del corte del cable y por debajo de las ranuras.
+    front_wall = (20, -reach + lamp.WALL / 2, 10)
+    for name, block in blocks.items():
+        assert measure.thickness(block, front_wall, Y) == pytest.approx(lamp.WALL), name
+    plate = (20, 0, lamp.PLATE_TOP - lamp.PLATE / 2)
+    assert measure.thickness(blocks["bottom"], plate, Z) == pytest.approx(lamp.PLATE)
+    roof = (0, 0, lamp.TOP_HEIGHT - lamp.ROOF / 2)
+    assert measure.thickness(blocks["top"], roof, Z) == pytest.approx(lamp.ROOF)
 
 
 def test_cable_gate_runs_from_the_front_wall_to_the_plate_hole(lamp, blocks):
@@ -99,6 +115,20 @@ def test_joints_do_not_touch_the_neighbour_block(lamp, blocks):
     top = Pos(0, 0, lamp.BOTTOM_HEIGHT + lamp.MIDDLE_HEIGHT) * blocks["top"]
     assert (blocks["bottom"] & middle).volume == pytest.approx(0, abs=1e-6)
     assert (middle & top).volume == pytest.approx(0, abs=1e-6)
+
+
+def test_joint_clearance_and_lip_thickness(lamp):
+    """Entre la pared del bloque central y cada reborde queda CLEARANCE_PRESS, y el reborde
+    mide LIP_WALL; medido de fuera a dentro a media altura del reborde, en la cara del frente."""
+    assembled = lamp.build()
+    reach = lamp.face_normal_offset()
+    y_gap = -reach + lamp.WALL + lamp.CLEARANCE_PRESS / 2
+    y_lip = -reach + lamp.WALL + lamp.CLEARANCE_PRESS + lamp.LIP_WALL / 2
+    lower_joint = lamp.BOTTOM_HEIGHT + lamp.LIP_HEIGHT / 2
+    upper_joint = lamp.BOTTOM_HEIGHT + lamp.MIDDLE_HEIGHT - lamp.LIP_HEIGHT / 2
+    for z in (lower_joint, upper_joint):
+        assert measure.gap(assembled, (0, y_gap, z), Y) == pytest.approx(lamp.CLEARANCE_PRESS)
+        assert measure.thickness(assembled, (0, y_lip, z), Y) == pytest.approx(lamp.LIP_WALL)
 
 
 def test_bulb_fits_inside_the_translucent_block(lamp):

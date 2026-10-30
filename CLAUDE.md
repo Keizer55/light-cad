@@ -24,8 +24,9 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 
 ## Reglas duras
 
-- **Idioma**: contenido y docs en español; código, identificadores y commits en inglés.
-  (Los comentarios de los scripts de pieza ya están en español: se mantienen así.)
+- **Idioma**: docs (README raíz, `docs/`, README de pieza), código, identificadores y commits
+  en inglés. Los docs que siguen en español están pendientes de traducir: uno nuevo se escribe
+  ya en inglés. (Los comentarios de los scripts de pieza ya están en español: se mantienen así.)
 - **Una pieza = una carpeta** `projects/<pieza>/` con `README.md` (especificación) y un script
   con `build()` que devuelve el sólido sin exportar. Exportar solo bajo `if __name__ == "__main__"`,
   con `common.export.export_all`. Se parte de `projects/_template/`.
@@ -66,8 +67,9 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 3. Comprobar: `python -m pytest -k <pieza>` (construye un sólido válido) y mirar la pieza con
    `python scripts/render.py <pieza>`, leyendo los 4 PNG de `artifacts/renders/<pieza>/`. Las
    aristas ocultas salen discontinuas: es así como se ve si un agujero es pasante.
-4. Comparar medidas del modelo con la especificación (`part.bounding_box().size`, volúmenes,
-   posiciones de agujeros) antes de pedir una impresión.
+4. Comparar medidas del modelo con la especificación con `common/measure.py` (`size`,
+   `thickness`, `gap`, `hole_at`) antes de pedir una impresión, y dejar las críticas afirmadas en
+   el test de la pieza (`tests/test_<pieza>.py`).
 5. Tras imprimir, anotar en el README de la pieza qué se midió y qué se corrige.
 
 ## Dónde está cada cosa
@@ -78,6 +80,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Ver el plan por fases y su criterio de cierre | `docs/roadmap.md` |
 | Saber por qué se hizo algo así | `docs/decisions.md` |
 | Cambiar una holgura, un diámetro de tornillo o una pared mínima | `common/tolerances.py` |
+| Afirmar una medida crítica en un test, o medir el modelo antes de imprimir | `common/measure.py` |
 | Cambiar formatos o precisión de exportación (STEP, STL, GLB) | `common/export.py` |
 | Empezar una pieza nueva | `projects/_template/` |
 | Explorar las piezas y docs en el navegador | `web/` (fuente) y `scripts/build_catalog.py` |

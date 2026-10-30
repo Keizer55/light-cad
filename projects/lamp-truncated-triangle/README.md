@@ -112,6 +112,12 @@ bombilla está más cerca de la cámara que la regla.
 | Rosca de Ø 10 del casquillo con la placa | Agujero pasante, la tuerca aprieta | `hole_diameter(10)` |
 | Cable, con el enchufe ya moldeado | Corte vertical en la pared del frente y canal por la placa hasta el agujero | ❓ ancho = diámetro del cable + holgura |
 
+**Antes de imprimir la lámpara, imprime la muestra de encaje**
+[`../lamp-fit-sample/`](../lamp-fit-sample/README.md) (2026-10-30): dos anillos cortos con la misma
+planta, pared y reborde, construidos con las funciones de este `part.py`. Dice si el reborde entra
+a mano con `CLEARANCE_PRESS` y cuánta holgura deja la impresora de verdad, en una fracción del
+tiempo de imprimir un bloque.
+
 ### Impresión
 
 | | |
@@ -191,6 +197,9 @@ tomarla con la pieza delante.
 6. ✅ **La punta de la bombilla quedaba en el bloque opaco** (detectado el 2026-10-26): con la bombilla A70 el globo caía a caballo entre el bloque translúcido y el superior. El v2 lo resuelve con las medidas de tu boceto: la punta llega a 188 y el bloque central acaba en 200.
 7. **El casquillo apoya por la cúpula** (visto en la foto con regla): el cuerpo termina en una cúpula, no en una base plana, así que sobre la placa solo toca el cuello de la rosca y la tuerca lo aprieta contra ella. El modelo no hace asiento para la cúpula. Si al imprimir el casquillo baila o se inclina, la placa llevará un asiento cónico, que además lo bajaría otros 10–12 mm.
 8. **Giro del cable bajo la tuerca**: dejo 14 mm entre el fondo de la tuerca y el suelo del bloque para que el cable (Ø6, suposición) gire hacia la ranura. Pruébalo con el cable real: si no gira bien, `CABLE_DROP` sube y el bloque inferior crece lo mismo.
+9. **Muestra de encaje** (2026-10-30): imprime y mide `../lamp-fit-sample/` antes que los bloques.
+   Si la holgura real no da ajuste a presión, `CLEARANCE_PRESS` se cambia con el probe
+   `fit-calibration` y los tres bloques salen corregidos solos.
 
 ## Impresiones
 

@@ -44,12 +44,12 @@ def manifest(site: Path) -> dict:
 
 def test_manifest_lists_real_pieces_and_skips_template(manifest):
     ids = [piece["id"] for piece in manifest["pieces"]]
-    assert ids == ["example-box", "lamp-truncated-triangle"]
+    assert ids == ["example-box", "lamp-fit-sample", "lamp-truncated-triangle"]
     assert not any(piece.startswith("_") for piece in ids)
 
 
 def test_manifest_piece_entry(manifest):
-    lamp = manifest["pieces"][1]
+    lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
     assert lamp["title"] == "Lámpara de triángulo truncado"
     assert lamp["description"]
     assert lamp["readme"]
@@ -156,14 +156,15 @@ def test_site_copies_docs_and_piece_readme(site, manifest):
     assert all(not doc["title"].startswith("Ficha del probe") for doc in manifest["docs"])
     assert (site / "docs" / "status.md").is_file()
 
-    lamp = manifest["pieces"][1]
+    lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
     assert (site / lamp["readme"]).is_file()
     # Las imágenes que el README enlaza viajan al lado del README.
     assert (site / "parts" / "lamp-truncated-triangle" / "boceto.jpg").is_file()
 
 
 def test_readme_assets_do_not_escape_site(site, manifest):
-    readme = site / manifest["pieces"][1]["readme"]
+    lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
+    readme = site / lamp["readme"]
     referenced = {img.name for img in readme.parent.iterdir() if img.is_file()}
     assert "README.md" in referenced
     assert len(referenced) > 2

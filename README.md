@@ -1,219 +1,252 @@
 # Light CAD
 
-> Piezas pequeñas para impresión 3D diseñadas como código (Python + build123d), y un banco de
-> pruebas para ver hasta dónde puede diseñarlas un LLM en lugar de hacerlas a mano en Fusion 360.
+> Small 3D-printable parts designed as code (Python + build123d), and a test bench to measure how
+> far an LLM can design them instead of drawing them by hand in Fusion 360.
 
-**Estado** (2026-10-25): fase 1 en curso (verificación automática). Claude ya puede ver las
-piezas que diseña con `scripts/render.py` y el usuario, girarlas en el navegador con
-`scripts/view.py`. El estado al día está en
-[docs/status.md](docs/status.md) y el plan en [docs/roadmap.md](docs/roadmap.md).
-
-¿Primera vez en este equipo? La instalación está al final: [Quick start](#quick-start-powershell).
+**Status**: phase 1 in progress (automated verification). The up-to-date status lives in
+[docs/status.md](docs/status.md) and the phased plan in [docs/roadmap.md](docs/roadmap.md).
 
 ---
 
-## Qué es y por qué
-
-Diseñar piezas sencillas en Fusion 360 es lento para lo que son: una caja, un soporte, un
-adaptador. Escritas como código, las medidas son parámetros con nombre, las tolerancias de
-impresión salen de un único fichero y una pieza se reajusta cambiando un número. Y el código es
-justo lo que un LLM escribe bien: el objetivo es describir la pieza en una especificación, dejar
-que Claude escriba el script, verlo, imprimirlo y medir si encaja. El repo guarda las piezas y
-también la evidencia de cuánto funciona ese flujo.
-
-## Cómo se trabaja
-
-Tú pones la idea, las medidas y el calibre. Claude escribe el modelo, lo comprueba y lo corrige.
-Una pieza está terminada cuando está impresa y medida, no cuando el modelo se ve bien.
-
-### Dónde va cada cosa
-
-Cada pieza es una carpeta, `projects/<pieza>/`. Todo lo que es *entrada* de la pieza (el dibujo,
-las medidas) va en git; lo que se *genera* a partir de ella (STL, renders) no.
-
-| Qué | Dónde | En git |
-| --- | --- | --- |
-| Boceto o foto principal | `projects/<pieza>/boceto.jpg` | sí (hasta ~2 MB) |
-| Más fotos o capturas (el objeto con el que encaja, otra vista) | `projects/<pieza>/foto-<qué>.jpg` | sí |
-| Especificación: función, medidas críticas, encajes | `projects/<pieza>/README.md` | sí |
-| Script con los parámetros y `build()` | `projects/<pieza>/part.py` | sí |
-| STL (laminador) y STEP (otro CAD) | `projects/<pieza>/exports/` | no |
-| Renders que mira Claude (4 PNG) | `artifacts/renders/<pieza>/` | no |
-| Medidas de la pieza impresa, con calibre | tabla "Impresiones" del README de la pieza | sí |
-| Correcciones hechas con IA | tabla "Iteraciones con IA" del README de la pieza | sí |
-| Datos de tu impresora (fase 2, por escribir) | `docs/printer.md` | sí |
-| Tolerancias y holguras de impresión | `common/tolerances.py` | sí |
-| Salida cruda de mediciones y logs de probes | `artifacts/` | no |
-
-**Las imágenes.** Para que Claude la lea, basta con arrastrar el dibujo al chat (o pegarlo) y
-decirle qué es. Para que además quede en el repo, cópiala tú a la carpeta de la pieza con ese
-nombre (`boceto.jpg`) y dile la ruta: lo que pegas en el chat no siempre se puede volcar a un
-fichero. Si pesa más de ~2 MB, redúcela antes: las imágenes están en git y un dibujo de pieza no
-necesita más.
-
-### El flujo, paso a paso
-
-#### 1. Cuenta qué quieres, mejor con un dibujo
-
-**Sí, puedes subir un dibujo.** Claude lee imágenes: un boceto a mano en papel, una foto del
-objeto con el que tiene que encajar o una captura de otro programa. Un dibujo sirve mucho más
-si lleva:
-
-- **Cotas en mm** de lo que importa. Las que tienen que salir exactas, márcalas (con un círculo,
-  por ejemplo): esas serán las medidas críticas.
-- **Con qué encaja**: "aquí entra un tubo de Ø20 medido con calibre", "aquí va un tornillo M3".
-  Mide el objeto real con el calibre; no te fíes de la medida nominal.
-- **Qué cara apoya en la cama** de la impresora, si lo tienes claro.
-- **Un objeto de referencia** en la foto (una regla) si no hay cotas, aunque así solo sirve para
-  las proporciones.
-
-Lo que falte en el dibujo, Claude lo pregunta. No inventa medidas críticas.
-
-#### 2. Claude redacta la especificación y tú la confirmas
-
-Claude copia `projects/_template/` a `projects/<pieza>/` y rellena el `README.md` a partir del
-dibujo: función, tabla de medidas críticas con su tolerancia, encajes y forma de imprimirla.
-**Revísala antes de que empiece a modelar**: es lo que luego se mide con el calibre, así que lo
-que no esté ahí no se comprueba. El dibujo se queda en la carpeta como referencia.
-
-#### 3. Claude modela, mira y se corrige
-
-Claude escribe el script (`part.py`) con los parámetros arriba y después, sin que tengas que
-abrir nada:
-
-1. `pytest -k <pieza>`: comprueba que el modelo es un sólido válido.
-2. `python scripts/render.py <pieza>`: genera 4 vistas PNG y las mira para comprobar que la forma
-   es la que pide la especificación. Las aristas ocultas salen discontinuas, así se ve si un
-   agujero es pasante.
-3. Compara las medidas del modelo con la tabla de medidas críticas.
-
-Si algo falla, lo corrige y repite. Cada corrección queda apuntada en la tabla "Iteraciones con
-IA" del README de la pieza.
-
-#### 4. Tú lo revisas y decides imprimir
-
-Claude te enseña los renders y las medidas. Si quieres girarla en 3D, ábrela en el
-[visor](#el-visor-3d):
-
-```powershell
-.\.venv\Scripts\python.exe scripts\view.py <pieza>
-```
-
-Para cambiar algo, pídelo con palabras ("el agujero 2 mm más a la izquierda") o con otro dibujo.
-
-#### 5. Imprimir
-
-```powershell
-.\.venv\Scripts\python.exe projects\<pieza>\part.py
-```
-
-Deja el STL (para el laminador) y el STEP (para abrirlo en cualquier CAD) en
-`projects\<pieza>\exports\`.
-
-#### 6. Medir con calibre y cerrar
-
-Mide las medidas críticas sobre la pieza impresa y pásale los números a Claude. Él los anota en
-la tabla "Impresiones" del README de la pieza y corrige el modelo si algo no encaja. La pieza
-está terminada cuando cumple todas sus medidas críticas.
-
-> **Mientras no termine la fase 2, los encajes pueden fallar a la primera.** Las holguras de
-> `common/tolerances.py` son valores de manual, todavía no calibrados con tu impresora. Si una
-> pieza no encaja por poco, apunta cuánto: esa medida sirve para la calibración.
-
-### Comandos del día a día
-
-Desde la raíz del repo, en PowerShell. `<pieza>` es el nombre de la carpeta de `projects/`.
-
-| Para | Comando |
-| --- | --- |
-| Generar STL y STEP | `.\.venv\Scripts\python.exe projects\<pieza>\part.py` |
-| Ver la pieza en 4 PNG (lo que mira Claude) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
-| Girarla en 3D en el navegador | `.\.venv\Scripts\python.exe scripts\view.py <pieza>` |
-| Ver los bloques de una pieza separados (vista explosionada) | `.\.venv\Scripts\python.exe scripts\view.py <pieza> --explode` |
-| Parar el visor | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
-| Comprobar que las piezas construyen | `.\.venv\Scripts\python.exe -m pytest` |
-| Lint | `.\.venv\Scripts\ruff.exe check .` |
-
-### El visor 3D
-
-`python scripts/view.py <pieza>` envía la pieza al visor 3D del navegador, donde se gira
-arrastrando. Arranca el servidor si nadie lo está escuchando y lo deja corriendo solo en
-`http://127.0.0.1:3939` (nunca en `0.0.0.0`). Cada ejecución abre una pestaña nueva y manda la
-pieza a esa, la más reciente: las pestañas viejas se quedan con lo que tenían y puedes cerrarlas.
-`--no-open` evita abrir otra cuando ya tienes la página abierta, y `--stop` para el visor. En
-Claude Code, `preview_start` con `.claude/launch.json` levanta el mismo visor en el panel de
-vista previa.
-
-**Piezas de varios bloques.** Si el script de la pieza define `assembly()` (un diccionario
-`{nombre: sólido}` con cada bloque en su posición de montaje) y, opcionalmente, `VIEW_COLORS` y
-`VIEW_ALPHAS`, el visor los enseña como objetos separados, cada uno con su color; el de PLA
-translúcido, con transparencia. Con `--explode` se abre con la herramienta de explosión
-activada: el control `E` de abajo a la derecha separa los bloques, y el botón de reproducir lo
-anima. Hoy lo usa la lámpara (`projects/lamp-truncated-triangle/`).
-
-Los dos usan `scripts/viewer_server.py`, que solo deja abrir el WebSocket a la página del propio
-visor: `ocp_viewer` no comprueba el origen y cualquier web abierta en el navegador podría
-escribir ficheros en disco mientras el visor corre. No lo sustituyas por
-`python -m ocp_viewer`. También evita que la página dibuje el logo OCP encima de una pieza que
-llegó antes de que terminara de cargar (en un navegador lento pasaba), y guarda la última pieza
-enviada: cualquier pestaña que se abra o se reconecte después la recibe. El servidor de
-`python -m ocp_vscode` ya no sirve para esto: desde
-`ocp_vscode` 4.2 el visor del navegador vive en el paquete `ocp_viewer`. La extensión de VS Code
-"OCP CAD Viewer" sigue sirviendo para mirar la pieza dentro del editor.
-
-## Arquitectura
-
-```
-common/              utilidades compartidas
-  export.py          exportación a STEP y STL (export_all)
-  tolerances.py      tolerancias de impresión FDM: holguras, agujeros, paredes mínimas
-  parts.py           carga el build() de una pieza de projects/ (load_part)
-projects/            una carpeta por pieza
-  _template/         plantilla: README con la especificación + part.py
-  example-box/
-    box.py           script con build() y parámetros en mm
-    exports/         STEP/STL generados (no se versionan)
-scripts/
-  render.py          4 vistas PNG de una pieza, para que Claude la vea
-  view.py            visor 3D en el navegador de una pieza (ocp_viewer)
-  viewer_server.py   el servidor del visor, limitado a su propio origen y a localhost
-  probes/            harness de cada probe
-tests/               cada pieza construye un sólido válido; common/, el render y el visor funcionan
-docs/                estado, roadmap, decisiones, probes
-```
-
-Un script de pieza define sus parámetros arriba, una función `build()` que devuelve el sólido y,
-al ejecutarse, exporta con `common.export.export_all`. Los tests importan `build()` sin exportar.
-
-## Documentación
-
-El índice, con cuándo leer cada documento, está en [docs/README.md](docs/README.md).
-
 ## Quick start (PowerShell)
 
-**Requisitos:** Python 3.11–3.14 (build123d 0.13 no admite 3.15 todavía).
+**Requirements:** Python 3.11–3.14 (build123d 0.13 does not support 3.15 yet).
 
 ```powershell
-# 1. Clonar
+# 1. Clone
 git clone https://github.com/Keizer55/light-cad.git
 cd light-cad
 
-# 2. Instalar
+# 2. Install
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\pre-commit.exe install
 
-# 3. Generar una pieza (STEP y STL en projects\example-box\exports\)
-.\.venv\Scripts\python.exe projects\example-box\box.py
-
-# 4. Comprobar que todas las piezas construyen
+# 3. Check that every part builds
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-No hay variables de entorno todavía (`.env.example` lo dice). Si PowerShell bloquea
-`Activate.ps1` por la política de ejecución, usa `.\.venv\Scripts\python.exe` en lugar de `python`.
+There are no environment variables yet (`.env.example` says so). If PowerShell blocks
+`Activate.ps1` because of the execution policy, use `.\.venv\Scripts\python.exe` instead of
+`python`.
 
-## Licencia
+## Seeing the parts
 
-Privado: sin licencia de uso. Todos los derechos reservados.
+There are two browser tools, both bound to localhost only. Use the **catalog** to browse
+everything that is already built; use the **3D viewer** to look at a part live while you are
+changing its script.
+
+### Web catalog — browse parts, renders, illustrations and docs
+
+```powershell
+.\.venv\Scripts\python.exe scripts\serve_catalog.py
+```
+
+Open `http://127.0.0.1:3940`. Each part shows an interactive 3D model (one toggle per block,
+plus an exploded view), its 4 renders, its spec README and its STL/STEP downloads; the
+assembly illustrations and the `docs/` folder are there too.
+
+The site is static and lives in `artifacts/web/`. The first run builds it; after that, the
+server warns you when parts or docs are newer than the site, and you rebuild with:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\serve_catalog.py --rebuild
+# or just one part, without serving:
+.\.venv\Scripts\python.exe scripts\build_catalog.py --piece <part>
+```
+
+### 3D viewer — a live look at one part
+
+```powershell
+.\.venv\Scripts\python.exe scripts\view.py <part>
+```
+
+Sends the part's `build()` to the 3D viewer in the browser, where you rotate it by dragging.
+It starts the server on `http://127.0.0.1:3939` if nothing is listening there and leaves it
+running. Each run opens a new tab and sends the part to the newest one; old tabs keep what
+they had. `--no-open` skips the new tab when the page is already open, `--explode` opens it
+in exploded view, and `--stop` shuts the viewer down.
+
+In Claude Code, `preview_start` with `.claude/launch.json` starts either server in the preview
+pane ("Visor 3D" on 3939, "Catálogo web" on 3940).
+
+**Multi-block parts.** If the part script defines `assembly()` (a `{name: solid}` dict with
+each block in its assembled position) and, optionally, `VIEW_COLORS` and `VIEW_ALPHAS`, the
+viewer shows the blocks as separate objects, each with its own colour, the translucent PLA one
+with transparency. With `--explode`, the `E` control at the bottom right separates the blocks
+and the play button animates it. The lamp (`projects/lamp-truncated-triangle/`) uses it today.
+
+**Why not `python -m ocp_viewer`.** Both the viewer and `view.py` go through
+`scripts/viewer_server.py`, which only lets the viewer's own page open the WebSocket:
+`ocp_viewer` does not check the origin, so any website open in the browser could write files
+to disk while the viewer runs. The wrapper also keeps the OCP logo from being drawn over a part
+that arrived before the page finished loading, and remembers the last part sent so any tab
+that opens or reconnects later receives it. `python -m ocp_vscode` no longer serves a browser
+viewer either: since `ocp_vscode` 4.2 it lives in the `ocp_viewer` package. The VS Code
+extension "OCP CAD Viewer" still works for viewing a part inside the editor.
+
+## What it is and why
+
+Designing simple parts in Fusion 360 is slow for what they are: a box, a bracket, an adapter.
+Written as code, dimensions are named parameters, print tolerances come from a single file, and
+a part is readjusted by changing a number. And code is exactly what an LLM writes well: the goal
+is to describe the part in a spec, let Claude write the script, look at it, print it and measure
+whether it fits. The repo holds the parts and also the evidence of how well that workflow works.
+
+## How we work
+
+You bring the idea, the dimensions and the calipers. Claude writes the model, checks it and
+fixes it. **A part is done when it is printed and measured, not when the model looks right.**
+
+> Docs, code and commits are in English, but most of `docs/` and the part READMEs are still in
+> Spanish until they are translated. Section names below (`Impresiones`, `Iteraciones con IA`)
+> are the current literal headings in the part READMEs.
+
+### Where everything goes
+
+Each part is a folder, `projects/<part>/`. Everything that is an *input* to the part (the
+drawing, the dimensions) is in git; whatever is *generated* from it (STL, renders) is not.
+
+| What | Where | In git |
+| --- | --- | --- |
+| Main sketch or photo | `projects/<part>/boceto.jpg` | yes (up to ~2 MB) |
+| More photos or screenshots (the object it fits, another view) | `projects/<part>/foto-<what>.jpg` | yes |
+| Spec: function, critical dimensions, fits | `projects/<part>/README.md` | yes |
+| Script with the parameters and `build()` | `projects/<part>/part.py` | yes |
+| STL (slicer) and STEP (other CAD) | `projects/<part>/exports/` | no |
+| Renders Claude looks at (4 PNG) | `artifacts/renders/<part>/` | no |
+| Web catalog site | `artifacts/web/` | no |
+| Caliper measurements of the printed part | "Impresiones" table in the part README | yes |
+| Fixes made with AI | "Iteraciones con IA" table in the part README | yes |
+| Your printer's data (phase 2, not written yet) | `docs/printer.md` | yes |
+| Print tolerances and clearances | `common/tolerances.py` | yes |
+| Raw measurement output and probe logs | `artifacts/` | no |
+
+**Images.** For Claude to read one, just drag the drawing into the chat (or paste it) and say
+what it is. For it to also stay in the repo, copy it yourself into the part folder with that
+name (`boceto.jpg`) and give Claude the path: what you paste in the chat cannot always be
+written to a file. If it is larger than ~2 MB, shrink it first: images live in git and a part
+drawing does not need more.
+
+### The workflow, step by step
+
+#### 1. Say what you want, ideally with a drawing
+
+**Yes, you can upload a drawing.** Claude reads images: a hand sketch on paper, a photo of the
+object it has to fit, or a screenshot from another program. A drawing helps much more if it
+has:
+
+- **Dimensions in mm** for what matters. Mark the ones that must come out exact (circle them,
+  for example): those become the critical dimensions.
+- **What it fits with**: "a Ø20 tube measured with calipers goes here", "an M3 screw goes
+  here". Measure the real object with calipers; do not trust the nominal size.
+- **Which face rests on the print bed**, if you know.
+- **A reference object** in the photo (a ruler) if there are no dimensions, although then it
+  only gives proportions.
+
+Whatever the drawing is missing, Claude asks. It does not make up critical dimensions.
+
+#### 2. Claude drafts the spec and you confirm it
+
+Claude copies `projects/_template/` to `projects/<part>/` and fills in the `README.md` from the
+drawing: function, critical-dimensions table with tolerances, fits and how to print it.
+**Review it before modelling starts**: it is what gets measured with the calipers later, so
+anything not in it does not get checked. The drawing stays in the folder as a reference.
+
+#### 3. Claude models, looks and corrects itself
+
+Claude writes the script (`part.py`) with the parameters at the top and then, without you
+opening anything:
+
+1. `pytest -k <part>`: checks the model is a valid solid.
+2. `python scripts/render.py <part>`: produces 4 PNG views and looks at them to check the shape
+   matches the spec. Hidden edges are dashed, which is how you tell whether a hole goes through.
+3. Measures the model with `common/measure.py` (sizes, wall thickness, gaps, hole diameters) and
+   compares it with the critical-dimensions table; the part's test (`tests/test_<part>.py`)
+   asserts those dimensions from then on.
+
+If something is off, it fixes it and repeats. Each fix is logged in the "Iteraciones con IA"
+table of the part README.
+
+#### 4. You review it and decide to print
+
+Claude shows you the renders and the dimensions. To rotate it in 3D, open it in the
+[viewer](#3d-viewer--a-live-look-at-one-part) with `scripts\view.py <part>`, or browse it in
+the [catalog](#web-catalog--browse-parts-renders-illustrations-and-docs).
+
+To change something, ask in words ("move hole 2 mm to the left") or with another drawing.
+
+#### 5. Print
+
+```powershell
+.\.venv\Scripts\python.exe projects\<part>\part.py
+```
+
+Leaves the STL (for the slicer) and the STEP (to open in any CAD) in `projects\<part>\exports\`.
+
+#### 6. Measure with calipers and close
+
+Measure the critical dimensions on the printed part and give Claude the numbers. It logs them
+in the "Impresiones" table of the part README and fixes the model if something does not fit.
+The part is done when it meets all its critical dimensions.
+
+> **Until phase 2 is done, fits may fail on the first try.** The clearances in
+> `common/tolerances.py` are textbook values, not yet calibrated against your printer. If a part
+> misses a fit by a little, note by how much: that measurement feeds the calibration.
+
+### Everyday commands
+
+From the repo root, in PowerShell. `<part>` is the folder name under `projects/`.
+
+| To | Command |
+| --- | --- |
+| Browse everything in the web catalog | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` |
+| Rebuild the catalog, then serve | `.\.venv\Scripts\python.exe scripts\serve_catalog.py --rebuild` |
+| Rotate one part in 3D in the browser | `.\.venv\Scripts\python.exe scripts\view.py <part>` |
+| See a part's blocks apart (exploded view) | `.\.venv\Scripts\python.exe scripts\view.py <part> --explode` |
+| Stop the viewer | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
+| Render a part to 4 PNG (what Claude looks at) | `.\.venv\Scripts\python.exe scripts\render.py <part>` |
+| Export STL and STEP | `.\.venv\Scripts\python.exe projects\<part>\part.py` |
+| Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
+| Lint | `.\.venv\Scripts\ruff.exe check .` |
+
+## Architecture
+
+```
+common/              shared utilities
+  export.py          export to STEP, STL and GLB (export_all, export_glb)
+  tolerances.py      FDM print tolerances: clearances, holes, minimum walls
+  parts.py           loads a part's build() from projects/ (load_part)
+  measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and Claude
+projects/            one folder per part
+  _template/         template: spec README + part.py
+  example-box/
+    box.py           script with build() and parameters in mm
+    exports/         generated STEP/STL (not versioned)
+  lamp-truncated-triangle/
+  lamp-fit-sample/   the lamp's press-fit joint alone, printed first to check the clearance
+scripts/
+  render.py          4 PNG views of a part, so Claude can see it
+  view.py            live browser 3D viewer for a part (ocp_viewer)
+  viewer_server.py   the viewer server, restricted to its own origin and to localhost
+  build_catalog.py   builds the static web catalog into artifacts/web/
+  serve_catalog.py   serves the catalog on 127.0.0.1:3940
+  probes/            harness for each probe
+web/                 catalog front-end source (three.js and marked vendored in web/vendor/)
+tests/               every part builds a valid solid; common/, render, viewer and catalog work
+docs/                status, roadmap, decisions, probes
+```
+
+A part script defines its parameters at the top, a `build()` function that returns the solid
+and, when run directly, exports with `common.export.export_all`. Tests import `build()` without
+exporting.
+
+## Documentation
+
+The index, with when to read each document, is in [docs/README.md](docs/README.md) (still
+in Spanish).
+
+## License
+
+Private: no license granted. All rights reserved.
