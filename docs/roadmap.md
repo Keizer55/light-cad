@@ -84,7 +84,7 @@ Las tolerancias de `common/tolerances.py` dejan de ser valores de manual.
 
 | Pieza | Nota |
 | --- | --- |
-| Ficha de la impresora | `docs/printer.md`: modelo, boquilla, materiales, laminador y perfil. **Necesita los datos del usuario** |
+| Ficha de la impresora | `docs/printer.md`: modelo, boquilla, materiales, laminador y perfil. **Empezada el 2026-10-30** (Bambu Lab A1 y valores de fábrica); faltan placa, filamentos y perfil, **del usuario** |
 | Galga de agujeros | `projects/calibration-holes/`: agujeros verticales y horizontales de 2 a 10 mm, cada uno rotulado con su nominal |
 | Probeta de holguras | `projects/calibration-fit/`: pines y alojamientos con holgura de 0.1 a 0.5 mm por lado, en pasos de 0.05 |
 | Pared y detalle mínimos | Una tira con paredes y relieves de 0.4 a 2 mm |

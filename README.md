@@ -44,8 +44,8 @@ changing its script.
 ```
 
 Open `http://127.0.0.1:3940`. Each part shows an interactive 3D model (one toggle per block,
-plus an exploded view), its 4 renders, its spec README and its STL/STEP downloads; the
-assembly illustrations and the `docs/` folder are there too.
+plus an exploded view), its spec README, its STL/STEP downloads, its 4 renders and its assembly
+illustrations; the `docs/` folder is there too.
 
 The site is static and lives in `artifacts/web/`. The first run builds it; after that, the
 server warns you when parts or docs are newer than the site, and you rebuild with:
@@ -119,7 +119,7 @@ drawing, the dimensions) is in git; whatever is *generated* from it (STL, render
 | Web catalog site | `artifacts/web/` | no |
 | Caliper measurements of the printed part | "Impresiones" table in the part README | yes |
 | Fixes made with AI | "Iteraciones con IA" table in the part README | yes |
-| Your printer's data (phase 2, not written yet) | `docs/printer.md` | yes |
+| Your printer's data (model, nozzle, materials, profile) | `docs/printer.md` | yes |
 | Print tolerances and clearances | `common/tolerances.py` | yes |
 | Raw measurement output and probe logs | `artifacts/` | no |
 

@@ -66,7 +66,9 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
 
 **Preparar fase 2 y 3**
 
-10. 👤 Datos de la impresora para `docs/printer.md`: modelo, boquilla, materiales, laminador.
+10. 🚧 2026-10-30 · `docs/printer.md` creado: Bambu Lab A1, con 256 mm, boquilla de 0,4 y Bambu
+    Studio como valores de fábrica. 👤 Faltan placa, filamentos (marca y color), perfil de
+    impresión y versión del laminador.
 11. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
     probe [`fit-calibration`](probes/fit-calibration.md) con los valores concretos.
 12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
@@ -80,6 +82,9 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     imprimir los dos anillos (el que recibe, en el PLA translúcido) y medir con calibre lo que dice
     su README: si el reborde entra a mano, si aguanta y la holgura real por lado. El resultado va
     al README de la muestra, al de la lámpara y al probe `fit-calibration`.
+15. ✅ 2026-10-30 · Catálogo: el despiece aleja cada bloque en proporción a su distancia al
+    centro del conjunto (antes el central y el superior se movían a la vez y no se separaban), y
+    las ilustraciones anatomy se embeben en la ficha de su pieza, bajo los renders.
 
 ## Aparcado
 

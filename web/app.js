@@ -191,34 +191,30 @@ function createViewer(canvas, piece) {
     controls.update();
   }
 
-  /** Bloque en su posición de montaje -> dirección de explode desde el centro del conjunto. */
-  function explodeDirections() {
+  /** Bloque en su posición de montaje -> su desplazamiento respecto al centro del conjunto. */
+  function explodeOffsets() {
     const whole = new THREE.Box3().setFromObject(group);
     const global = whole.getCenter(new THREE.Vector3());
-    return blockRoots.map((root) => {
-      const center = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
-      const direction = center.sub(global);
-      if (direction.lengthSq() < 1e-9) direction.set(0, 1, 0);
-      return direction.normalize();
-    });
+    return blockRoots.map((root) =>
+      new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3()).sub(global)
+    );
   }
 
-  let directions = null;
-  let diagonal = 0;
+  let offsets = null;
   const origins = [];
   const blockRoots = [];
-  const EXPLODE_STEP = 0.2; // fracción de la diagonal del conjunto por paso de explode
+  const EXPLODE_GAIN = 1.0; // con el control al máximo, cada bloque dobla su distancia al centro
 
   function setExplode(factor) {
-    if (!directions) return;
-    // Mueve el nodo raíz de cada bloque, no el mesh: la raíz está en mm de mundo,
-    // mientras un mesh puede vivir bajo la rotación Z-up→Y-up del glTF (metros).
-    // La diagonal es la del conjunto montado, fijada al cargar: con la del conjunto
-    // ya explotado, subir el factor haría crecer la base y el explode se dispararía.
+    if (!offsets) return;
+    // Cada bloque se aleja del centro en proporción a lo lejos que ya está de él, como en un
+    // despiece: así dos bloques apilados por el mismo lado del centro (central y superior) se
+    // separan entre sí, cosa que una dirección normalizada no hacía (se movían a la vez).
+    // Se mueve el nodo raíz de cada bloque, no el mesh: la raíz está en mm de mundo, mientras
+    // un mesh puede vivir bajo la rotación Z-up→Y-up del glTF (metros). Los desplazamientos son
+    // los del conjunto montado, fijados al cargar, para que el explode no se realimente.
     blockRoots.forEach((root, index) => {
-      root.position
-        .copy(origins[index])
-        .addScaledVector(directions[index], factor * EXPLODE_STEP * diagonal);
+      root.position.copy(origins[index]).addScaledVector(offsets[index], factor * EXPLODE_GAIN);
     });
   }
 
@@ -241,8 +237,7 @@ function createViewer(canvas, piece) {
   Promise.all(pending)
     .then((roots) => {
       blockRoots.push(...roots);
-      directions = explodeDirections();
-      diagonal = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).length();
+      offsets = explodeOffsets();
       roots.forEach((root) => origins.push(root.position.clone()));
       fitView();
       canvas.dispatchEvent(new CustomEvent("blocks-ready"));
@@ -381,7 +376,8 @@ function pagePiece(id) {
     el("h2", {}, "Especificación"),
     readme,
     el("h2", {}, "Renders"),
-    buildRenders(piece)
+    buildRenders(piece),
+    buildIllustrations(piece)
   );
 
   let viewer;
@@ -502,6 +498,42 @@ function buildRenders(piece) {
         el("figcaption", {}, VIEW_NAMES[view] || view)
       );
     })
+  );
+}
+
+/** Las ilustraciones anatomy de la pieza, embebidas en su ficha; un div vacío si no tiene. */
+function buildIllustrations(piece) {
+  const list = manifest.illustrations.filter((illo) => illo.piece === piece.id);
+  if (!list.length) return el("div", { class: "illos" });
+  return el(
+    "div",
+    { class: "illos" },
+    el("h2", {}, "Ilustraciones"),
+    el(
+      "p",
+      { class: "muted" },
+      "Dibujos del montaje hechos a partir de las cotas del README; la geometría la lleva el visor 3D."
+    ),
+    list.map((illo) =>
+      el(
+        "section",
+        { class: "illo" },
+        el(
+          "h3",
+          {},
+          illo.name,
+          " ",
+          el("a", { class: "hint", href: `#/illustration/${illo.html}` }, "abrir sola")
+        ),
+        el("iframe", {
+          class: "illo-frame",
+          src: illo.html,
+          title: `Ilustración ${illo.name}`,
+          loading: "lazy",
+          sandbox: "allow-scripts",
+        })
+      )
+    )
   );
 }
 
