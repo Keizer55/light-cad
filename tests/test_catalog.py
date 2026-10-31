@@ -44,7 +44,12 @@ def manifest(site: Path) -> dict:
 
 def test_manifest_lists_real_pieces_and_skips_template(manifest):
     ids = [piece["id"] for piece in manifest["pieces"]]
-    assert ids == ["example-box", "lamp-fit-sample", "lamp-truncated-triangle"]
+    assert ids == [
+        "example-box",
+        "lamp-fit-sample",
+        "lamp-truncated-triangle",
+        "lotus11-rear-wheel",
+    ]
     assert not any(piece.startswith("_") for piece in ids)
 
 
