@@ -60,19 +60,19 @@ def test_the_three_grooves_are_evenly_spaced_and_centred(wheel_module):
     assert mid - low == pytest.approx(high - mid)
 
 
-def test_axle_hole_lobes_grip_the_axle(wheel_module, wheel):
-    """Cada lóbulo queda a Ø1,3 modelado (impreso ~1,2); entre lóbulos, el alivio de Ø2,0."""
+def test_axle_hole_is_round_and_narrower_than_the_axle(wheel_module, wheel):
+    """Agujero redondo modelado a Ø1,3 (impreso ~1,2) para un eje de 1,4."""
     z = (wheel_module.BORE_TOP_Z + wheel_module.BORE_BOTTOM_Z) / 2
-    for i in range(wheel_module.LOBE_COUNT):
-        angle = wheel_module.LOBE_FIRST_ANGLE + i * 360 / wheel_module.LOBE_COUNT
+    for angle in (0, 45, 90, 210):
         start, _ = measure.spans(wheel, (0, 0, z), radial(angle))[-1]
         assert start == pytest.approx(0.65, abs=0.001)
-        gap_angle = angle + 60
-        start, _ = measure.spans(wheel, (0, 0, z), radial(gap_angle))[-1]
-        assert start == pytest.approx(1.0, abs=0.001)
-    assert wheel_module.LOBE_DIAMETER < wheel_module.AXLE_DIAMETER
+    assert wheel_module.BORE_DIAMETER < wheel_module.AXLE_DIAMETER
 
 
 def test_axle_hole_is_four_millimetres_long(wheel_module, wheel):
-    point = (0, 0.8, (wheel_module.BORE_TOP_Z + wheel_module.BORE_BOTTOM_Z) / 2)
+    point = (
+        wheel_module.BORE_DIAMETER / 2 + 0.001,
+        0,
+        (wheel_module.BORE_TOP_Z + wheel_module.BORE_BOTTOM_Z) / 2,
+    )
     assert measure.thickness(wheel, point, Z) == pytest.approx(4.02, abs=0.01)

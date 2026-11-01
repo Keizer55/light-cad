@@ -13,8 +13,8 @@
 
 Based on `rear_left_wheel.stl` from the MakerWorld model (not copied into this repo: it is
 someone else's file). The wheel is a body of revolution, so `part.py` rebuilds its section instead
-of editing the mesh. Left and right wheels are the same part (the section and the three lobes are
-symmetric), so one print per side.
+of editing the mesh. Left and right wheels are the same part (the section is a
+body of revolution), so one print per side.
 
 The original, measured from the STL: Ø27 × 15.5 mm, three O-ring grooves with the bottom at Ø23.0
 and a 1.5 mm arc radius (a ~3 mm ring), a conical pocket on the `z = 0` face, a ring boss in the
@@ -29,7 +29,7 @@ lobes at Ø1.7 that grip the axle.
 | Groove arc | r = 1.5 | r ≈ 1.8, opening 3.2 mm | 3.6 mm ring; the original also squeezed the ring 0.2 mm per side |
 | Ridge between grooves | Ø27.0 | **Ø28.8** | Keeps the ridge just above the ring's centre line (ring centre at Ø28.2) |
 | Groove pitch | 5.55 mm | 5.45 mm | Room for the wider grooves inside the same 15.5 mm width |
-| Axle-hole lobes | Ø1.7 | **Ø1.3** modelled | Axle is 1.4 mm; the printed lobes must be narrower than it |
+| Axle hole | Three lobes at Ø1.7 in a Ø2.0 relief circle | **Plain round hole, Ø1.3** modelled | Axle is 1.4 mm; the lobes stand 0.35 mm proud and a 0.4 mm nozzle merges them into a triangle (seen on the first print) |
 
 Everything else (pockets, boss, chamfers, width 15.5 mm) is copied from the original.
 
@@ -37,7 +37,7 @@ Everything else (pockets, boss, chamfers, width 15.5 mm) is copied from the orig
 
 ### Function
 
-Press-fits on a 1.4 mm axle by the three lobes of its axle hole, and carries three O-rings as
+Press-fits on a 1.4 mm axle by its round axle hole, and carries three O-rings as
 tyres. It turns inside the Lotus 11 chassis, so its envelope matters.
 
 ### Critical measures
@@ -45,24 +45,23 @@ tyres. It turns inside the Lotus 11 chassis, so its envelope matters.
 | Measure | Value (mm) | Tolerance (mm) | Why it is critical |
 | --- | --- | --- | --- |
 | Axle (the part it must grip) | 1.4 | measured, ± 0.05 | Calliper, by the user, 2026-10-31 |
-| Lobe circle, modelled | Ø1.3 | — | Printed target Ø1.2 (axle − 0.1 per side) |
-| Lobe circle, printed (target) | Ø1.2 | ± 0.1 | Interference on the axle: the grip |
-| Relief circle | Ø2.0 | — | Room for the lobes to deform |
+| Axle hole, modelled | Ø1.3 | — | Printed target Ø1.2 (axle − 0.1 per side) |
+| Axle hole, printed (target) | Ø1.2 | ± 0.1 | Interference on the axle: the grip |
 | Groove bottom | Ø24.6 | ± 0.2 | The ring seats on it, unstretched |
 | Groove opening (between ridge flanks) | 3.2 | ± 0.15 | Ring squeezed 0.2 per side |
 | Ridge | Ø28.8 | ± 0.2 | Ring protrudes beyond it |
 | Width | 15.5 | ± 0.2 | Fixed by the chassis |
 | Ring on the wheel | Ø31.8 outer | — | **Check it clears the chassis** (the original ring gave ~Ø29–30) |
 
-The lobe diameter is the least certain number. The original printed at about Ø1.6 for a modelled
+The hole diameter is the least certain number. The original printed at about Ø1.6 for a modelled
 Ø1.7 (eyeballed with a calliper on a 1.7 mm hole), so the model assumes the printer closes the
-hole by 0.1 mm (`LOBE_SHRINK`). That is a guess to confirm with the first print.
+hole by 0.1 mm (`BORE_SHRINK`). That is a guess to confirm with the first print.
 
 ### Fits
 
 | With | Type | Clearance |
 | --- | --- | --- |
-| Axle Ø1.4 | press (three lobes) | −0.1 per side, deliberately; not from `common/tolerances.py` |
+| Axle Ø1.4 | press (round hole) | −0.1 per side, deliberately; not from `common/tolerances.py` |
 | N19 O-ring 24.6 × 3.6 | seated, unstretched, squeezed 0.2 per side | `RING_SQUEEZE` |
 
 ### Print
@@ -80,8 +79,8 @@ hole by 0.1 mm (`LOBE_SHRINK`). That is a guess to confirm with the first print.
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-First print: one wheel only. Measure the printed lobe circle (Ø1.2 target), try the axle, and put
-a ring on. If the axle still slips, lower `LOBE_INTERFERENCE`'s counterpart by raising it
+First print: one wheel only. Measure the printed hole (Ø1.2 target), try the axle, and put
+a ring on. If the axle still slips, raise `BORE_INTERFERENCE`
 (0.1 → 0.15); if it will not go in, lower it.
 
 ## AI iterations
@@ -91,3 +90,4 @@ Log for the `ai-cad-workflow` probe.
 | # | What was asked or fixed | What was wrong | Human minutes |
 | --- | --- | --- | --- |
 | 1 | Bigger wheel for N19 rings and a tighter axle hole, from the MakerWorld STL | The profile was reconstructed from slices of the STL; a first script had a zero-length segment between ridge and groove | 2 (two answers: axle and hole diameters) |
+| 2 | The print came out as a triangle and the wheel did not fit | The three 0.35 mm lobes are below what a 0.4 mm nozzle resolves: replaced by a plain round hole. Fit problem still open (see Critical measures) | 1 |

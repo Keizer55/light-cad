@@ -45,6 +45,7 @@ def manifest(site: Path) -> dict:
 def test_manifest_lists_real_pieces_and_skips_template(manifest):
     ids = [piece["id"] for piece in manifest["pieces"]]
     assert ids == [
+        "calibration-fit",
         "example-box",
         "lamp-fit-sample",
         "lamp-truncated-triangle",

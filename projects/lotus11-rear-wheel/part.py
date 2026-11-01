@@ -4,14 +4,14 @@ Parte de rear_left_wheel.stl de MakerWorld (modelo 2448823, no se copia al repo)
 revolución, así que se reconstruye su perfil en vez de editar la malla. Dos cambios sobre el
 original, ambos de la especificación (README.md):
   - las tres gargantas se agrandan para la junta N19 24,6 x 3,6 (original: fondo Ø23, arco de 3 mm);
-  - el agujero del eje, trilobulado, se cierra para que agarre un eje de 1,4 mm.
-Izquierda y derecha son la misma pieza (el perfil y los tres lóbulos son simétricos).
+  - el agujero del eje (en el original, trilobulado) pasa a ser un agujero redondo estrecho para
+    que agarre un eje de 1,4 mm: los lóbulos de 0,35 mm no los resuelve una boquilla de 0,4.
+Izquierda y derecha son la misma pieza (el perfil es de revolución).
 
 Ejecutar desde la raíz del repo:
     python projects\\lotus11-rear-wheel\\part.py
 """
 
-import math
 import sys
 from pathlib import Path
 
@@ -23,14 +23,9 @@ from build123d import (
     BuildLine,
     BuildPart,
     BuildSketch,
-    Cylinder,
     Line,
     Plane,
-    Polygon,
-    Pos,
-    Rot,
     ThreePointArc,
-    extrude,
     make_face,
     revolve,
 )
@@ -62,14 +57,10 @@ BOSS_INNER_DIAMETER = 6.0  # mm, anillo central de la cavidad trasera
 BOSS_OUTER_DIAMETER = 10.0  # mm
 BOSS_TOP_Z = 13.4  # mm, altura del anillo
 
-# Agujero del eje: círculo de alivio y tres lóbulos que agarran
-BORE_RELIEF_DIAMETER = 2.0  # mm, círculo de alivio (como el original)
+# Agujero del eje: redondo (los lóbulos del original no se resuelven con boquilla de 0,4)
 AXLE_DIAMETER = 1.4  # mm, medido con calibre
-LOBE_COUNT = 3  # lóbulos que agarran el eje
-LOBE_ANGLE = 60.0  # grados, ancho angular de cada lóbulo
-LOBE_FIRST_ANGLE = 90.0  # grados, dirección del primer lóbulo (como el original)
-LOBE_SHRINK = 0.1  # mm, lo que la impresora cierra el agujero (original Ø1,7 -> impreso ~1,6)
-LOBE_INTERFERENCE = 0.1  # mm, por lado: cuánto más estrecho que el eje queda el agujero impreso
+BORE_INTERFERENCE = 0.1  # mm, por lado: cuánto más estrecho que el eje queda el agujero impreso
+BORE_SHRINK = 0.1  # mm, lo que la impresora cierra el agujero (original Ø1,7 -> impreso ~1,6)
 
 NAME = "lotus11-rear-wheel"  # nombre base de los archivos exportados
 
@@ -78,17 +69,17 @@ GROOVE_BOTTOM_R = RING_ID / 2  # mm, la junta asienta sin estirarse
 GROOVE_LIP_R = GROOVE_BOTTOM_R + GROOVE_DEPTH  # mm
 GROOVE_HALF_WIDTH = RING_SECTION / 2 - RING_SQUEEZE  # mm, en el borde de la garganta
 RIDGE_R = RIDGE_DIAMETER / 2  # mm
-LOBE_DIAMETER = AXLE_DIAMETER - 2 * LOBE_INTERFERENCE + LOBE_SHRINK  # mm, el que se modela
+BORE_DIAMETER = AXLE_DIAMETER - 2 * BORE_INTERFERENCE + BORE_SHRINK  # mm, el que se modela
 GROOVE_CENTERS = (WIDTH / 2 - GROOVE_PITCH, WIDTH / 2, WIDTH / 2 + GROOVE_PITCH)  # mm, en z
 
 
 def profile_path():
-    """Contorno (r, z) de la sección con el agujero de alivio ya hecho: punto de inicio y segmentos.
+    """Contorno (r, z) de la sección con el agujero del eje ya hecho: punto de inicio y segmentos.
 
     Cada segmento es ("line", fin) o ("arc", medio, fin).
     """
     c = EDGE_CHAMFER
-    relief = BORE_RELIEF_DIAMETER / 2
+    relief = BORE_DIAMETER / 2
     start = (relief, BORE_TOP_Z)
     segments = [
         ("line", (BOSS_INNER_DIAMETER / 2, BORE_TOP_Z)),
@@ -145,27 +136,7 @@ def build():
             make_face()
         revolve(axis=Axis.Z)
 
-    # Lóbulos: anillo entre el radio del lóbulo y el de alivio, recortado a tres sectores.
-    height = BORE_TOP_Z - BORE_BOTTOM_Z
-    relief = BORE_RELIEF_DIAMETER / 2
-    ring = Cylinder(relief + 0.1, height) - Cylinder(LOBE_DIAMETER / 2, height)
-    reach = 3 * relief
-    half = math.radians(LOBE_ANGLE / 2)
-    with BuildPart() as sector:
-        with BuildSketch():
-            Polygon(
-                (0, 0),
-                (reach * math.cos(half), -reach * math.sin(half)),
-                (reach * math.cos(half), reach * math.sin(half)),
-                align=None,
-            )
-        extrude(amount=height / 2, both=True)
-    lobes = None
-    for i in range(LOBE_COUNT):
-        angle = LOBE_FIRST_ANGLE + i * 360 / LOBE_COUNT
-        part = (Rot(Z=angle) * sector.part) & ring
-        lobes = part if lobes is None else lobes + part
-    return wheel.part + Pos(0, 0, (BORE_TOP_Z + BORE_BOTTOM_Z) / 2) * lobes
+    return wheel.part
 
 
 if __name__ == "__main__":
