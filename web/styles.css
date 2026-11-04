@@ -37,7 +37,8 @@ a:hover { text-decoration: underline; }
 .topbar {
   display: flex;
   align-items: baseline;
-  gap: 2rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
   padding: 0.7rem 1.25rem;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -302,6 +303,7 @@ button.btn:hover { border-color: var(--accent); }
   border-bottom: 1px solid var(--line);
   margin: 1rem 0 1.25rem;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .tabs a {
   padding: 0.5rem 0.9rem;
@@ -349,3 +351,116 @@ button.btn:hover { border-color: var(--accent); }
 .subtabs a:first-child { border-left: none; }
 .subtabs a:hover { color: var(--ink); text-decoration: none; }
 .subtabs a.active { background: var(--accent); color: var(--accent-ink); }
+
+/* ---------- buscador y filtros del catálogo ---------- */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1.1rem 0 0.4rem;
+}
+.filters input[type="search"] {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.filters input,
+.filters select,
+.params-list input {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.filters input:focus-visible,
+.filters select:focus-visible,
+.params-list input:focus-visible,
+button.btn:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.small { font-size: 0.82rem; }
+.badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.badge.printed { background: color-mix(in srgb, var(--ok) 22%, var(--panel)); }
+.badge.unprinted { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+
+/* ---------- ficha: columnas, medidas críticas y registro de impresión ---------- */
+.main-col { min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+.side-panel h2:first-of-type { margin-top: 1.25rem; }
+
+.table-wrap { overflow-x: auto; }
+.dims-table,
+.prints-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.dims-table th,
+.dims-table td,
+.prints-table th,
+.prints-table td {
+  padding: 0.35rem 0.5rem;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.dims-table th,
+.prints-table th { background: var(--bg); font-weight: 600; border-top: none; }
+.dims-table td.num { font-variant-numeric: tabular-nums; }
+.dims-table td.ok { color: var(--ok); font-weight: 600; }
+.dims-table td.off { color: #dc2626; font-weight: 600; }
+.dims-table td.info { color: var(--warn); font-weight: 600; }
+.dims-table td.none { color: var(--muted); }
+.dims-table tr.off td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
+.prints-table td { font-size: 0.87rem; }
+
+.banner {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  font-size: 0.82rem;
+}
+.banner.warn { border-color: var(--warn); }
+.prints-empty p { margin: 0.4rem 0 0; }
+
+/* ---------- parámetros editables ---------- */
+.params-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem 0.9rem;
+}
+.params-card summary { cursor: pointer; font-weight: 600; }
+.params-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  padding: 0.2rem 0.3rem 0.2rem 0;
+}
+.param {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: 0.1rem 0.7rem;
+  padding-left: 0.5rem;
+  border-left: 3px solid transparent;
+}
+.param.changed { border-left-color: var(--accent); }
+.param.invalid input { border-color: #dc2626; }
+.param label { font-size: 0.85rem; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.param .unit { color: var(--muted); font-size: 0.75rem; }
+.param input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.param .hint { grid-column: 1 / -1; color: var(--muted); font-size: 0.75rem; }
+.params-actions { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
+button.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.btn:disabled { opacity: 0.6; cursor: progress; }
+.params-status { margin: 0.6rem 0 0; font-size: 0.85rem; min-height: 1.3em; }
+.params-status.ok { color: var(--ok); }
+.params-status.error { color: #dc2626; }

@@ -89,8 +89,10 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     (`#/piece/<pieza>/illustrations/<dibujo>`); cambiar de pestaña no recarga el visor. El
     servidor manda `Cache-Control: no-cache` para que una reconstrucción se vea al recargar.
 
+**Catálogo (2026-11-04)** · ✅ Parámetros editables (`POST /api/regenerate`), medidas críticas modelado/especificado, registro de impresión y filtros en la ficha. Verificado con navegador real y `/security-review` sin hallazgos (2026-11-04).
+
 ## Aparcado
 
 Ver la tabla de [roadmap.md → Aparcado](roadmap.md#aparcado): publicar en shared-standard, servidor MCP
 de CAD y ensamblajes con movimiento. El catálogo web quedó reabierto a medias el 2026-10-26
-(exploración local hecha; quedan parámetros editables y publicación, ver decisions.md).
+(exploración local hecha). El 2026-11-04 se añadieron parámetros editables, medidas críticas, registro de impresión y buscador; queda la publicación (ver decisions.md).

@@ -26,8 +26,9 @@ from pathlib import Path
 # Permite importar common/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from common import spec
 from common.export import export_glb
-from common.parts import ROOT, load_module
+from common.parts import ROOT, discover_params, load_module, part_blocks, piece_ids
 from scripts.render import render
 
 WEB_SRC = ROOT / "web"
@@ -57,7 +58,7 @@ def _readme_meta(readme: Path) -> dict:
             continue
         if in_quote and line.strip() and not line.startswith(">"):
             in_quote = False
-        match = re.match(r"\|\s*\*\*Estado\*\*\s*\|\s*(.*?)\s*\|", line)
+        match = re.match(r"\|\s*\*\*(?:Estado|Status)\*\*\s*\|\s*(.*?)\s*\|", line)
         if match:
             status = match.group(1)
     description = " ".join(part for part in quote if part)
@@ -77,14 +78,6 @@ def _readme_assets(readme: Path) -> list[Path]:
         if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES:
             assets.append(path)
     return assets
-
-
-def _piece_ids() -> list[str]:
-    return sorted(
-        entry.name
-        for entry in PROJECTS_DIR.iterdir()
-        if entry.is_dir() and not entry.name.startswith("_")
-    )
 
 
 def _copy_readme(readme: Path, dest: Path) -> None:
@@ -112,18 +105,13 @@ def build_piece(piece: str, out: Path) -> dict:
     if not hasattr(module, "build"):
         raise SystemExit(f"{piece} no define build()")
 
-    if hasattr(module, "assembly"):
-        blocks = module.assembly()
-        colors = getattr(module, "VIEW_COLORS", {})
-        alphas = getattr(module, "VIEW_ALPHAS", {})
-    else:
-        blocks = {"part": module.build()}
-        colors, alphas = {}, {}
+    blocks, colors, alphas = part_blocks(module)
+    shape = module.build()
 
     assets = out / "assets" / piece
     block_entries = []
-    for name, shape in blocks.items():
-        glb = export_glb(shape, assets / f"{name}.glb")
+    for name, block_shape in blocks.items():
+        glb = export_glb(block_shape, assets / f"{name}.glb")
         block_entries.append(
             {
                 "name": name,
@@ -134,7 +122,7 @@ def build_piece(piece: str, out: Path) -> dict:
         )
 
     renders = [
-        path.relative_to(out).as_posix() for path in render(module.build(), assets)
+        path.relative_to(out).as_posix() for path in render(shape, assets)
     ]
 
     piece_dir = PROJECTS_DIR / piece
@@ -160,15 +148,31 @@ def build_piece(piece: str, out: Path) -> dict:
                     }
                 )
 
+    readme_text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
+    dimensions = spec.dimensions(piece, module, shape)
+    if dimensions["error"]:
+        print(f"Aviso: {piece}: {dimensions['error']}")
+
     return {
         "id": piece,
         "title": meta["title"] or piece,
         "description": meta["description"],
         "status": meta["status"],
-        "script": next(
-            (path.name for path in sorted(piece_dir.glob("*.py")) if path.suffix == ".py"),
-            "",
-        ),
+        "script": Path(module.__file__).name,
+        "params": [
+            {
+                "name": param.name,
+                "default": param.default,
+                "unit": param.unit,
+                "description": param.description,
+                "integer": param.integer,
+                "min": param.minimum,
+                "max": param.maximum,
+            }
+            for param in discover_params(piece)
+        ],
+        "dimensions": dimensions,
+        "prints": spec.print_log(readme_text),
         "blocks": block_entries,
         "renders": renders,
         "thumbnail": renders[0] if renders else None,
@@ -246,7 +250,7 @@ def build_catalog(out: Path, piece: str | None = None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(WEB_SRC, out, dirs_exist_ok=True)
 
-    wanted = [piece] if piece else _piece_ids()
+    wanted = [piece] if piece else piece_ids()
     entries = [build_piece(name, out) for name in wanted]
     anatomy = build_anatomy(out)
     docs = build_docs(out)

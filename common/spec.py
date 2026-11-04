@@ -1,0 +1,177 @@
+"""Reads a piece's README (critical measures, print log) and sets the modelled measures beside it.
+
+Used by `scripts/build_catalog.py` (static pages) and `scripts/regenerate.py` (a model rebuilt
+with other parameters), so both show the same table.
+
+The specified values are the ones written in the README's critical-measures table. The modelled
+values come from an optional `projects/<piece>/spec_measures.py` that defines
+`modelled(part, shape) -> {row label: number}`, measured with `common/measure.py`. A row with no
+such value is shown as specified only: nothing is estimated.
+"""
+
+import importlib.util
+import re
+from pathlib import Path
+from types import ModuleType
+
+from common.parts import ROOT
+
+CRITICAL_HEADING = re.compile(r"^(critical (measures|dimensions)|medidas cr[ií]ticas)\b", re.I)
+PRINTS_HEADING = re.compile(r"^(prints|impresiones)$", re.I)
+# One plain number, maybe prefixed by Ø / ≈ and followed by a parenthetical or "outer".
+SPECIFIED_NUMBER = re.compile(
+    r"^[Ø≈~\s]*(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*(?:\(.*\)|outer)?\s*$", re.I
+)
+TOLERANCE_NUMBER = re.compile(r"±\s*(\d+(?:[.,]\d+)?)")
+SIDECAR = "spec_measures.py"
+EPSILON = 1e-6  # mm, so 0.1 +/- 0.1 does not fail on float noise
+
+
+def _cells(line: str) -> list[str]:
+    parts = re.split(r"(?<!\\)\|", line.strip())
+    return [part.strip() for part in parts[1:-1]]
+
+
+def read_table(markdown: str, heading: re.Pattern) -> tuple[list[str], list[list[str]]] | None:
+    """Header and rows of the first table under the first heading matching `heading`.
+
+    None when the heading or its table is missing.
+    """
+    lines = markdown.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r"#{2,4}\s+(.*?)\s*$", line)
+        if not match or not heading.match(match.group(1)):
+            continue
+        table = []
+        for following in lines[index + 1 :]:
+            if following.startswith("|"):
+                table.append(_cells(following))
+            elif table:
+                break
+            elif following.startswith("#"):
+                break
+        rows = [row for row in table if not all(re.fullmatch(r":?-{3,}:?", c) for c in row)]
+        if rows:
+            return rows[0], rows[1:]
+    return None
+
+
+def _number(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
+def _plain(cell: str) -> str:
+    return re.sub(r"[*`]", "", cell).strip()
+
+
+def critical_rows(markdown: str) -> list[dict]:
+    """The README's critical-measures table as rows with parsed specified value and tolerance."""
+    table = read_table(markdown, CRITICAL_HEADING)
+    if table is None:
+        return []
+    header, body = table
+    rows = []
+    for cells in body:
+        cells = cells + [""] * (3 - len(cells))
+        value = SPECIFIED_NUMBER.match(_plain(cells[1]))
+        tolerance = TOLERANCE_NUMBER.search(cells[2])
+        rows.append(
+            {
+                "label": cells[0],
+                "value": cells[1],
+                "tolerance": cells[2],
+                "note": " · ".join(cell for cell in cells[3:] if cell),
+                "specified": _number(value.group(1)) if value else None,
+                "tol": _number(tolerance.group(1)) if tolerance else None,
+                "modelled": None,
+                "delta": None,
+                "status": None,
+            }
+        )
+    return rows
+
+
+def compare(rows: list[dict], modelled: dict[str, float]) -> list[dict]:
+    """Rows with the modelled value, its difference from the specified one and a verdict.
+
+    Status: "ok" inside the tolerance, "off" outside it, "info" when there is a modelled value
+    but nothing to compare it with (no single number or no tolerance in the README), and None
+    when the row was not measured.
+    """
+    result = []
+    for row in rows:
+        row = dict(row)
+        value = modelled.get(row["label"])
+        if value is not None:
+            row["modelled"] = round(float(value), 4)
+            if row["specified"] is None:
+                row["status"] = "info"
+            else:
+                row["delta"] = round(row["modelled"] - row["specified"], 4)
+                if row["tol"] is None:
+                    row["status"] = "info"
+                else:
+                    row["status"] = "ok" if abs(row["delta"]) <= row["tol"] + EPSILON else "off"
+        result.append(row)
+    return result
+
+
+def print_log(markdown: str) -> dict | None:
+    """The README's print table: {"columns": [...], "rows": [[...]]} without empty rows.
+
+    None when the README has no such table at all; `rows` is empty when nothing is logged yet.
+    """
+    table = read_table(markdown, PRINTS_HEADING)
+    if table is None:
+        return None
+    header, body = table
+    return {"columns": header, "rows": [row for row in body if any(cell for cell in row)]}
+
+
+def unmatched(rows: list[dict], modelled: dict[str, float]) -> list[str]:
+    """Measured labels that match no README row (a renamed row or a stale spec_measures.py)."""
+    labels = {row["label"] for row in rows}
+    return sorted(set(modelled) - labels)
+
+
+def load_modelled(
+    piece: str, part: ModuleType, shape, root: Path = ROOT
+) -> tuple[dict[str, float], str]:
+    """Run the piece's spec_measures.py on a built part; returns (values, error message).
+
+    `modelled()` maps each row label to a number or to a zero-argument function that returns
+    one. Functions are run one by one: a measurement that cannot be taken (parameters changed
+    so much that the probe misses the material) is left out and named in the error text, and
+    the others still show.
+    """
+    path = root / "projects" / piece / SIDECAR
+    if not path.is_file():
+        return {}, ""
+    try:
+        module_spec = importlib.util.spec_from_file_location(
+            f"lc_{piece}_spec_measures".replace("-", "_"), path
+        )
+        module = importlib.util.module_from_spec(module_spec)
+        module_spec.loader.exec_module(module)
+        declared = module.modelled(part, shape)
+    except Exception as error:  # a measuring failure must not hide the model
+        return {}, f"{type(error).__name__}: {error}"[:300]
+    values, failed = {}, []
+    for label, measure in declared.items():
+        try:
+            values[label] = measure() if callable(measure) else measure
+        except Exception:
+            failed.append(label)
+    error = f"could not measure: {', '.join(failed)}" if failed else ""
+    return values, error
+
+
+def dimensions(piece: str, part: ModuleType, shape, root: Path = ROOT) -> dict:
+    """The dimensions panel for a built piece: rows, plus an error text if measuring failed."""
+    readme = root / "projects" / piece / "README.md"
+    rows = critical_rows(readme.read_text(encoding="utf-8")) if readme.is_file() else []
+    modelled, error = load_modelled(piece, part, shape, root)
+    stray = unmatched(rows, modelled)
+    if stray and not error:
+        error = f"measures with no README row: {', '.join(stray)}"
+    return {"rows": compare(rows, modelled), "error": error}
