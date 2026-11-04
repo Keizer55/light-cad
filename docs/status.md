@@ -89,7 +89,7 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     (`#/piece/<pieza>/illustrations/<dibujo>`); cambiar de pestaña no recarga el visor. El
     servidor manda `Cache-Control: no-cache` para que una reconstrucción se vea al recargar.
 
-**Catálogo (2026-11-04)** · ✅ Parámetros editables (`POST /api/regenerate`), medidas críticas modelado/especificado, registro de impresión y filtros en la ficha. Verificado con navegador real y `/security-review` sin hallazgos (2026-11-04).
+**Catálogo (2026-11-04)** · ✅ Parámetros editables (`POST /api/regenerate`), medidas críticas modelado/especificado, registro de impresión y filtros en la ficha. Verificado con navegador real y `/security-review` sin hallazgos (2026-11-04). Visor: plano de corte por eje con sección rellena, vistas fijas, aristas, rayos X y tamaño del modelo (2026-11-04, verificado con navegador real).
 
 ## Aparcado
 

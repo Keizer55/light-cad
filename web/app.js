@@ -126,6 +126,30 @@ function fixLinks(container, base) {
 
 /* ---------- visor 3D ---------- */
 
+// El glTF es Y-up: un punto de CAD (x, y, z) está en el visor en (x, z, -y).
+const CAD_AXES = {
+  X: new THREE.Vector3(1, 0, 0),
+  Y: new THREE.Vector3(0, 0, -1),
+  Z: new THREE.Vector3(0, 1, 0),
+};
+// Las mismas vistas que scripts/render.py. La superior se separa un poco del polo, porque
+// OrbitControls no define la orientación mirando justo en el eje vertical.
+const VIEW_DIRECTIONS = {
+  iso: new THREE.Vector3(1, 1, 1),
+  front: new THREE.Vector3(0, 0, 1),
+  top: new THREE.Vector3(0, 1, 0.001),
+  side: new THREE.Vector3(1, 0, 0),
+};
+const VIEW_LABELS = [
+  ["iso", "Isométrica"],
+  ["front", "Frontal"],
+  ["top", "Superior"],
+  ["side", "Lateral"],
+];
+const INITIAL_VIEW = new THREE.Vector3(0.7, 0.5, 1);
+const EDGE_ANGLE = 30; // grados: por debajo, la cara se considera curva y no se dibuja arista
+const XRAY_OPACITY = 0.22;
+
 function defaultMaterial() {
   return new THREE.MeshStandardMaterial({
     color: 0xc4cad2,
@@ -147,7 +171,8 @@ function applyBlockStyle(material, block) {
 
 /** Crea el visor dentro de `canvas` para la pieza; devuelve la función de limpieza. */
 function createViewer(canvas, piece) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // El stencil rellena la sección del plano de corte (ver buildCaps).
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const scene = new THREE.Scene();
@@ -172,14 +197,15 @@ function createViewer(canvas, piece) {
 
   let grid = null;
 
-  function fitView() {
+  /** Encuadra todo el modelo mirando desde `direction`. */
+  function frameFrom(direction) {
     const box = new THREE.Box3().setFromObject(group);
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
     const distance = radius / Math.sin((camera.fov * Math.PI) / 360);
     camera.position.copy(
-      center.clone().add(new THREE.Vector3(0.7, 0.5, 1).normalize().multiplyScalar(distance * 1.15))
+      center.clone().add(direction.clone().normalize().multiplyScalar(distance * 1.15))
     );
     camera.near = Math.max(distance / 100, 0.01);
     camera.far = distance * 100;
@@ -198,6 +224,134 @@ function createViewer(canvas, piece) {
     controls.update();
   }
 
+  /** Reencuadra sin cambiar la orientación que haya elegido el usuario. */
+  function fitView() {
+    frameFrom(camera.position.clone().sub(controls.target));
+  }
+
+  function setView(name) {
+    if (VIEW_DIRECTIONS[name]) frameFrom(VIEW_DIRECTIONS[name]);
+  }
+
+  // Plano de corte: en `cut.fraction` del tamaño del modelo a lo largo del eje elegido.
+  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const cut = { axis: null, fraction: 0.5, flip: false };
+  const capGroup = new THREE.Group();
+  capGroup.visible = false;
+  scene.add(capGroup);
+  const capGeometry = new THREE.PlaneGeometry(1, 1);
+  const stencilMaterial = (side, operation) =>
+    new THREE.MeshBasicMaterial({
+      side,
+      clippingPlanes: [cutPlane],
+      depthWrite: false,
+      depthTest: false,
+      colorWrite: false,
+      stencilWrite: true,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: operation,
+      stencilZFail: operation,
+      stencilZPass: operation,
+    });
+  const stencilBack = stencilMaterial(THREE.BackSide, THREE.IncrementWrapStencilOp);
+  const stencilFront = stencilMaterial(THREE.FrontSide, THREE.DecrementWrapStencilOp);
+  const edgeMaterial = new THREE.LineBasicMaterial({
+    color: 0x14181d,
+    transparent: true,
+    opacity: 0.55,
+    clippingPlanes: [cutPlane],
+  });
+
+  /**
+   * Tapa de la sección de cada bloque. Cada malla marca en el stencil los píxeles donde el plano
+   * queda dentro del sólido (caras traseras menos delanteras) y la tapa se pinta solo ahí, de modo
+   * que un corte enseña paredes macizas y no una cáscara hueca. El stencil se limpia tras cada
+   * bloque para que no se mezclen entre sí.
+   */
+  function buildCaps(entry, index) {
+    const color = new THREE.Color(entry.block.color || 0xc4cad2).lerp(new THREE.Color(0xe0562b), 0.55);
+    for (const mesh of entry.meshes) {
+      for (const material of [stencilBack, stencilFront]) {
+        const stencil = new THREE.Mesh(mesh.geometry, material);
+        stencil.renderOrder = index * 2 + 1;
+        stencil.visible = cut.axis !== null;
+        stencilMeshes.push(stencil);
+        mesh.add(stencil);
+      }
+    }
+    const cap = new THREE.Mesh(
+      capGeometry,
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.8,
+        side: THREE.DoubleSide,
+        stencilWrite: true,
+        stencilRef: 0,
+        stencilFunc: THREE.NotEqualStencilFunc,
+        stencilFail: THREE.ReplaceStencilOp,
+        stencilZFail: THREE.ReplaceStencilOp,
+        stencilZPass: THREE.ReplaceStencilOp,
+      })
+    );
+    cap.renderOrder = index * 2 + 2;
+    cap.userData.block = entry.block.name;
+    cap.visible = !hidden.has(entry.block.name);
+    cap.onAfterRender = (renderingContext) => renderingContext.clearStencil();
+    caps.push(cap);
+    capGroup.add(cap);
+  }
+
+  /** Coloca plano y tapas según el estado de `cut` y avisa de la posición en mm de CAD. */
+  function updateCut() {
+    const active = cut.axis !== null && blockRoots.length > 0;
+    renderer.localClippingEnabled = active;
+    capGroup.visible = active;
+    stencilMeshes.forEach((mesh) => {
+      mesh.visible = active;
+    });
+    let value = null;
+    let range = null;
+    if (active) {
+      const axis = CAD_AXES[cut.axis];
+      const box = new THREE.Box3().setFromObject(group);
+      const ends = [axis.dot(box.min), axis.dot(box.max)];
+      range = [Math.min(...ends), Math.max(...ends)];
+      value = range[0] + (range[1] - range[0]) * cut.fraction;
+      // Sin invertir se quita la parte que queda hacia la cámara en la vista fija de ese eje
+      // (frontal mira desde -Y; lateral, desde +X; superior, desde +Z): la sección queda de cara.
+      const keepAbove = (cut.axis === "Y") !== cut.flip;
+      cutPlane.normal.copy(axis).multiplyScalar(keepAbove ? 1 : -1);
+      cutPlane.constant = keepAbove ? -value : value;
+      const size = box.getSize(new THREE.Vector3()).length() * 2;
+      const center = box.getCenter(new THREE.Vector3());
+      caps.forEach((cap) => {
+        cap.position.copy(cutPlane.projectPoint(center, new THREE.Vector3()));
+        cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), cutPlane.normal);
+        cap.scale.setScalar(size);
+      });
+    }
+    canvas.dispatchEvent(
+      new CustomEvent("cut-changed", { detail: { axis: active ? cut.axis : null, value } })
+    );
+  }
+
+  let showEdges = true;
+  let xray = false;
+
+  function applyDisplayMode() {
+    edgeLines.forEach((line) => {
+      line.visible = showEdges;
+    });
+    materials.forEach((material) => {
+      const base = material.userData.base;
+      material.transparent = xray || base.transparent;
+      material.opacity = xray ? Math.min(base.opacity, XRAY_OPACITY) : base.opacity;
+      material.depthWrite = xray ? false : base.depthWrite;
+      material.side = xray ? THREE.DoubleSide : base.side;
+      material.needsUpdate = true;
+    });
+  }
+
   // Estado de los bloques cargados. `loadBlocks` los sustituye enteros (al regenerar con otros
   // parámetros); los toggles y el explode se conservan entre cargas.
   let blockRoots = [];
@@ -205,6 +359,10 @@ function createViewer(canvas, piece) {
   let offsets = null;
   let meshes = [];
   let materials = [];
+  let stencilMeshes = [];
+  let edgeLines = [];
+  let caps = [];
+  let modelSize = null;
   let explodeFactor = 0;
   let loadToken = 0;
   let firstLoad = true;
@@ -232,6 +390,7 @@ function createViewer(canvas, piece) {
     blockRoots.forEach((root, index) => {
       root.position.copy(origins[index]).addScaledVector(offsets[index], factor * EXPLODE_GAIN);
     });
+    updateCut();
   }
 
   function clearBlocks() {
@@ -242,11 +401,18 @@ function createViewer(canvas, piece) {
       });
     });
     materials.forEach((material) => material.dispose());
+    caps.forEach((cap) => {
+      capGroup.remove(cap);
+      cap.material.dispose();
+    });
     blockRoots = [];
     origins = [];
     offsets = null;
     meshes = [];
     materials = [];
+    stencilMeshes = [];
+    edgeLines = [];
+    caps = [];
   }
 
   /** Carga (o sustituye) los bloques del visor. Una carga más nueva descarta a la anterior. */
@@ -256,10 +422,21 @@ function createViewer(canvas, piece) {
       const gltf = await loader.loadAsync(block.glb);
       const root = gltf.scene;
       root.scale.setScalar(1000); // glTF en metros; el repo trabaja en mm
-      const loaded = { root, meshes: [], materials: [] };
+      const loaded = { root, block, meshes: [], materials: [] };
       root.traverse((child) => {
         if (!child.isMesh) return;
         const material = applyBlockStyle(child.material || defaultMaterial(), block);
+        material.clippingPlanes = [cutPlane];
+        // Deja las aristas por delante de las caras que las forman.
+        material.polygonOffset = true;
+        material.polygonOffsetFactor = 1;
+        material.polygonOffsetUnits = 1;
+        material.userData.base = {
+          transparent: material.transparent,
+          opacity: material.opacity,
+          depthWrite: material.depthWrite,
+          side: material.side,
+        };
         child.material = material;
         child.userData.block = block.name;
         loaded.materials.push(material);
@@ -272,20 +449,32 @@ function createViewer(canvas, piece) {
       .then((loaded) => {
         if (token !== loadToken) return;
         clearBlocks();
-        for (const entry of loaded) {
+        loaded.forEach((entry, index) => {
           group.add(entry.root);
           blockRoots.push(entry.root);
           origins.push(entry.root.position.clone());
           meshes.push(...entry.meshes);
           materials.push(...entry.materials);
-        }
+          for (const mesh of entry.meshes) {
+            const edges = new THREE.LineSegments(
+              new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE),
+              edgeMaterial
+            );
+            edgeLines.push(edges);
+            mesh.add(edges);
+          }
+          buildCaps(entry, index);
+        });
         meshes.forEach((mesh) => {
           mesh.visible = !hidden.has(mesh.userData.block);
         });
+        applyDisplayMode();
         offsets = explodeOffsets();
+        const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+        modelSize = { x: size.x, y: size.z, z: size.y }; // ejes de CAD: el glTF es Y-up
         setExplode(explodeFactor);
         // Al regenerar se conserva la cámara, para comparar; "Encuadre" la reencuadra.
-        if (firstLoad) fitView();
+        if (firstLoad) frameFrom(INITIAL_VIEW);
         firstLoad = false;
         canvas.dispatchEvent(new CustomEvent("blocks-ready"));
       })
@@ -320,13 +509,30 @@ function createViewer(canvas, piece) {
 
   return {
     fitView,
+    setView,
     setExplode,
     loadBlocks,
+    getSize: () => modelSize,
+    setCut(changes) {
+      Object.assign(cut, changes);
+      updateCut();
+    },
+    setEdges(visible) {
+      showEdges = visible;
+      applyDisplayMode();
+    },
+    setXray(enabled) {
+      xray = enabled;
+      applyDisplayMode();
+    },
     setVisible(blockName, visible) {
       if (visible) hidden.delete(blockName);
       else hidden.add(blockName);
       meshes.forEach((mesh) => {
         if (mesh.userData.block === blockName) mesh.visible = visible;
+      });
+      caps.forEach((cap) => {
+        if (cap.userData.block === blockName) cap.visible = visible;
       });
     },
     dispose() {
@@ -335,6 +541,10 @@ function createViewer(canvas, piece) {
       observer.disconnect();
       controls.dispose();
       clearBlocks();
+      capGeometry.dispose();
+      stencilBack.dispose();
+      stencilFront.dispose();
+      edgeMaterial.dispose();
       renderer.dispose();
     },
   };
@@ -669,19 +879,15 @@ function pagePiece(id, tab = "model", sub = "") {
         // Al soltar, reencuadre para que los bloques separados sigan en pantalla.
         onchange: () => viewer.fitView(),
       });
-      blockControls.append(
-        el("label", {}, "Exploded", slider),
-        el(
-          "button",
-          { class: "btn", type: "button", onclick: () => viewer.fitView() },
-          "Encuadre"
-        )
-      );
+      blockControls.append(el("label", {}, "Exploded", slider));
     }
+    blockControls.before(buildViewControls(viewer, canvas));
     canvas.addEventListener("blocks-ready", () => {
+      const size = viewer.getSize();
+      const mm = [size.x, size.y, size.z].map((value) => fmtNumber(value.toFixed(1))).join(" × ");
       status.textContent = `${piece.blocks.length} ${
         piece.blocks.length === 1 ? "bloque" : "bloques"
-      } · arrastra para girar, rueda para acercar`;
+      } · ${mm} mm (X × Y × Z) · arrastra para girar, rueda para acercar`;
     });
     canvas.addEventListener("blocks-error", (event) => {
       status.textContent = `No se pudo cargar el GLB: ${event.detail}. Ejecuta scripts/build_catalog.py.`;
@@ -695,6 +901,98 @@ function pagePiece(id, tab = "model", sub = "") {
   } else {
     readme.replaceChildren(el("p", { class: "muted" }, "Esta pieza no tiene README de especificación."));
   }
+}
+
+/** Vistas fijas, plano de corte y modo de dibujo del visor. */
+function buildViewControls(viewer, canvas) {
+  const views = el(
+    "div",
+    { class: "seg", role: "group", "aria-label": "Vista" },
+    VIEW_LABELS.map(([name, label]) =>
+      el("button", { class: "btn", type: "button", onclick: () => viewer.setView(name) }, label)
+    ),
+    el("button", { class: "btn", type: "button", onclick: () => viewer.fitView() }, "Encuadre")
+  );
+
+  const position = el("input", {
+    type: "range",
+    min: "0",
+    max: "1000",
+    value: "500",
+    disabled: "disabled",
+    "aria-label": "Posición del corte",
+    oninput: (event) => viewer.setCut({ fraction: event.target.value / 1000 }),
+  });
+  const flip = el("input", {
+    type: "checkbox",
+    disabled: "disabled",
+    onchange: (event) => viewer.setCut({ flip: event.target.checked }),
+  });
+  const readout = el("output", { class: "cut-value" }, "");
+  const axisButtons = [
+    ["Sin corte", null],
+    ["X", "X"],
+    ["Y", "Y"],
+    ["Z", "Z"],
+  ].map(([label, axis]) =>
+    el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        "aria-pressed": String(axis === null),
+        onclick: (event) => {
+          axisButtons.forEach((button) => button.setAttribute("aria-pressed", "false"));
+          event.currentTarget.setAttribute("aria-pressed", "true");
+          position.disabled = axis === null;
+          flip.disabled = axis === null;
+          viewer.setCut({ axis });
+        },
+      },
+      label
+    )
+  );
+  canvas.addEventListener("cut-changed", (event) => {
+    const { axis, value } = event.detail;
+    readout.textContent = axis ? `${axis} = ${fmtNumber(value.toFixed(2))} mm` : "";
+  });
+
+  return el(
+    "div",
+    { class: "viewer-tools" },
+    el("div", { class: "viewer-controls" }, views),
+    el(
+      "div",
+      { class: "viewer-controls" },
+      el("div", { class: "seg", role: "group", "aria-label": "Plano de corte" }, axisButtons),
+      el("label", {}, "Posición", position),
+      el("label", {}, flip, "Invertir"),
+      readout
+    ),
+    el(
+      "div",
+      { class: "viewer-controls" },
+      el(
+        "label",
+        {},
+        el("input", {
+          type: "checkbox",
+          checked: "checked",
+          onchange: (event) => viewer.setEdges(event.target.checked),
+        }),
+        "Aristas"
+      ),
+      el(
+        "label",
+        {},
+        el("input", {
+          type: "checkbox",
+          onchange: (event) => viewer.setXray(event.target.checked),
+        }),
+        "Rayos X"
+      )
+    )
+  );
 }
 
 function buildMetaTable(piece) {
@@ -795,7 +1093,7 @@ function buildDimensions(piece) {
         el(
           "tr",
           {},
-          ["Medida", "Especificado", "Tol.", "Modelado", "Δ"].map((name) => el("th", {}, name))
+          ["Medida", "Especificado", "Modelado", "Δ"].map((name) => el("th", {}, name))
         )
       ),
       el(
@@ -815,8 +1113,12 @@ function buildDimensions(piece) {
             "tr",
             { class: row.status === "off" ? "off" : "" },
             el("td", { title: PLAIN(row.note) }, PLAIN(row.label)),
-            el("td", { class: "num" }, PLAIN(row.value) || "—"),
-            el("td", { class: "num" }, PLAIN(row.tolerance) || "—"),
+            el(
+              "td",
+              { class: "num" },
+              PLAIN(row.value) || "—",
+              PLAIN(row.tolerance) ? el("span", { class: "tol" }, PLAIN(row.tolerance)) : null
+            ),
             modelled,
             el(
               "td",
