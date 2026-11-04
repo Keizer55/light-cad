@@ -15,12 +15,21 @@ Z = (0, 0, 1)
 def modelled(part, wheel):
     middle = part.WIDTH / 2
     bore_z = (part.BORE_TOP_Z + part.BORE_BOTTOM_Z) / 2
+    # Where there is material from face to face: between the front pocket and the groove lip.
+    web_x = (part.FRONT_POCKET_DIAMETER / 2 + part.GROOVE_LIP_R) / 2
+
+    def widest():
+        """The z where the wheel is widest, so the ends of "Ridge" sit on the surface."""
+        zs = [part.WIDTH * i / 62 for i in range(63)]
+        return max(zs, key=lambda z: measure.outline(wheel, (0, 0, z), X).length)
     return {
-        "Axle hole, modelled": lambda: 2 * measure.spans(wheel, (0, 0, bore_z), X)[-1][0],
-        "Groove bottom": lambda: 2 * measure.spans(wheel, (0, 0, middle), X)[-1][1],
-        "Groove opening (between ridge flanks)": lambda: measure.gap(
+        # The wheel is round about Z: the bore and the groove bottom are both diameters through
+        # the axis, measured from the first to the last material point of the line along X.
+        "Axle hole, modelled": lambda: measure.gap_segment(wheel, (0, 0, bore_z), X),
+        "Groove bottom": lambda: measure.outline(wheel, (0, 0, middle), X),
+        "Groove opening (between ridge flanks)": lambda: measure.gap_segment(
             wheel, (part.GROOVE_LIP_R + 0.4, 0, middle), Z
         ),
-        "Ridge": lambda: measure.size(wheel)[0],
-        "Width": lambda: measure.size(wheel)[2],
+        "Ridge": lambda: measure.extent(wheel, "X", at=(0, 0, widest())),
+        "Width": lambda: measure.extent(wheel, "Z", at=(web_x, 0, 0)),
     }

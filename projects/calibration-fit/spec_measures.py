@@ -10,6 +10,9 @@ def pitch(plate):
 
 def modelled(part, plate):
     return {
-        "Thickness": lambda: measure.size(plate)[2],
+        # Between the first two holes, where there is material from face to face.
+        "Thickness": lambda: measure.extent(
+            plate, "Z", at=((part.hole_x(0) + part.hole_x(1)) / 2, 0, 0)
+        ),
         "Hole pitch": lambda: pitch(plate),
     }

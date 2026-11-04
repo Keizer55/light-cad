@@ -32,11 +32,61 @@ class Hole:
     def radius(self) -> float:
         return self.diameter / 2
 
+    def diameter_segment(self, across: VectorLike) -> "Segment":
+        """El diámetro a media longitud, en la dirección `across` (perpendicular al eje)."""
+        side = Vector(across).normalized()
+        if abs(side.dot(self.direction)) > TOLERANCE:
+            raise ValueError(f"{Vector(across)} no es perpendicular al eje {self.direction}")
+        return Segment(self.center - side * self.radius, self.center + side * self.radius)
+
+
+@dataclass(frozen=True)
+class Segment:
+    """Una distancia medida con los dos puntos entre los que se midió (3D, CAD, mm).
+
+    Es lo que el catálogo dibuja como cota sobre el modelo: los puntos salen de la misma
+    medida que da el valor, no se estiman aparte. `length` es la distancia entre ellos.
+    """
+
+    start: Vector
+    end: Vector
+
+    @property
+    def length(self) -> float:
+        return (self.end - self.start).length
+
+    def trimmed(self, start: float = 0.0, end: float = 0.0) -> "Segment":
+        """El mismo tramo con cada extremo movido hacia dentro (negativo: hacia fuera).
+
+        Para una medida definida como "el tramo menos X" (altura sobre una base, anchura
+        exterior = interior + 2 paredes): el extremo que se mueve es el que la definición mueve.
+        """
+        direction = (self.end - self.start).normalized()
+        return Segment(self.start + direction * start, self.end - direction * end)
+
 
 def size(shape: Shape) -> tuple[float, float, float]:
     """Tamaño de la caja envolvente (X, Y, Z)."""
     extent = shape.bounding_box().size
     return (extent.X, extent.Y, extent.Z)
+
+
+def extent(shape: Shape, axis: str, at: VectorLike | None = None) -> Segment:
+    """Lo que ocupa la caja envolvente a lo largo de `axis` ("X", "Y" o "Z") como tramo.
+
+    `at` da las otras dos coordenadas del tramo (el centro de la caja si no se da); su
+    longitud es la de `size` en ese eje.
+    """
+    box = shape.bounding_box()
+    index = "XYZ".index(axis.upper())
+    centre = Vector(at) if at is not None else box.center()
+    low, high = [centre.X, centre.Y, centre.Z], [centre.X, centre.Y, centre.Z]
+    low[index], high[index] = (box.min.X, box.min.Y, box.min.Z)[index], (
+        box.max.X,
+        box.max.Y,
+        box.max.Z,
+    )[index]
+    return Segment(Vector(*low), Vector(*high))
 
 
 def spans(shape: Shape, point: VectorLike, direction: VectorLike) -> list[tuple[float, float]]:
@@ -56,28 +106,57 @@ def spans(shape: Shape, point: VectorLike, direction: VectorLike) -> list[tuple[
     return result
 
 
-def thickness(shape: Shape, point: VectorLike, direction: VectorLike) -> float:
-    """Grosor del material en `point` medido a lo largo de `direction` (pared, placa, techo).
+def thickness_segment(shape: Shape, point: VectorLike, direction: VectorLike) -> Segment:
+    """El tramo de material que contiene a `point` a lo largo de `direction`, de cara a cara.
 
     `point` tiene que estar dentro del material: si no, es que la pieza no tiene ahí lo que la
     especificación dice, y se avisa con un error en vez de devolver 0.
     """
+    axis = Axis(point, direction)
     for start, end in spans(shape, point, direction):
         if start - TOLERANCE <= 0 <= end + TOLERANCE:
-            return end - start
+            return Segment(
+                axis.position + axis.direction * start, axis.position + axis.direction * end
+            )
     raise ValueError(f"no hay material en {Vector(point)}: {spans(shape, point, direction)}")
 
 
-def gap(shape: Shape, point: VectorLike, direction: VectorLike) -> float:
-    """Hueco en `point` entre dos tramos de material a lo largo de `direction` (holgura, ranura).
+def thickness(shape: Shape, point: VectorLike, direction: VectorLike) -> float:
+    """Grosor del material en `point` medido a lo largo de `direction` (pared, placa, techo)."""
+    return thickness_segment(shape, point, direction).length
+
+
+def gap_segment(shape: Shape, point: VectorLike, direction: VectorLike) -> Segment:
+    """El hueco que contiene a `point` entre dos tramos de material a lo largo de `direction`.
 
     `point` tiene que estar en el vacío y con material a los dos lados; si no, error.
     """
+    axis = Axis(point, direction)
     material = spans(shape, point, direction)
     for (_, end_before), (start_after, _) in zip(material, material[1:], strict=False):
         if end_before - TOLERANCE <= 0 <= start_after + TOLERANCE:
-            return start_after - end_before
+            return Segment(
+                axis.position + axis.direction * end_before,
+                axis.position + axis.direction * start_after,
+            )
     raise ValueError(f"{Vector(point)} no está en un hueco entre material: {material}")
+
+
+def gap(shape: Shape, point: VectorLike, direction: VectorLike) -> float:
+    """Hueco en `point` entre dos tramos de material a lo largo de `direction` (holgura, ranura)."""
+    return gap_segment(shape, point, direction).length
+
+
+def outline(shape: Shape, point: VectorLike, direction: VectorLike) -> Segment:
+    """Del primer al último punto de material de la recta por `point` (un diámetro, un ancho)."""
+    axis = Axis(point, direction)
+    material = spans(shape, point, direction)
+    if not material:
+        raise ValueError(f"la recta por {Vector(point)} no toca el sólido")
+    return Segment(
+        axis.position + axis.direction * material[0][0],
+        axis.position + axis.direction * material[-1][1],
+    )
 
 
 def holes(shape: Shape, direction: VectorLike | None = None) -> list[Hole]:

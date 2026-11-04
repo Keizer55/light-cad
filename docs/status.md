@@ -89,7 +89,7 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
     (`#/piece/<pieza>/illustrations/<dibujo>`); cambiar de pestaña no recarga el visor. El
     servidor manda `Cache-Control: no-cache` para que una reconstrucción se vea al recargar.
 
-**Catálogo (2026-11-04)** · ✅ Parámetros editables (`POST /api/regenerate`), medidas críticas modelado/especificado, registro de impresión y filtros en la ficha. Verificado con navegador real y `/security-review` sin hallazgos (2026-11-04). Visor: plano de corte por eje con sección rellena, vistas fijas, aristas, rayos X y tamaño del modelo (2026-11-04, verificado con navegador real).
+**Catálogo (2026-11-04)** · ✅ Parámetros editables (`POST /api/regenerate`), medidas críticas modelado/especificado, registro de impresión y filtros en la ficha. Verificado con navegador real y `/security-review` sin hallazgos (2026-11-04). Visor: plano de corte por eje con sección rellena, vistas fijas, aristas, rayos X y tamaño del modelo (2026-11-04, verificado con navegador real). Cotas sobre el modelo: al elegir una medida crítica con ubicación se dibuja entre sus dos puntos medidos (`Segment` de `common/measure.py`; las constantes y las medidas de varios sitios no se pueden señalar), con corte y tras regenerar; se oculta con el explode (2026-11-04). Modelo anterior al regenerar: fantasma ámbar por bloque, con casilla, que sigue el explode y el corte (sin tapa) y se quita con «Valores por defecto» o al cambiar de pieza (2026-11-04). Modo claro revisado: el fondo y la rejilla del visor siguen ya al tema del sistema en caliente (2026-11-04). Verificado con Chrome headless por CDP, capturas en `artifacts/verify/viewer-dims/`.
 
 ## Aparcado
 

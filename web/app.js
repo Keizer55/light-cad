@@ -149,6 +149,30 @@ const VIEW_LABELS = [
 const INITIAL_VIEW = new THREE.Vector3(0.7, 0.5, 1);
 const EDGE_ANGLE = 30; // grados: por debajo, la cara se considera curva y no se dibuja arista
 const XRAY_OPACITY = 0.22;
+const GHOST_COLOR = 0xf59e0b; // modelo anterior al comparar: ámbar, que no es color de ninguna pieza
+const GHOST_OPACITY = 0.3;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Punto de CAD [x, y, z] en el espacio del visor (Y arriba). */
+function cadToViewer([x, y, z]) {
+  return new THREE.Vector3()
+    .addScaledVector(CAD_AXES.X, x)
+    .addScaledVector(CAD_AXES.Y, y)
+    .addScaledVector(CAD_AXES.Z, z);
+}
+
+/** Punto del visor de vuelta a CAD, redondeado a 0,1 µm. */
+function viewerToCad(point) {
+  return [CAD_AXES.X, CAD_AXES.Y, CAD_AXES.Z].map(
+    (axis) => Math.round(point.dot(axis) * 1e4) / 1e4
+  );
+}
+
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
 
 function defaultMaterial() {
   return new THREE.MeshStandardMaterial({
@@ -176,9 +200,8 @@ function createViewer(canvas, piece) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(
-    matchMedia("(prefers-color-scheme: dark)").matches ? 0x1a1f26 : 0xffffff
-  );
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  scene.background = new THREE.Color(scheme.matches ? 0x1a1f26 : 0xffffff);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
   const controls = new OrbitControls(camera, canvas);
@@ -216,13 +239,23 @@ function createViewer(canvas, piece) {
     const size = Math.ceil(radius * 4 / 10) * 10;
     grid = new THREE.GridHelper(size, Math.max(size / 10, 4), 0x8a939d, 0xd7dce2);
     grid.position.y = box.min.y;
-    if (matchMedia("(prefers-color-scheme: dark)").matches) {
-      grid.material.opacity = 0.35;
-      grid.material.transparent = true;
-    }
+    styleGrid();
     scene.add(grid);
     controls.update();
   }
+
+  function styleGrid() {
+    grid.material.transparent = scheme.matches;
+    grid.material.opacity = scheme.matches ? 0.35 : 1;
+    grid.material.needsUpdate = true;
+  }
+
+  // Si cambia el tema del sistema con la página abierta, fondo y rejilla lo siguen.
+  function onSchemeChange() {
+    scene.background.set(scheme.matches ? 0x1a1f26 : 0xffffff);
+    if (grid) styleGrid();
+  }
+  scheme.addEventListener("change", onSchemeChange);
 
   /** Reencuadra sin cambiar la orientación que haya elegido el usuario. */
   function fitView() {
@@ -368,6 +401,185 @@ function createViewer(canvas, piece) {
   let firstLoad = true;
   const hidden = new Set();
   const EXPLODE_GAIN = 1.0; // con el control al máximo, cada bloque dobla su distancia al centro
+  let blockNames = [];
+
+  // Cota seleccionada: una línea SVG sobre el canvas entre los dos puntos medidos (en CAD) y su
+  // valor. Es 2D a propósito: se ve entera desde cualquier vista y con cualquier corte, y se
+  // recoloca en cada fotograma desde los puntos 3D. Los puntos son del modelo montado, así que con
+  // el explode no siguen a ningún bloque: la cota se oculta mientras los bloques estén separados.
+  const stage = canvas.parentElement;
+  const dimSvg = svgEl("svg", { class: "dim-overlay", "aria-hidden": "true" });
+  const dimLine = svgEl("line", { class: "dim-line" });
+  const dimTicks = [svgEl("line", { class: "dim-tick" }), svgEl("line", { class: "dim-tick" })];
+  const dimLabel = el("div", { class: "dim-label", "aria-hidden": "true" });
+  dimSvg.append(dimLine, ...dimTicks);
+  stage.append(dimSvg, dimLabel);
+  dimSvg.style.display = dimLabel.style.display = "none";
+  let dimension = null; // {label, text, points: [Vector3, Vector3]}
+  let dimState = "";
+  const screenEnds = [new THREE.Vector3(), new THREE.Vector3()];
+
+  /** Muestra u oculta la cota según haya una y los bloques estén juntos; avisa si cambia. */
+  function refreshDimension() {
+    const shown = dimension !== null && explodeFactor === 0;
+    dimSvg.style.display = dimLabel.style.display = shown ? "" : "none";
+    const exploded = dimension !== null && explodeFactor > 0;
+    const state = `${dimension?.label}|${dimension?.text}|${shown}|${exploded}`;
+    if (state === dimState) return;
+    dimState = state;
+    canvas.dispatchEvent(
+      new CustomEvent("dimension-changed", {
+        detail: {
+          label: dimension?.label ?? null,
+          text: dimension?.text ?? null,
+          shown,
+          exploded,
+          // Lo que se dibuja, devuelto a CAD: así se puede comprobar contra el valor medido.
+          ends: shown ? dimension.points.map(viewerToCad) : null,
+        },
+      })
+    );
+  }
+
+  /** Coloca la línea y la etiqueta de la cota según la cámara de este fotograma. */
+  function updateDimension() {
+    if (dimension === null || explodeFactor !== 0) return;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    let behind = false;
+    dimension.points.forEach((point, index) => {
+      const end = screenEnds[index].copy(point).project(camera);
+      behind = behind || end.z > 1;
+      end.set(((end.x + 1) / 2) * width, ((1 - end.y) / 2) * height, 0);
+    });
+    dimSvg.style.display = dimLabel.style.display = behind ? "none" : "";
+    if (behind) return;
+    const [a, b] = screenEnds;
+    dimSvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    dimLine.setAttribute("x1", a.x);
+    dimLine.setAttribute("y1", a.y);
+    dimLine.setAttribute("x2", b.x);
+    dimLine.setAttribute("y2", b.y);
+    // Un trazo cruzado en cada extremo, perpendicular a la línea tal como se ve.
+    const along = new THREE.Vector2(b.x - a.x, b.y - a.y);
+    const normal =
+      along.lengthSq() > 1e-6
+        ? new THREE.Vector2(-along.y, along.x).normalize()
+        : new THREE.Vector2(0, 1);
+    [a, b].forEach((end, index) => {
+      dimTicks[index].setAttribute("x1", end.x - normal.x * 7);
+      dimTicks[index].setAttribute("y1", end.y - normal.y * 7);
+      dimTicks[index].setAttribute("x2", end.x + normal.x * 7);
+      dimTicks[index].setAttribute("y2", end.y + normal.y * 7);
+    });
+    // Con el corte puesto, un extremo en la parte quitada deja la cota en el aire: se avisa.
+    const removed =
+      cut.axis !== null && dimension.points.some((point) => cutPlane.distanceToPoint(point) < -1e-6);
+    const text = removed ? `${dimension.text} · en la parte quitada` : dimension.text;
+    dimSvg.classList.toggle("removed", removed);
+    if (dimLabel.textContent !== text) dimLabel.textContent = text;
+    dimLabel.style.left = `${(a.x + b.x) / 2}px`;
+    dimLabel.style.top = `${(a.y + b.y) / 2}px`;
+  }
+
+  /** Señala {label, value, ends: [[x,y,z],[x,y,z]]} (CAD, mm) o quita la cota actual (null). */
+  function setDimension(next) {
+    dimension = next
+      ? { label: next.label, text: `${fmtNumber(next.value)} mm`, points: next.ends.map(cadToViewer) }
+      : null;
+    refreshDimension();
+  }
+
+  // Modelo anterior (al regenerar): los bloques de la carga previa, translúcidos y de otro color,
+  // sobre el nuevo. Cada uno se mueve con el explode del bloque nuevo del mismo nombre y se oculta
+  // con el suyo. Viven fuera de `group` para no contar en el encuadre, el tamaño ni el explode. El
+  // plano de corte también los recorta, pero sin tapa.
+  const ghostGroup = new THREE.Group();
+  scene.add(ghostGroup);
+  const ghostMaterial = new THREE.MeshBasicMaterial({
+    color: GHOST_COLOR,
+    transparent: true,
+    opacity: GHOST_OPACITY,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    clippingPlanes: [cutPlane],
+  });
+  const ghostEdgeMaterial = new THREE.LineBasicMaterial({
+    color: GHOST_COLOR,
+    transparent: true,
+    opacity: 0.8,
+    clippingPlanes: [cutPlane],
+  });
+  let ghosts = []; // [{name, root, origin}]
+  let ghostOn = true;
+  let ghostToken = 0;
+  let shownBlocks = null; // los bloques de la última carga completada
+
+  function disposeRoot(root) {
+    root.traverse((object) => object.geometry?.dispose()); // los materiales del modelo anterior son compartidos
+  }
+
+  function placeGhosts() {
+    ghosts.forEach((ghost) => {
+      const index = blockNames.indexOf(ghost.name);
+      ghost.root.position.copy(ghost.origin);
+      if (offsets && index >= 0) {
+        ghost.root.position.addScaledVector(offsets[index], explodeFactor * EXPLODE_GAIN);
+      }
+      ghost.root.visible = ghostOn && !hidden.has(ghost.name);
+    });
+  }
+
+  function clearGhost() {
+    ghostToken += 1;
+    const had = ghosts.length > 0;
+    ghosts.forEach(({ root }) => {
+      ghostGroup.remove(root);
+      disposeRoot(root);
+    });
+    ghosts = [];
+    if (had) canvas.dispatchEvent(new CustomEvent("ghost-changed", { detail: { available: false } }));
+  }
+
+  /** Muestra `blocks` como modelo anterior; una carga más nueva descarta a la anterior. */
+  function loadGhost(blocks) {
+    const token = ++ghostToken;
+    return Promise.all(
+      blocks.map(async (block) => {
+        const gltf = await loader.loadAsync(block.glb);
+        gltf.scene.scale.setScalar(1000);
+        return { name: block.name, root: gltf.scene };
+      })
+    )
+      .then((loaded) => {
+        if (token !== ghostToken) return loaded.forEach(({ root }) => disposeRoot(root));
+        ghosts.forEach(({ root }) => {
+          ghostGroup.remove(root);
+          disposeRoot(root);
+        });
+        ghostOn = true;
+        ghosts = loaded.map(({ name, root }) => {
+          root.traverse((child) => {
+            if (!child.isMesh) return;
+            child.material = ghostMaterial;
+            child.renderOrder = 100;
+            child.add(
+              new THREE.LineSegments(
+                new THREE.EdgesGeometry(child.geometry, EDGE_ANGLE),
+                ghostEdgeMaterial
+              )
+            );
+          });
+          ghostGroup.add(root);
+          return { name, root, origin: root.position.clone() };
+        });
+        placeGhosts();
+        canvas.dispatchEvent(new CustomEvent("ghost-changed", { detail: { available: true } }));
+      })
+      .catch(() => {
+        if (token === ghostToken) clearGhost();
+      });
+  }
 
   /** Bloque en su posición de montaje -> su desplazamiento respecto al centro del conjunto. */
   function explodeOffsets() {
@@ -390,6 +602,8 @@ function createViewer(canvas, piece) {
     blockRoots.forEach((root, index) => {
       root.position.copy(origins[index]).addScaledVector(offsets[index], factor * EXPLODE_GAIN);
     });
+    placeGhosts();
+    refreshDimension();
     updateCut();
   }
 
@@ -406,6 +620,7 @@ function createViewer(canvas, piece) {
       cap.material.dispose();
     });
     blockRoots = [];
+    blockNames = [];
     origins = [];
     offsets = null;
     meshes = [];
@@ -415,8 +630,11 @@ function createViewer(canvas, piece) {
     caps = [];
   }
 
-  /** Carga (o sustituye) los bloques del visor. Una carga más nueva descarta a la anterior. */
-  function loadBlocks(blocks) {
+  /**
+   * Carga (o sustituye) los bloques del visor. Una carga más nueva descarta a la anterior. Con
+   * `compare`, los bloques que había antes quedan como modelo anterior; sin él, se quita.
+   */
+  function loadBlocks(blocks, { compare = false } = {}) {
     const token = ++loadToken;
     const pending = blocks.map(async (block) => {
       const gltf = await loader.loadAsync(block.glb);
@@ -452,6 +670,7 @@ function createViewer(canvas, piece) {
         loaded.forEach((entry, index) => {
           group.add(entry.root);
           blockRoots.push(entry.root);
+          blockNames.push(entry.block.name);
           origins.push(entry.root.position.clone());
           meshes.push(...entry.meshes);
           materials.push(...entry.materials);
@@ -476,6 +695,12 @@ function createViewer(canvas, piece) {
         // Al regenerar se conserva la cámara, para comparar; "Encuadre" la reencuadra.
         if (firstLoad) frameFrom(INITIAL_VIEW);
         firstLoad = false;
+        const previous = shownBlocks;
+        shownBlocks = blocks;
+        const urls = (list) => list.map((block) => block.glb).join();
+        // Los mismos ficheros que ya se ven no son un cambio: se deja el modelo anterior como esté.
+        if (!compare) clearGhost();
+        else if (previous && urls(previous) !== urls(blocks)) loadGhost(previous);
         canvas.dispatchEvent(new CustomEvent("blocks-ready"));
       })
       .catch((error) => {
@@ -503,6 +728,7 @@ function createViewer(canvas, piece) {
   function loop() {
     frame = requestAnimationFrame(loop);
     controls.update();
+    updateDimension();
     renderer.render(scene, camera);
   }
   loop();
@@ -513,6 +739,11 @@ function createViewer(canvas, piece) {
     setExplode,
     loadBlocks,
     getSize: () => modelSize,
+    setDimension,
+    setGhost(visible) {
+      ghostOn = visible;
+      placeGhosts();
+    },
     setCut(changes) {
       Object.assign(cut, changes);
       updateCut();
@@ -534,13 +765,21 @@ function createViewer(canvas, piece) {
       caps.forEach((cap) => {
         if (cap.userData.block === blockName) cap.visible = visible;
       });
+      placeGhosts();
     },
     dispose() {
       loadToken += 1; // una carga en vuelo ya no debe tocar la escena
       cancelAnimationFrame(frame);
+      scheme.removeEventListener("change", onSchemeChange);
       observer.disconnect();
       controls.dispose();
       clearBlocks();
+      clearGhost();
+      scene.remove(ghostGroup);
+      ghostMaterial.dispose();
+      ghostEdgeMaterial.dispose();
+      dimSvg.remove();
+      dimLabel.remove();
       capGeometry.dispose();
       stencilBack.dispose();
       stencilFront.dispose();
@@ -760,7 +999,8 @@ function pagePiece(id, tab = "model", sub = "") {
   const canvas = el("canvas", { id: "viewer-canvas" });
   const status = el("p", { class: "muted" }, "Cargando el modelo…");
   const blockControls = el("div", {});
-  const viewerPanel = el("div", { class: "viewer-panel" }, canvas, blockControls, status);
+  const stage = el("div", { class: "viewer-stage" }, canvas); // la cota se dibuja encima
+  const viewerPanel = el("div", { class: "viewer-panel" }, stage, blockControls, status);
   const readmeBase = piece.readme ? piece.readme.split("/").slice(0, -1).join("/") : "";
   const dimensions = buildDimensions(piece, readmeBase);
   const params = buildParams(piece);
@@ -844,10 +1084,11 @@ function pagePiece(id, tab = "model", sub = "") {
 
   if (viewer) {
     params.bind({
-      loadBlocks: (blocks) => viewer.loadBlocks(blocks),
+      loadBlocks: (blocks, options) => viewer.loadBlocks(blocks, options),
       setDimensions: dimensions.update,
       setDownload: downloads.setCustom,
     });
+    dimensions.bind(viewer, canvas);
     blockControls.className = "viewer-controls";
     blockControls.hidden = piece.blocks.length < 2;
     piece.blocks.forEach((block) => {
@@ -929,6 +1170,29 @@ function buildViewControls(viewer, canvas) {
     onchange: (event) => viewer.setCut({ flip: event.target.checked }),
   });
   const readout = el("output", { class: "cut-value" }, "");
+  const ghostBox = el("input", {
+    type: "checkbox",
+    disabled: "disabled",
+    onchange: (event) => viewer.setGhost(event.target.checked),
+  });
+  const ghostHint = el("span", { class: "hint" }, "");
+  const ghostToggle = el(
+    "label",
+    { title: "Disponible tras regenerar con otros parámetros" },
+    ghostBox,
+    el("span", { class: "swatch ghost-swatch" }),
+    "Modelo anterior",
+    ghostHint
+  );
+  canvas.addEventListener("ghost-changed", (event) => {
+    const { available } = event.detail;
+    ghostBox.disabled = !available;
+    ghostBox.checked = available;
+    ghostToggle.title = available
+      ? "Superpone el modelo de antes de regenerar, en ámbar y translúcido"
+      : "Disponible tras regenerar con otros parámetros";
+    ghostHint.textContent = available ? "ámbar; el corte lo recorta sin tapa" : "";
+  });
   const axisButtons = [
     ["Sin corte", null],
     ["X", "X"],
@@ -990,7 +1254,8 @@ function buildViewControls(viewer, canvas) {
           onchange: (event) => viewer.setXray(event.target.checked),
         }),
         "Rayos X"
-      )
+      ),
+      ghostToggle
     )
   );
 }
@@ -1066,14 +1331,39 @@ const DIM_VERDICTS = {
 /**
  * Medidas críticas del README. "Especificado" y "Tol." salen de la tabla del README; "Modelado"
  * solo aparece donde la pieza lo mide sobre el sólido (projects/<pieza>/spec_measures.py):
- * donde no hay medida se deja "—", no se estima.
+ * donde no hay medida se deja "—", no se estima. Una medida con `ends` (los dos puntos entre los
+ * que se midió) se puede señalar en el modelo; las que son una constante o salen de varios sitios
+ * no tienen ubicación y se muestran sin botón.
  */
 function buildDimensions(piece) {
   const node = el("div", { class: "dims" });
+  const note = el("p", { class: "dim-note small", role: "status" });
+  let viewer = null;
+  let selected = null; // etiqueta de la fila señalada
+  let current = [];
+
+  const locatable = (row) => row.modelled !== null && Array.isArray(row.ends);
+
+  /** Señala la fila en el visor y marca su fila de la tabla; sin fila, quita la cota. */
+  function select(label) {
+    selected = label;
+    const row = current.find((entry) => entry.label === label);
+    viewer?.setDimension(
+      row && locatable(row) ? { label: row.label, value: row.modelled, ends: row.ends } : null
+    );
+    node.querySelectorAll(".dim-pick").forEach((button) => {
+      const on = button.dataset.label === selected;
+      button.setAttribute("aria-pressed", String(on));
+      button.closest("tr").classList.toggle("selected", on);
+    });
+  }
 
   function update(dimensions, custom = false) {
     const rows = dimensions?.rows || [];
+    current = rows;
     if (!rows.length) {
+      selected = null;
+      viewer?.setDimension(null);
       node.replaceChildren(
         el(
           "div",
@@ -1084,6 +1374,7 @@ function buildDimensions(piece) {
       return;
     }
     const measured = rows.filter((row) => row.modelled !== null).length;
+    const located = rows.filter(locatable).length;
     const table = el(
       "table",
       { class: "dims-table" },
@@ -1109,10 +1400,42 @@ function buildDimensions(piece) {
             modelled.append(fmtNumber(row.modelled), verdict ? ` ${verdict[0]}` : "");
             if (verdict) modelled.title = verdict[1];
           }
+          const name = locatable(row)
+            ? el(
+                "td",
+                { title: PLAIN(row.note) },
+                el(
+                  "button",
+                  {
+                    class: "dim-pick",
+                    type: "button",
+                    "data-label": row.label,
+                    "aria-pressed": "false",
+                    onclick: () => select(selected === row.label ? null : row.label),
+                  },
+                  el("span", { class: "dim-glyph", "aria-hidden": "true" }, "⟷"),
+                  PLAIN(row.label)
+                )
+              )
+            : el(
+                "td",
+                {
+                  class: "no-loc",
+                  title: [
+                    PLAIN(row.note),
+                    row.modelled === null
+                      ? "Sin medida sobre el sólido: no hay nada que señalar"
+                      : "Sin ubicación: es una constante o sale de varias medidas, no de un par de puntos",
+                  ]
+                    .filter(Boolean)
+                    .join(" — "),
+                },
+                PLAIN(row.label)
+              );
           return el(
             "tr",
             { class: row.status === "off" ? "off" : "" },
-            el("td", { title: PLAIN(row.note) }, PLAIN(row.label)),
+            name,
             el(
               "td",
               { class: "num" },
@@ -1134,6 +1457,16 @@ function buildDimensions(piece) {
         custom
           ? el("p", { class: "banner" }, "Modelado con tus parámetros; la especificación no cambia.")
           : null,
+        located
+          ? el(
+              "p",
+              { class: "muted small" },
+              el("span", { class: "dim-glyph", "aria-hidden": "true" }, "⟷"),
+              ` Pulsa una medida para verla sobre el modelo (${located} de ${rows.length}); ` +
+                "las demás no tienen un par de puntos medido."
+            )
+          : null,
+        note,
         el("div", { class: "table-wrap" }, table),
         el(
           "p",
@@ -1146,8 +1479,39 @@ function buildDimensions(piece) {
           : null,
       ].filter(Boolean)
     );
+    // La cota señalada sigue al modelo regenerado; si ya no se puede medir, se quita y se dice.
+    const lost = selected && !locatable(rows.find((row) => row.label === selected) || {});
+    const lostLabel = selected;
+    select(lost ? null : selected);
+    if (lost) {
+      note.textContent = `La cota «${lostLabel}» ya no se puede señalar con estos parámetros.`;
+      note.className = "dim-note small warn";
+    }
   }
-  return { node, update };
+
+  return {
+    node,
+    update,
+    /** Conecta el visor: señala la cota elegida y cuenta si está oculta. */
+    bind(value, canvas) {
+      viewer = value;
+      canvas.addEventListener("dimension-changed", (event) => {
+        const { label, text, shown, exploded } = event.detail;
+        note.className = "dim-note small";
+        if (exploded) {
+          note.textContent =
+            `La cota «${label}» se oculta con los bloques separados (Exploded): ` +
+            "sus puntos son del modelo montado. Júntalos para verla.";
+          note.classList.add("warn");
+        } else if (shown) {
+          note.textContent = `Señalada: ${label} = ${text}.`;
+        } else {
+          note.textContent = "";
+        }
+      });
+      select(selected);
+    },
+  };
 }
 
 /**
@@ -1250,12 +1614,13 @@ function buildParams(piece) {
             `${response.status}: este servidor no regenera piezas; abre el catálogo con scripts/serve_catalog.py`
         );
       }
-      await hooks.loadBlocks(data.blocks);
+      await hooks.loadBlocks(data.blocks, { compare: true });
       hooks.setDimensions(data.dimensions, true);
       hooks.setDownload(data.stl);
       const count = Object.keys(changed).length;
       setStatus(
         `Modelo regenerado con ${count} ${count === 1 ? "parámetro cambiado" : "parámetros cambiados"}. ` +
+          "El modelo de antes queda en ámbar (casilla «Modelo anterior»). " +
           "El script de la pieza no se ha modificado.",
         "ok"
       );

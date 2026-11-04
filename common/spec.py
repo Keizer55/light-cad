@@ -5,8 +5,13 @@ with other parameters), so both show the same table.
 
 The specified values are the ones written in the README's critical-measures table. The modelled
 values come from an optional `projects/<piece>/spec_measures.py` that defines
-`modelled(part, shape) -> {row label: number}`, measured with `common/measure.py`. A row with no
-such value is shown as specified only: nothing is estimated.
+`modelled(part, shape) -> {row label: number or function}`, measured with `common/measure.py`.
+A row with no such value is shown as specified only: nothing is estimated.
+
+A measure that is a distance between two points of the model may give a `measure.Segment`
+(from `thickness_segment`, `gap_segment`, ...) instead of a number: its length is the value and
+its end points, in CAD coordinates, are the row's `ends`, which the catalog draws as a dimension
+on the model. A measure that is a constant or is computed from several places has no `ends`.
 """
 
 import importlib.util
@@ -14,6 +19,7 @@ import re
 from pathlib import Path
 from types import ModuleType
 
+from common.measure import Segment
 from common.parts import ROOT
 
 CRITICAL_HEADING = re.compile(r"^(critical (measures|dimensions)|medidas cr[ií]ticas)\b", re.I)
@@ -84,6 +90,7 @@ def critical_rows(markdown: str) -> list[dict]:
                 "specified": _number(value.group(1)) if value else None,
                 "tol": _number(tolerance.group(1)) if tolerance else None,
                 "modelled": None,
+                "ends": None,
                 "delta": None,
                 "status": None,
             }
@@ -91,8 +98,12 @@ def critical_rows(markdown: str) -> list[dict]:
     return rows
 
 
-def compare(rows: list[dict], modelled: dict[str, float]) -> list[dict]:
+def compare(
+    rows: list[dict], modelled: dict[str, float], ends: dict[str, list] | None = None
+) -> list[dict]:
     """Rows with the modelled value, its difference from the specified one and a verdict.
+
+    `ends` ({label: [[x, y, z], [x, y, z]]}) are the measure's end points, kept on the row.
 
     Status: "ok" inside the tolerance, "off" outside it, "info" when there is a modelled value
     but nothing to compare it with (no single number or no tolerance in the README), and None
@@ -104,6 +115,7 @@ def compare(rows: list[dict], modelled: dict[str, float]) -> list[dict]:
         value = modelled.get(row["label"])
         if value is not None:
             row["modelled"] = round(float(value), 4)
+            row["ends"] = (ends or {}).get(row["label"])
             if row["specified"] is None:
                 row["status"] = "info"
             else:
@@ -134,19 +146,20 @@ def unmatched(rows: list[dict], modelled: dict[str, float]) -> list[str]:
     return sorted(set(modelled) - labels)
 
 
-def load_modelled(
+def load_measures(
     piece: str, part: ModuleType, shape, root: Path = ROOT
-) -> tuple[dict[str, float], str]:
-    """Run the piece's spec_measures.py on a built part; returns (values, error message).
+) -> tuple[dict[str, float], dict[str, list], str]:
+    """Run the piece's spec_measures.py on a built part; returns (values, ends, error message).
 
-    `modelled()` maps each row label to a number or to a zero-argument function that returns
-    one. Functions are run one by one: a measurement that cannot be taken (parameters changed
-    so much that the probe misses the material) is left out and named in the error text, and
-    the others still show.
+    `modelled()` maps each row label to a number, a `measure.Segment` or a zero-argument function
+    that returns either. Functions are run one by one: a measurement that cannot be taken
+    (parameters changed so much that the probe misses the material) is left out and named in the
+    error text, and the others still show. `ends` has the end points, rounded to 0.0001 mm, of
+    the measures that gave a Segment.
     """
     path = root / "projects" / piece / SIDECAR
     if not path.is_file():
-        return {}, ""
+        return {}, {}, ""
     try:
         module_spec = importlib.util.spec_from_file_location(
             f"lc_{piece}_spec_measures".replace("-", "_"), path
@@ -155,14 +168,29 @@ def load_modelled(
         module_spec.loader.exec_module(module)
         declared = module.modelled(part, shape)
     except Exception as error:  # a measuring failure must not hide the model
-        return {}, f"{type(error).__name__}: {error}"[:300]
-    values, failed = {}, []
+        return {}, {}, f"{type(error).__name__}: {error}"[:300]
+    values, ends, failed = {}, {}, []
     for label, measure in declared.items():
         try:
-            values[label] = measure() if callable(measure) else measure
+            result = measure() if callable(measure) else measure
+            if isinstance(result, Segment):
+                ends[label] = [
+                    [round(c, 4) for c in (point.X, point.Y, point.Z)]
+                    for point in (result.start, result.end)
+                ]
+                result = result.length
+            values[label] = result
         except Exception:
             failed.append(label)
     error = f"could not measure: {', '.join(failed)}" if failed else ""
+    return values, ends, error
+
+
+def load_modelled(
+    piece: str, part: ModuleType, shape, root: Path = ROOT
+) -> tuple[dict[str, float], str]:
+    """`load_measures` without the end points: (values, error message)."""
+    values, _, error = load_measures(piece, part, shape, root)
     return values, error
 
 
@@ -170,8 +198,8 @@ def dimensions(piece: str, part: ModuleType, shape, root: Path = ROOT) -> dict:
     """The dimensions panel for a built piece: rows, plus an error text if measuring failed."""
     readme = root / "projects" / piece / "README.md"
     rows = critical_rows(readme.read_text(encoding="utf-8")) if readme.is_file() else []
-    modelled, error = load_modelled(piece, part, shape, root)
+    modelled, ends, error = load_measures(piece, part, shape, root)
     stray = unmatched(rows, modelled)
     if stray and not error:
         error = f"measures with no README row: {', '.join(stray)}"
-    return {"rows": compare(rows, modelled), "error": error}
+    return {"rows": compare(rows, modelled, ends), "error": error}
