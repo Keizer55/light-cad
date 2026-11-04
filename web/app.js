@@ -93,6 +93,13 @@ function renderInline(md, node, base) {
   fixLinks(node, base);
 }
 
+/** El markdown en línea de `md` como texto plano, sin enlaces ni formato (para una tarjeta). */
+function plainInline(md) {
+  const node = document.createElement("span");
+  node.innerHTML = DOMPurify.sanitize(marked.parseInline(md));
+  return node.textContent;
+}
+
 function fixLinks(container, base) {
   for (const link of container.querySelectorAll("a[href]")) {
     const href = link.getAttribute("href");
@@ -811,6 +818,14 @@ function stageOf(piece) {
   return found ? found[0] : "";
 }
 
+/** Etapa corta para la tarjeta ("🚧 Modelando"); el estado completo va en el `title`. */
+function stageBadge(piece) {
+  const emoji = stageOf(piece);
+  if (!emoji) return piece.status;
+  const [, label] = STAGES.find(([mark]) => mark === emoji);
+  return `${emoji} ${label}`;
+}
+
 function printCount(piece) {
   return piece.prints ? piece.prints.rows.length : 0;
 }
@@ -859,11 +874,15 @@ function pieceCard(piece) {
       "div",
       { class: "card-body" },
       el("div", { class: "card-title" }, piece.title),
-      piece.description ? el("div", { class: "card-desc" }, piece.description) : null,
+      piece.description
+        ? el("div", { class: "card-desc" }, plainInline(piece.description))
+        : null,
       el(
         "div",
         { class: "badges" },
-        piece.status ? el("span", { class: "badge" }, piece.status) : null,
+        piece.status
+          ? el("span", { class: "badge", title: piece.status }, stageBadge(piece))
+          : null,
         el(
           "span",
           { class: `badge ${prints ? "printed" : "unprinted"}` },
@@ -1062,11 +1081,14 @@ function pagePiece(id, tab = "model", sub = "") {
   }
   piecePage = { id: piece.id, show };
 
+  const lead = piece.description ? el("p", { class: "lead" }) : null;
+  if (lead) renderInline(piece.description, lead, `projects/${piece.id}`);
+
   app.replaceChildren(
     ...[
       el("a", { class: "back", href: "#/" }, "← Todas las piezas"),
       el("h1", {}, piece.title),
-      piece.description ? el("p", { class: "lead" }, piece.description) : null,
+      lead,
       tabs,
       ...Object.values(panes),
     ].filter(Boolean)
