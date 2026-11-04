@@ -54,7 +54,7 @@ For each hole write the printed diameter and how the axle behaves: *does not ent
 
 | Date | Commit | Material | Measured | Result |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| 2026-11-01 | | ❓ | Axle Ø1.4 fits best in the 4th largest hole (modelled Ø1.7) | Printer closes holes by ≈ 0.3 mm; wheel bore set to Ø1.7 |
 
 ## AI iterations
 

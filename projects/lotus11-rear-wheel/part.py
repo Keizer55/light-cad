@@ -59,8 +59,8 @@ BOSS_TOP_Z = 13.4  # mm, altura del anillo
 
 # Agujero del eje: redondo (los lóbulos del original no se resuelven con boquilla de 0,4)
 AXLE_DIAMETER = 1.4  # mm, medido con calibre
-BORE_INTERFERENCE = 0.1  # mm, por lado: cuánto más estrecho que el eje queda el agujero impreso
-BORE_SHRINK = 0.1  # mm, lo que la impresora cierra el agujero (original Ø1,7 -> impreso ~1,6)
+BORE_INTERFERENCE = 0.0  # mm, por lado: lo que aprieta el eje (0 = el que mejor encajó)
+BORE_SHRINK = 0.3  # mm, lo que la impresora cierra el agujero (calibration-fit, 2026-11-01)
 
 NAME = "lotus11-rear-wheel"  # nombre base de los archivos exportados
 

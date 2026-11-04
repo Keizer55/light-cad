@@ -60,13 +60,13 @@ def test_the_three_grooves_are_evenly_spaced_and_centred(wheel_module):
     assert mid - low == pytest.approx(high - mid)
 
 
-def test_axle_hole_is_round_and_narrower_than_the_axle(wheel_module, wheel):
-    """Agujero redondo modelado a Ø1,3 (impreso ~1,2) para un eje de 1,4."""
+def test_axle_hole_is_round_and_the_calibrated_size(wheel_module, wheel):
+    """Agujero redondo modelado a Ø1,7, el que mejor encajó en calibration-fit (impreso ~1,4)."""
     z = (wheel_module.BORE_TOP_Z + wheel_module.BORE_BOTTOM_Z) / 2
     for angle in (0, 45, 90, 210):
         start, _ = measure.spans(wheel, (0, 0, z), radial(angle))[-1]
-        assert start == pytest.approx(0.65, abs=0.001)
-    assert wheel_module.BORE_DIAMETER < wheel_module.AXLE_DIAMETER
+        assert start == pytest.approx(0.85, abs=0.001)
+    assert wheel_module.BORE_DIAMETER == pytest.approx(1.7)
 
 
 def test_axle_hole_is_four_millimetres_long(wheel_module, wheel):

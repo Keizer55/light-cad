@@ -29,7 +29,7 @@ lobes at Ø1.7 that grip the axle.
 | Groove arc | r = 1.5 | r ≈ 1.8, opening 3.2 mm | 3.6 mm ring; the original also squeezed the ring 0.2 mm per side |
 | Ridge between grooves | Ø27.0 | **Ø28.8** | Keeps the ridge just above the ring's centre line (ring centre at Ø28.2) |
 | Groove pitch | 5.55 mm | 5.45 mm | Room for the wider grooves inside the same 15.5 mm width |
-| Axle hole | Three lobes at Ø1.7 in a Ø2.0 relief circle | **Plain round hole, Ø1.3** modelled | Axle is 1.4 mm; the lobes stand 0.35 mm proud and a 0.4 mm nozzle merges them into a triangle (seen on the first print) |
+| Axle hole | Three lobes at Ø1.7 in a Ø2.0 relief circle | **Plain round hole, Ø1.7** modelled | Axle is 1.4 mm; the lobes stand 0.35 mm proud and a 0.4 mm nozzle merges them into a triangle (seen on the first print) |
 
 Everything else (pockets, boss, chamfers, width 15.5 mm) is copied from the original.
 
@@ -45,23 +45,24 @@ tyres. It turns inside the Lotus 11 chassis, so its envelope matters.
 | Measure | Value (mm) | Tolerance (mm) | Why it is critical |
 | --- | --- | --- | --- |
 | Axle (the part it must grip) | 1.4 | measured, ± 0.05 | Calliper, by the user, 2026-10-31 |
-| Axle hole, modelled | Ø1.3 | — | Printed target Ø1.2 (axle − 0.1 per side) |
-| Axle hole, printed (target) | Ø1.2 | ± 0.1 | Interference on the axle: the grip |
+| Axle hole, modelled | Ø1.7 | ± 0.001 | The size that fitted best on the [`calibration-fit`](../calibration-fit/README.md) plate (2026-11-01, 4th largest of Ø1.0–2.0) |
+| Axle hole, printed | ≈ Ø1.4 | ± 0.1 | The printer closes the hole by 0.3 mm, so it comes out the axle size: the grip |
 | Groove bottom | Ø24.6 | ± 0.2 | The ring seats on it, unstretched |
 | Groove opening (between ridge flanks) | 3.2 | ± 0.15 | Ring squeezed 0.2 per side |
 | Ridge | Ø28.8 | ± 0.2 | Ring protrudes beyond it |
 | Width | 15.5 | ± 0.2 | Fixed by the chassis |
 | Ring on the wheel | Ø31.8 outer | — | **Check it clears the chassis** (the original ring gave ~Ø29–30) |
 
-The hole diameter is the least certain number. The original printed at about Ø1.6 for a modelled
-Ø1.7 (eyeballed with a calliper on a 1.7 mm hole), so the model assumes the printer closes the
-hole by 0.1 mm (`BORE_SHRINK`). That is a guess to confirm with the first print.
+The hole is measured, not guessed: on the calibration plate the Ø1.7 hole held the axle best, so
+`BORE_SHRINK` = 0.3 mm (the same as `HOLE_OVERSIZE` in `common/tolerances.py`, which is only a
+manual value until the `fit-calibration` probe closes). Printed with the plate's settings and
+material; keep them for the wheel.
 
 ### Fits
 
 | With | Type | Clearance |
 | --- | --- | --- |
-| Axle Ø1.4 | press (round hole) | −0.1 per side, deliberately; not from `common/tolerances.py` |
+| Axle Ø1.4 | press (round hole) | 0 (printed ≈ axle); chosen on `calibration-fit`, not from `common/tolerances.py` |
 | N19 O-ring 24.6 × 3.6 | seated, unstretched, squeezed 0.2 per side | `RING_SQUEEZE` |
 
 ### Print
@@ -79,9 +80,8 @@ hole by 0.1 mm (`BORE_SHRINK`). That is a guess to confirm with the first print.
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-First print: one wheel only. Measure the printed hole (Ø1.2 target), try the axle, and put
-a ring on. If the axle still slips, raise `BORE_INTERFERENCE`
-(0.1 → 0.15); if it will not go in, lower it.
+First print: one wheel only. Try the axle and put a ring on. If the axle still slips, raise
+`BORE_INTERFERENCE` (0 → 0.05); if it will not go in, lower it.
 
 ## AI iterations
 
