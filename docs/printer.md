@@ -14,17 +14,19 @@ Status of each value: ✅ given by the user · ⚠️ the printer's factory defa
 | **Build volume** | 256 × 256 × 256 mm | ⚠️ manufacturer's figure |
 | **Nozzle** | 0.4 mm (the one the A1 ships with) | ⚠️ confirm it is the installed one |
 | **Build plate** | ❓ textured PEI (the plate the A1 ships with) or another | ❓ |
-| **Slicer** | Bambu Studio | ✅ (used for the lamp) |
+| **Slicer** | Bambu Studio | ✅ 2026-11-04 (user; also used for the lamp) |
 | **Slicer version** | ❓ | ❓ |
 
 ## Materials
 
-One row per filament actually loaded. Brand and colour matter: the fit calibration is valid
+One row per filament actually loaded. On 2026-11-04 the user said "PLA or PETG" and nothing
+else: which one is loaded now, its brand and its colour are unknown. Brand and colour matter: the fit calibration is valid
 for the material it was measured with.
 
 | Material | Brand / colour | Used for | Status |
 | --- | --- | --- | --- |
-| PLA | ❓ | Opaque blocks of the lamp, the fit sample's plug | ❓ |
+| PLA | ❓ | The first calibration pass; opaque blocks of the lamp, the fit sample's plug | ✅ material 2026-11-04 (user: PLA or PETG); brand and colour ❓ |
+| PETG | ❓ | Nothing yet. Needs its own calibration pass: the PLA numbers do not carry over | ✅ material 2026-11-04 (user: PLA or PETG); brand and colour ❓ |
 | PLA, translucent | ❓ | The lamp's middle block, the fit sample's socket | ❓ |
 
 ## Print profile
@@ -34,6 +36,7 @@ cannot assume the calibrated tolerances.
 
 | | Value | Status |
 | --- | --- | --- |
+| **Elephant-foot compensation** | ❓ the value set in Bambu Studio; keep it constant across the 3 calibration prints (no default assumed) | ❓ |
 | **Layer height** | 0.2 mm (`LAYER_HEIGHT` in `common/tolerances.py`) | ⚠️ default |
 | **Walls** | ❓ (3 perimeters assumed by `MIN_WALL` = 1.2 mm) | ❓ |
 | **Infill** | ❓ | ❓ |
@@ -41,6 +44,14 @@ cannot assume the calibrated tolerances.
 
 ## Calibration
 
-Nothing measured yet. The values of `common/tolerances.py` are textbook values until the
-[`fit-calibration`](probes/fit-calibration.md) probe is run on this machine; the lamp's fit
-sample (`projects/lamp-fit-sample/`) gives the first data point.
+The values of `common/tolerances.py` are textbook values until the
+[`fit-calibration`](probes/fit-calibration.md) probe is run on this machine, and none of them has
+been changed. Printed so far, with the material and profile not recorded:
+
+| Date | Piece | What was measured |
+| --- | --- | --- |
+| 2026-11-01 | `calibration-fit` | A 1.4 mm axle fitted best in the 1.7 mm hole. A data point for the probe, not a decision |
+
+The coupons for the real calibration are modelled (2026-11-04) and waiting to be printed:
+`calibration-holes`, `calibration-clearance` and `calibration-walls`. The calibration is valid for
+one material and one profile: the first pass is PLA, and PETG gets its own.

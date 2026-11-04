@@ -76,24 +76,27 @@ seguridad sin hallazgos altos. Verificado el 2026-10-30 (detalle en [status.md](
 
 ---
 
-## Fase 2 — Calibrar mi impresora · pendiente
+## Fase 2 — Calibrar mi impresora · en curso (desde 2026-11-04)
 
 Las tolerancias de `common/tolerances.py` dejan de ser valores de manual.
+
+Lo que se puede hacer sin impresora está hecho (2026-11-04): las tres probetas modeladas y con test, y el criterio del probe escrito con sus valores. **Falta imprimir y medir**; la fase no se puede cerrar sin piezas impresas.
 
 ### Qué incluye
 
 | Pieza | Nota |
 | --- | --- |
-| Ficha de la impresora | `docs/printer.md`: modelo, boquilla, materiales, laminador y perfil. **Empezada el 2026-10-30** (Bambu Lab A1 y valores de fábrica); faltan placa, filamentos y perfil, **del usuario** |
-| Galga de agujeros | `projects/calibration-holes/`: agujeros verticales y horizontales de 2 a 10 mm, cada uno rotulado con su nominal |
-| Probeta de holguras | `projects/calibration-fit/`: pines y alojamientos con holgura de 0.1 a 0.5 mm por lado, en pasos de 0.05 |
-| Pared y detalle mínimos | Una tira con paredes y relieves de 0.4 a 2 mm |
-| Probe | [`fit-calibration`](probes/fit-calibration.md): se imprime, se mide con calibre y se decide cada valor |
-| Actualizar tolerancias | Cada valor cambiado en `common/tolerances.py` cita el probe y la fecha |
+| Ficha de la impresora | `docs/printer.md`: modelo, boquilla, materiales, laminador y perfil. **Empezada el 2026-10-30** (Bambu Lab A1 y valores de fábrica); el 2026-11-04 el usuario añadió Bambu Studio y los materiales PLA o PETG (PETG con fila propia). Faltan marca y color del filamento, placa, versión del laminador, perfil y boquilla instalada, **del usuario** |
+| Galga de agujeros | `projects/calibration-holes/`: agujeros verticales y horizontales de 2 a 10 mm, cada uno rotulado con su nominal. **Modelada el 2026-11-04**; falta imprimirla y medirla |
+| Probeta de holguras | `projects/calibration-clearance/`: 9 pines y alojamientos con holgura de 0.10 a 0.50 mm por lado, en pasos de 0.05. **Modelada el 2026-11-04**; falta imprimirla y medirla. (`projects/calibration-fit/` es otra pieza: agujeros de eje de 1.0 a 2.0 mm, impresa y medida el 2026-11-01; ver [decisions.md](decisions.md)) |
+| Pared y detalle mínimos | `projects/calibration-walls/`: una tira con paredes y relieves de 0.4 a 2 mm. **Modelada el 2026-11-04**; falta imprimirla y medirla |
+| Probe | [`fit-calibration`](probes/fit-calibration.md): se imprime, se mide con calibre y se decide cada valor. **Criterio con los valores concretos escrito el 2026-11-04**, antes de imprimir; hoja de resultados vacía. Primera pasada con PLA; PETG necesita la suya |
+| Actualizar tolerancias | Cada valor cambiado en `common/tolerances.py` cita el probe y la fecha. Ninguno cambiado todavía |
+| Pieza de verificación | El pin y el alojamiento con `CLEARANCE_SLIDE` y el agujero de M3 del criterio de cierre. **Se diseña después de actualizar las tolerancias**, no antes: probaría los valores de manual |
 
 **Cerrada cuando:** un pin y un alojamiento diseñados con `CLEARANCE_SLIDE`, y un agujero de M3
 con `SCREW_CLEARANCE_HOLE["M3"]`, salen de la impresora y encajan como deben **a la primera**, con
-el material habitual.
+el material habitual (la primera pasada, PLA).
 
 ---
 

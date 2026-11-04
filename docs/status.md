@@ -1,11 +1,14 @@
 # Estado
 
-> **2026-10-30** · **Fase 1 cerrada**: tests y ruff en verde, pre-commit activo, historial sin
-> secretos, auditoría de seguridad hecha, render para el agente (`scripts/render.py`), visor en el
-> navegador (`scripts/view.py`), catálogo web local (`scripts/serve_catalog.py`, 127.0.0.1:3940) y
-> helper de medidas críticas (`common/measure.py`). Lo siguiente: imprimir y medir la muestra de
-> encaje de la lámpara (`projects/lamp-fit-sample/`) y los datos de la impresora para la fase 2.
-> El plan completo, en [roadmap.md](roadmap.md).
+> **2026-11-04** · **Fase 2 en curso**: fase 1 cerrada desde el 2026-10-30. Lo que se puede hacer
+> sin impresora está hecho: las tres probetas (`projects/calibration-holes/`,
+> `calibration-clearance/` y `calibration-walls/`), el criterio del probe
+> [`fit-calibration`](probes/fit-calibration.md) con valores concretos escrito antes de medir y
+> la ficha de la impresora con los datos del usuario. **Falta imprimir y medir**: 3 impresiones de
+> cada probeta con PLA y, aparte, con PETG. Ninguna tolerancia ha cambiado. Ya existe
+> `projects/calibration-fit/` (agujeros de eje de 1.0 a 2.0 mm), impresa el 2026-11-01: el eje de
+> 1.4 mm encajó mejor en el agujero de 1.7 mm, y la rueda del Lotus 11 lo usa. Es un dato, no una
+> decisión. El plan completo, en [roadmap.md](roadmap.md).
 
 La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
 mismo commit que cierra o abre un hito.
@@ -16,7 +19,7 @@ mismo commit que cierra o abre un hito.
 | --- | --- | --- | --- |
 | ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
 | ✅ | Fase 1 — Estándar y verificación automática | 2026-10-30 | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Catálogo web local (2026-10-26). Helper de medidas críticas `common/measure.py` (2026-10-30): `pytest` en verde con todas las piezas, render, visor, catálogo y medidas |
-| 🔲 | Fase 2 — Calibrar mi impresora | | |
+| 🚧 | Fase 2 — Calibrar mi impresora | | En curso desde 2026-11-04: probetas modeladas y criterio escrito; faltan impresiones y medidas con calibre |
 | 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
 | 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
 | 🔲 | Fase 5 — Librería común y catálogo | | |
@@ -66,11 +69,21 @@ Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` =
 
 **Preparar fase 2 y 3**
 
-10. 🚧 2026-10-30 · `docs/printer.md` creado: Bambu Lab A1, con 256 mm, boquilla de 0,4 y Bambu
-    Studio como valores de fábrica. 👤 Faltan placa, filamentos (marca y color), perfil de
-    impresión y versión del laminador.
-11. Diseñar `projects/calibration-holes/` y `projects/calibration-fit/` y escribir el criterio del
-    probe [`fit-calibration`](probes/fit-calibration.md) con los valores concretos.
+10. 🚧 2026-11-04 · `docs/printer.md`: Bambu Lab A1 con 256 mm, boquilla de 0,4 (valores de
+    fábrica) y, dados por el usuario el 2026-11-04, Bambu Studio y los materiales PLA o PETG (PETG
+    con fila propia). 👤 Faltan cuál está cargado, marca y color del filamento, placa, perfil de
+    impresión, versión del laminador y confirmar la boquilla instalada.
+11. ✅ 2026-11-04 · Probetas de la fase 2 modeladas y con test (medidas con `common/measure.py`):
+    `projects/calibration-holes/` (agujeros 2 a 10 mm, verticales y horizontales),
+    `projects/calibration-clearance/` (9 pares pin-alojamiento, 0.10 a 0.50 mm por lado) y
+    `projects/calibration-walls/` (paredes y nervios de 0.4 a 2 mm); el criterio del probe
+    [`fit-calibration`](probes/fit-calibration.md) escrito con los valores concretos antes de
+    imprimir. `projects/calibration-fit/` no se tocó (ver [decisions.md](decisions.md)).
+11b. 👤 Imprimir y medir con calibre, según el probe: las tres probetas en un mismo trabajo, 3
+    veces, con PLA (la pasada de PETG, aparte). Rellenar la hoja de resultados del probe y el
+    registro de impresión del README de cada probeta. Con los números, actualizar
+    `common/tolerances.py` citando el probe, y después diseñar la pieza de verificación (pin con
+    `CLEARANCE_SLIDE` y agujero M3) que cierra la fase 2.
 12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
 13. ✅ 2026-10-27 · `/security-review` sobre el catálogo (dependencias JS nuevas en `web/vendor/`):
     sin hallazgos. Los dos seguimientos quedaron cerrados el 2026-10-27: `web/vendor/` está
