@@ -179,6 +179,22 @@ def test_readme_assets_do_not_escape_site(site, manifest):
     assert len(referenced) > 2
 
 
+def test_manifest_lists_reference_images(site, manifest):
+    """Las imágenes que el README enlaza salen en `references` y están en el sitio."""
+    lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
+    references = lamp["references"]
+    assert len(references) == 8
+    names = [ref["name"] for ref in references]
+    assert "boceto.jpg" in names
+    assert len(names) == len(set(names)), "sin duplicados"
+    for ref in references:
+        assert ref["path"] == f"parts/lamp-truncated-triangle/{ref['name']}"
+        assert (site / ref["path"]).is_file()
+
+    lotus = next(p for p in manifest["pieces"] if p["id"] == "lotus11-rear-wheel")
+    assert lotus["references"] == []
+
+
 def test_copy_readme_keeps_subfolders_on_name_clash(tmp_path):
     """Dos homónimos en carpetas distintas no se pisan: cada uno en la suya."""
     build = load("build_catalog")

@@ -153,6 +153,21 @@ def build_piece(piece: str, out: Path) -> dict:
     if dimensions["error"]:
         print(f"Aviso: {piece}: {dimensions['error']}")
 
+    # Las mismas imágenes que _copy_readme copia (dentro de la carpeta de la pieza),
+    # en el orden del README y sin repetir ninguna.
+    references = []
+    seen = set()
+    for asset in _readme_assets(readme):
+        try:
+            relative = asset.relative_to(readme.parent)
+        except ValueError:
+            continue  # el README enlaza fuera de su carpeta: no se copia
+        name = relative.as_posix()
+        if name in seen:
+            continue
+        seen.add(name)
+        references.append({"path": f"parts/{piece}/{name}", "name": name})
+
     return {
         "id": piece,
         "title": meta["title"] or piece,
@@ -176,6 +191,7 @@ def build_piece(piece: str, out: Path) -> dict:
         "blocks": block_entries,
         "renders": renders,
         "thumbnail": renders[0] if renders else None,
+        "references": references,
         "readme": (readme_out.relative_to(out).as_posix())
         if readme.is_file()
         else None,

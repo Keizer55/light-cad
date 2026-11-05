@@ -247,7 +247,16 @@ button.btn:hover { border-color: var(--accent); }
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.renders figcaption { font-size: 0.75rem; color: var(--muted); text-align: center; }
+.renders figcaption {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere; /* nombres de fichero largos sin espacios */
+}
+/* Referencias: la imagen es un enlace a la original en una pestaña nueva. */
+.renders figure a { display: block; }
+.renders figure a:hover { text-decoration: none; }
+.renders figure a:hover img { border-color: var(--accent); }
 
 .downloads { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.9rem; }
 .downloads a { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0.5rem; border: 1px solid var(--line); border-radius: 7px; }
@@ -458,6 +467,25 @@ summary:focus-visible {
   max-height: 26rem;
   overflow-y: auto;
   padding: 0.2rem 0.3rem 0.2rem 0;
+}
+/* Grupos: solo con más de 6 parámetros. El scroll lo lleva el contenedor, no cada grupo. */
+.params-groups {
+  display: grid;
+  gap: 1.1rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  padding-right: 0.3rem;
+}
+.params-groups .params-list { max-height: none; overflow-y: visible; padding: 0; }
+.param-group-title {
+  margin: 0 0 0.55rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .param {
   display: grid;

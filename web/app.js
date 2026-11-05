@@ -100,6 +100,9 @@ function plainInline(md) {
   return node.textContent;
 }
 
+// Extensiones de imagen que un README enlaza y que el build copia al lado del HTML.
+const IMAGE_LINK = /\.(?:jpe?g|png|gif|webp|avif|svg)$/i;
+
 function fixLinks(container, base) {
   for (const link of container.querySelectorAll("a[href]")) {
     const href = link.getAttribute("href");
@@ -113,6 +116,11 @@ function fixLinks(container, base) {
     }
 
     const resolved = resolveHref(base, path);
+    if (IMAGE_LINK.test(path)) {
+      // La imagen sí está en el sitio (parts/<pieza>/): se enlaza a su ruta resuelta.
+      link.setAttribute("href", anchor ? `${resolved}#${anchor}` : resolved);
+      continue;
+    }
     const doc = docByPath(resolved);
     const piece = doc ? null : pieceByReadmePath(resolved);
     if (doc) {
@@ -999,20 +1007,38 @@ const PIECE_TABS = [
   ["model", "Modelo 3D"],
   ["spec", "Especificación"],
   ["renders", "Renders"],
+  ["references", "Referencias"],
   ["illustrations", "Ilustraciones"],
 ];
 
-// Ficha abierta: {id, show(tab, sub)}. Cambiar de pestaña dentro de la misma pieza no vuelve a
-// montar la página (ni el visor WebGL): el router llama a show() y listo.
+// Ficha abierta: {id, show(tab, sub), fill(query)}. Cambiar de pestaña dentro de la misma pieza no
+// vuelve a montar la página (ni el visor WebGL): el router llama a show() y listo.
 let piecePage = null;
+// Los valores editados, como consulta `?TOP_HEIGHT=70` detrás de la ruta: se conservan al cambiar
+// de pestaña, se borran con «Valores por defecto» y no pasan de una pieza a otra.
+let pieceQuery = "";
 
-function pagePiece(id, tab = "model", sub = "") {
+function pagePiece(id, tab = "model", sub = "", query = "") {
   setActiveNav("pieces");
   const piece = manifest.pieces.find((entry) => entry.id === id);
   if (!piece) return pageMissing(`No existe la pieza "${id}".`);
 
   document.title = `${piece.title} — light-cad`;
   const illustrations = manifest.illustrations.filter((illo) => illo.piece === piece.id);
+  const references = piece.references || [];
+
+  /** Sin ilustraciones o sin referencias, esa pestaña no se enseña. */
+  function tabVisible(key) {
+    if (key === "illustrations") return illustrations.length > 0;
+    if (key === "references") return references.length > 0;
+    return true;
+  }
+
+  function tabCount(key) {
+    if (key === "illustrations") return illustrations.length;
+    if (key === "references") return references.length;
+    return null;
+  }
 
   // Modelo 3D: visor con sus controles y, al lado, la ficha y las descargas.
   const canvas = el("canvas", { id: "viewer-canvas" });
@@ -1023,6 +1049,8 @@ function pagePiece(id, tab = "model", sub = "") {
   const readmeBase = piece.readme ? piece.readme.split("/").slice(0, -1).join("/") : "";
   const dimensions = buildDimensions(piece, readmeBase);
   const params = buildParams(piece);
+  // Una URL con valores solo rellena los campos: regenerar es cosa del usuario.
+  if (query) params.fill(query);
   const downloads = buildDownloads(piece);
   const modelPane = el(
     "div",
@@ -1051,35 +1079,37 @@ function pagePiece(id, tab = "model", sub = "") {
     model: modelPane,
     spec: readme,
     renders: buildRenders(piece),
+    references: buildReferences(piece),
     illustrations: illoPane,
   };
 
   const tabs = el(
     "nav",
     { class: "tabs", "aria-label": "Secciones de la pieza" },
-    PIECE_TABS.filter(([key]) => key !== "illustrations" || illustrations.length).map(
-      ([key, label]) =>
-        el(
-          "a",
-          { href: `#/piece/${piece.id}/${key}`, "data-tab": key },
-          label,
-          key === "illustrations"
-            ? el("span", { class: "count" }, String(illustrations.length))
-            : null
-        )
-    )
+    PIECE_TABS.filter(([key]) => tabVisible(key)).map(([key, label]) => {
+      const count = tabCount(key);
+      return el(
+        "a",
+        { href: `#/piece/${piece.id}/${key}`, "data-tab": key },
+        label,
+        count === null ? null : el("span", { class: "count" }, String(count))
+      );
+    })
   );
 
   function show(wanted, wantedSub) {
-    const key =
-      panes[wanted] && (wanted !== "illustrations" || illustrations.length) ? wanted : "model";
+    const key = panes[wanted] && tabVisible(wanted) ? wanted : "model";
     tabs.querySelectorAll("a").forEach((link) => {
       link.classList.toggle("active", link.dataset.tab === key);
+      // En móvil las pestañas no caben: la activa tiene que quedar a la vista.
+      if (link.dataset.tab === key) {
+        tabs.scrollLeft = link.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - link.offsetWidth) / 2;
+      }
     });
     for (const [name, pane] of Object.entries(panes)) pane.hidden = name !== key;
     if (key === "illustrations") illoPane.select(wantedSub);
   }
-  piecePage = { id: piece.id, show };
+  piecePage = { id: piece.id, show, fill: (value) => params.fill(value) };
 
   const lead = piece.description ? el("p", { class: "lead" }) : null;
   if (lead) renderInline(piece.description, lead, `projects/${piece.id}`);
@@ -1537,14 +1567,28 @@ function buildDimensions(piece) {
 }
 
 /**
+ * El número que cabe en un campo de parámetro: ni vacío, ni no finito, ni fuera de su `min` y
+ * `max`. Lo que no pasa esto no se escribe en la URL ni se abre desde ella.
+ */
+function paramNumber(input, text) {
+  const source = String(text).trim();
+  if (!source) return null;
+  const value = Number(source);
+  if (!Number.isFinite(value)) return null;
+  if (value < Number(input.min) || value > Number(input.max)) return null;
+  return value;
+}
+
+/**
  * Parámetros de diseño de la pieza (las constantes en mayúsculas de su script) y el botón que
  * pide al servidor local reconstruirla. No toca el script: solo cambia el modelo del visor.
  */
 function buildParams(piece) {
   const list = piece.params || [];
-  if (!list.length) return { node: el("div", { hidden: "" }), bind() {} };
+  if (!list.length) return { node: el("div", { hidden: "" }), bind() {}, fill() {} };
 
   let hooks = null;
+  let filling = false; // rellenando desde la URL: esos valores ya están en el hash
   const status = el("p", { class: "params-status muted", role: "status" });
   const submit = el("button", { class: "btn primary", type: "submit" }, "Regenerar");
   const inputs = new Map();
@@ -1580,9 +1624,49 @@ function buildParams(piece) {
     input.addEventListener("input", () => {
       row.classList.toggle("changed", Number(input.value) !== param.default);
       row.classList.toggle("invalid", !input.checkValidity());
+      // Lo que se puede compartir viaja en la URL de la ficha, sin crear historial.
+      if (!filling) setHashQuery(valuesQuery());
     });
     return row;
   });
+  const rowByName = new Map(list.map((param, index) => [param.name, rows[index]]));
+
+  /** `?TOP_HEIGHT=70&WIDTH=20`: solo los valores distintos del defecto, y solo los usables. */
+  function valuesQuery() {
+    const parts = [];
+    for (const param of list) {
+      const input = inputs.get(param.name);
+      const value = paramNumber(input, input.value);
+      if (value !== null && value !== param.default) parts.push(`${param.name}=${value}`);
+    }
+    return parts.join("&");
+  }
+
+  /**
+   * Los grupos del panel, o null si con 6 o menos parámetros se queda en una sola lista. Un grupo
+   * es la primera palabra del nombre cuando al menos 2 parámetros la comparten (`LIP_HEIGHT` y
+   * `LIP_ANCHOR` -> `LIP`); los que no entran en ninguno van al final, en «General». El orden es
+   * el del script, por primera aparición.
+   */
+  function groupParams() {
+    if (list.length <= 6) return null;
+    const first = (param) => param.name.split("_")[0];
+    const tally = new Map();
+    for (const param of list) tally.set(first(param), (tally.get(first(param)) || 0) + 1);
+    const grouped = new Map();
+    const rest = [];
+    for (const param of list) {
+      const key = first(param);
+      if (tally.get(key) > 1) {
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(param);
+      } else {
+        rest.push(param);
+      }
+    }
+    if (rest.length) grouped.set("General", [...(grouped.get("General") || []), ...rest]);
+    return [...grouped];
+  }
 
   /** {nombre: valor} de lo cambiado, o null si algún campo no es válido. */
   function collect() {
@@ -1670,6 +1754,18 @@ function buildParams(piece) {
     "Valores por defecto"
   );
 
+  const groups = groupParams();
+  const fields = groups
+    ? groups.map(([title, params]) =>
+        el(
+          "div",
+          { class: "param-group" },
+          el("h3", { class: "param-group-title" }, title),
+          el("div", { class: "params-list" }, params.map((param) => rowByName.get(param.name)))
+        )
+      )
+    : rows;
+
   const node = el(
     "details",
     { class: "params-card", open: "" },
@@ -1682,7 +1778,9 @@ function buildParams(piece) {
     el(
       "form",
       { class: "params-form", onsubmit: regenerate },
-      el("div", { class: "params-list" }, rows),
+      groups
+        ? el("div", { class: "params-groups" }, fields)
+        : el("div", { class: "params-list" }, fields),
       el("div", { class: "params-actions" }, submit, reset),
       status
     )
@@ -1691,6 +1789,28 @@ function buildParams(piece) {
     node,
     bind(value) {
       hooks = value;
+    },
+    /**
+     * Rellena los campos con una consulta `?TOP_HEIGHT=70` sin regenerar: abrir un enlace no pone
+     * a trabajar al servidor, el usuario sigue pulsando «Regenerar». Los nombres que no son
+     * parámetros de esta pieza se ignoran, y el texto de la URL nunca toca el HTML: solo se asigna
+     * `input.value` de campos conocidos. Al final la URL se queda como los campos.
+     */
+    fill(query) {
+      filling = true;
+      try {
+        for (const [name, raw] of new URLSearchParams(query)) {
+          const input = inputs.get(name);
+          if (!input) continue;
+          const value = paramNumber(input, raw);
+          if (value === null) continue;
+          input.value = String(value);
+          input.dispatchEvent(new Event("input"));
+        }
+      } finally {
+        filling = false;
+      }
+      setHashQuery(valuesQuery());
     },
   };
 }
@@ -1755,6 +1875,32 @@ function buildRenders(piece) {
         el("figcaption", {}, VIEW_NAMES[view] || view)
       );
     })
+  );
+}
+
+/** Imágenes que el README de la pieza enlaza (bocetos y fotos), en su propia pestaña. */
+function buildReferences(piece) {
+  const list = piece.references || [];
+  if (!list.length) return el("div", { class: "empty" }, "Sin referencias.");
+  return el(
+    "div",
+    { class: "renders" },
+    list.map((ref) =>
+      el(
+        "figure",
+        {},
+        el(
+          "a",
+          { href: ref.path, target: "_blank", rel: "noopener" },
+          el("img", {
+            src: ref.path,
+            alt: `Referencia de ${piece.title}: ${ref.name}`,
+            loading: "lazy",
+          })
+        ),
+        el("figcaption", {}, ref.name)
+      )
+    )
   );
 }
 
@@ -1911,17 +2057,38 @@ function pageMissing(message) {
 
 /* ---------- router ---------- */
 
+/** Ruta y consulta de un hash: `#/piece/x?A=1#ancla` -> [`/piece/x`, `A=1`]. El ancla queda fuera. */
+function splitQuery(hash) {
+  const [beforeAnchor] = hash.split("#");
+  const cut = beforeAnchor.indexOf("?");
+  return cut === -1
+    ? [beforeAnchor, ""]
+    : [beforeAnchor.slice(0, cut), beforeAnchor.slice(cut + 1)];
+}
+
+/** Deja `query` en la parte `?…` del hash, con `history.replaceState`: sin entrada de historial. */
+function setHashQuery(query) {
+  pieceQuery = query;
+  const [path] = splitQuery(location.hash.replace(/^#/, ""));
+  const next = `#${path || "/"}${query ? `?${query}` : ""}`;
+  if (next !== (location.hash || "#/")) history.replaceState(null, "", next);
+}
+
 function route() {
   const hash = location.hash.replace(/^#/, "") || "/";
-  const [path] = hash.split("#");
+  const [path, query] = splitQuery(hash);
   const segments = path.split("/").filter(Boolean).map(decodeURIComponent);
   const [head, ...rest] = segments;
 
-  // Misma pieza, otra pestaña: no se desmonta nada.
+  // Misma pieza, otra pestaña: no se desmonta nada. Los enlaces de las pestañas no llevan la
+  // consulta, así que aquí se repone la que había (o se aplican los valores de una URL nueva).
   if (head === "piece" && piecePage && piecePage.id === rest[0]) {
+    if (query) piecePage.fill(query);
+    else if (pieceQuery) history.replaceState(null, "", `#${path}?${pieceQuery}`);
     return piecePage.show(rest[1], rest.slice(2).join("/"));
   }
   piecePage = null;
+  pieceQuery = "";
   if (disposeViewer) {
     disposeViewer();
     disposeViewer = null;
@@ -1929,7 +2096,7 @@ function route() {
   document.title = "Catálogo — light-cad";
 
   if (!segments.length) return pageCatalog();
-  if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"));
+  if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
   if (head === "illustrations") return pageIllustrations();
   if (head === "illustration") return pageIllustration(rest.join("/"));
   if (head === "docs") return pageDocs();
