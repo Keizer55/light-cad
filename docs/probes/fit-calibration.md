@@ -1,10 +1,10 @@
 ---
-# Ficha del probe. La lee /project-audit desde shared-standard; mantenerla al día con el cuerpo.
+# Probe card. /project-audit reads it from shared-standard; keep it in sync with the body.
 id: fit-calibration
-title: Holguras y agujeros reales de mi impresora
+title: Real clearances and holes of my printer
 question: >-
-  ¿Qué holgura por lado da un ajuste a presión, deslizante y libre, y cuánto hay que sobredimensionar
-  un agujero vertical, con mi impresora y material habitual?
+  What clearance per side gives a press fit, a sliding fit and a loose fit, and how much does a
+  vertical hole need to be oversized, with my printer and usual material?
 status: por-medir
 started: 2026-10-23
 decided:
@@ -13,183 +13,186 @@ evidence:
 headline:
 harness: projects/calibration-holes/ · projects/calibration-clearance/ · projects/calibration-walls/
 run: python projects/calibration-holes/holes.py; python projects/calibration-clearance/clearance.py; python projects/calibration-walls/walls.py
-raw: artifacts/probes/fit-calibration/   # fotos y medidas; ignorado por git
+raw: artifacts/probes/fit-calibration/   # photos and measurements; ignored by git
 experiments: [LC-E02]
 ---
 
-# Holguras y agujeros reales de mi impresora
+# Real clearances and holes of my printer
 
-> Fase 2 del [roadmap](../roadmap.md). Sus resultados sustituyen los valores de partida de
-> `common/tolerances.py`; cada valor cambiado cita este probe.
+> Phase 2 of the [roadmap](../roadmap.md). Its results replace the starting values in
+> `common/tolerances.py`; every value changed cites this probe.
 >
-> Este documento es el criterio y la hoja de resultados. **Todavía no hay ninguna medida de las
-> probetas de abajo**: las tres están modeladas (2026-11-04) y esperan a imprimirse.
+> This document is the criterion and the results sheet. **There is no measurement yet of the
+> test pieces below**: all three are modelled (2026-11-04) and waiting to be printed.
 
-## Pregunta
+## Question
 
-`common/tolerances.py` tiene valores de manual para una FDM típica con boquilla de 0.4 mm. Sin
-los de esta impresora, un encaje que falla no dice si falló el diseño o la máquina.
+`common/tolerances.py` has textbook values for a typical FDM printer with a 0.4 mm nozzle. Without
+the values of this printer, a fit that fails does not say whether the design or the machine failed.
 
-## Qué decidiría el resultado
+## What the result would decide
 
-Escrito el 2026-11-04, **antes de imprimir las probetas**. Los dos primeros puntos y la regla de
-variación vienen de la versión del 2026-10-23; los valores concretos, la escala a mano y las
-reglas de la pared mínima se fijan ahora.
+Written on 2026-11-04, **before printing the test pieces**. The first two points and the variation
+rule come from the 2026-10-23 version; the concrete values, the by-hand scale and the minimum-wall
+rules are set now.
 
-El 2026-11-01 ya existía un dato de `calibration-fit` (ver [más abajo](#dato-previo-2026-11-01))
-y se conocía al escribir esto: sirvió para elegir el rango 0.10 a 0.50, no para decidir nada.
+A data point from `calibration-fit` already existed on 2026-11-01 (see [below](#previous-data-point-2026-11-01))
+and was known when this was written: it was used to choose the 0.10 to 0.50 range, not to decide
+anything.
 
-### Probetas
+### Test pieces
 
-| Probeta | Qué tiene | Se mide |
+| Test piece | What it has | What is measured |
 | --- | --- | --- |
-| [`calibration-holes`](../../projects/calibration-holes/README.md) | 9 agujeros verticales y 9 horizontales, Ø2 a Ø10 en pasos de 1, modelados a su nominal (sin `HOLE_OVERSIZE`), rotulados `2` a `10` | Diámetro impreso de cada uno |
-| [`calibration-clearance`](../../projects/calibration-clearance/README.md) | 9 pines sueltos de fuste Ø6.00 y una placa de 6 mm con 9 alojamientos pasantes de Ø6.20, 6.30 … 7.00 (holgura por lado 0.10, 0.15 … 0.50), rotulados `0.10` a `0.50` | Ajuste a mano de cada par; fuste y alojamiento con calibre |
-| [`calibration-walls`](../../projects/calibration-walls/README.md) | 9 paredes de 6 mm de alto y 9 nervios de 0.6 mm de relieve, de 0.4 a 2.0 en pasos de 0.2, rotulados `0.4` a `2.0` | Grosor impreso y si salen enteros |
+| [`calibration-holes`](../../projects/calibration-holes/README.md) | 9 vertical and 9 horizontal holes, Ø2 to Ø10 in steps of 1, modelled at their nominal (no `HOLE_OVERSIZE`), labelled `2` to `10` | Printed diameter of each one |
+| [`calibration-clearance`](../../projects/calibration-clearance/README.md) | 9 loose pins with a Ø6.00 shaft and a 6 mm plate with 9 through sockets of Ø6.20, 6.30 … 7.00 (clearance per side 0.10, 0.15 … 0.50), labelled `0.10` to `0.50` | Fit of each pair by hand; shaft and socket with calipers |
+| [`calibration-walls`](../../projects/calibration-walls/README.md) | 9 walls 6 mm tall and 9 ribs with 0.6 mm of relief, from 0.4 to 2.0 in steps of 0.2, labelled `0.4` to `2.0` | Printed thickness and whether they come out whole |
 
-`calibration-fit` (agujeros de 1.0 a 2.0 mm para el eje de la rueda) es otra pieza, ya impresa, y
-no forma parte de esta probeta.
+`calibration-fit` (holes from 1.0 to 2.0 mm for the wheel axle) is another piece, already printed,
+and is not part of this test piece.
 
-### Cómo se juzga a mano cada ajuste
+### How each fit is judged by hand
 
-Se prueba cada pin en **su** alojamiento (el rótulo de la cabeza coincide con el de la placa), con
-la placa apoyada en la mesa. Cuatro resultados posibles, en este orden:
+Each pin is tried in **its own** socket (the label on the head matches the one on the plate), with
+the plate resting on the table. Four possible results, in this order:
 
-| Resultado | Qué se nota |
+| Result | What you feel |
 | --- | --- |
-| **no entra** | Con el pulgar, empujando y girando, el fuste no baja hasta que la cabeza toca la placa |
-| **presión** | Entra del todo solo empujando con fuerza (pulgar o la palma de la mano). Al soltar no se mueve, y sacarlo exige tirar de la cabeza con esfuerzo claro |
-| **deslizante** | Entra y sale empujando con la yema de los dedos, con roce continuo que se nota a lo largo del recorrido. No cae por su peso al dejarlo en la boca del alojamiento |
-| **libre** | Sin roce apreciable: puesto en la boca del alojamiento y soltado, cae solo hasta que la cabeza toca la placa, y se nota juego lateral al moverlo |
+| **does not go in** | With the thumb, pushing and twisting, the shaft does not go down until the head touches the plate |
+| **press** | It goes all the way in only by pushing hard (thumb or the palm of the hand). When released it does not move, and pulling it out takes clear effort on the head |
+| **sliding** | It goes in and out pushing with the fingertips, with continuous friction felt along the travel. It does not fall by its own weight when left at the mouth of the socket |
+| **loose** | No noticeable friction: placed at the mouth of the socket and released, it falls on its own until the head touches the plate, and lateral play is felt when moving it |
 
-Para no depender del ánimo del día: se prueban los nueve pares seguidos y por orden de holgura, y
-la secuencia tiene que ser monótona (no entra → presión → deslizante → libre, sin volver atrás).
-Un par que rompe el orden se anota y se repite a mano antes de dar el resultado por bueno. Si
-sigue rompiéndolo, la medida de esa impresión no cuenta y se imprime otra.
+So as not to depend on the mood of the day: the nine pairs are tried one after another and in order
+of clearance, and the sequence has to be monotonic (does not go in → press → sliding → loose, with
+no going back). A pair that breaks the order is noted and repeated by hand before the result is
+accepted. If it keeps breaking it, the measurement of that print does not count and another one is
+printed.
 
-### Cómo se mide con calibre
+### How it is measured with calipers
 
-- **Sentido de inserción**: cada pin se mete **de punta, por la cara superior** de la placa (la
-  contraria a la cama) y sale por la boca del lado de la cama. La punta del pin y esa boca llevan un
-  chaflán de 0.4 mm (`LEAD_CHAMFER`) para que el pie de elefante de las primeras capas no decida el
-  ajuste. Fuste y alojamiento se miden **a media altura, lejos de los chaflanes**.
-- **Fuste del pin**: mordazas exteriores, a media altura del fuste (4 mm sobre la punta), dos
-  lecturas a 90° y se anota la media, a 0.01 mm.
-- **Alojamiento**: mordazas interiores (o un pasador de calibre si se tiene), a media altura del
-  agujero, dos lecturas a 90°, media a 0.01 mm.
-- **Holgura real por lado** = (alojamiento − fuste) / 2.
-- **Agujeros de `calibration-holes`**: mordazas interiores, dos lecturas a 90°, media, para los
-  grandes. Las mordazas interiores del calibre **no miden de forma fiable los agujeros más
-  pequeños (aproximadamente Ø2 y Ø3)**: esos se miden con el vástago de brocas o con pasadores
-  calibrados, tomando **el mayor que pasa** (el diámetro impreso queda entre ese y el siguiente
-  que no pasa). **Se anota el método usado en cada agujero** (calibre, broca o pasador, y el
-  valor) en la hoja de resultados; la media de la regla 3 mezcla métodos y por eso se apunta cuál
-  fue cuál. En un
-  horizontal las dos lecturas son una **a lo ancho** (X) y otra **arriba-abajo** (Z): se anotan por
-  separado, porque la de arriba-abajo es la que se hunde al imprimir en voladizo.
-- **Paredes y nervios**: mordazas exteriores a mitad del largo, dos lecturas separadas 3 mm,
-  media. Se anota también si la pared o el nervio salió entero, hueco, partido o a medias.
-- **Compensación de pie de elefante** de Bambu Studio: se anota su valor antes de imprimir y se
-  mantiene igual en las 3 impresiones (también en `docs/printer.md`). Cambiarla entre impresiones
-  cambiaría justo lo que miden los chaflanes de la probeta de holguras.
-- Todo se hace con la pieza a temperatura ambiente, al menos una hora después de imprimirla.
+- **Insertion direction**: each pin goes in **tip first, through the top face** of the plate (the
+  one opposite the bed) and comes out through the mouth on the bed side. The tip of the pin and that
+  mouth have a 0.4 mm chamfer (`LEAD_CHAMFER`) so that the elephant's foot of the first layers does
+  not decide the fit. Shaft and socket are measured **at mid height, away from the chamfers**.
+- **Pin shaft**: outside jaws, at mid height of the shaft (4 mm above the tip), two readings at 90°
+  and the mean is noted, to 0.01 mm.
+- **Socket**: inside jaws (or a gauge pin if you have one), at mid height of the hole, two readings
+  at 90°, mean to 0.01 mm.
+- **Real clearance per side** = (socket − shaft) / 2.
+- **Holes of `calibration-holes`**: inside jaws, two readings at 90°, mean, for the large ones. The
+  inside jaws of the calipers **do not measure the smallest holes reliably (roughly Ø2 and Ø3)**:
+  those are measured with the drill-bit index or with calibrated pins, taking **the largest one that
+  passes** (the printed diameter lies between that one and the next one that does not pass). **The
+  method used for each hole is noted** (calipers, drill bit or pin, and the value) in the results
+  sheet; the mean in rule 3 mixes methods, and that is why which was which is written down. On a
+  horizontal hole the two readings are one **across the width** (X) and one **top to bottom** (Z):
+  they are noted separately, because the top-to-bottom one is the one that sinks when printing as
+  an overhang.
+- **Walls and ribs**: outside jaws at mid length, two readings 3 mm apart, mean. Also note whether
+  the wall or rib came out whole, hollow, split or partial.
+- **Elephant's foot compensation** in Bambu Studio: its value is noted before printing and kept the
+  same in the 3 prints (also in `docs/printer.md`). Changing it between prints would change exactly
+  what the chamfers of the clearance test piece measure.
+- Everything is done with the piece at room temperature, at least one hour after printing it.
 
-### Reglas de decisión
+### Decision rules
 
-Se aplican al terminar las **3 impresiones** de cada probeta, no antes.
+They are applied once the **3 prints** of each test piece are done, not before.
 
-1. **Variación.** Para cada medida de calibre (diámetro de fuste, de alojamiento, de agujero, grosor
-   de pared), si el máximo y el mínimo de las 3 impresiones difieren en **más de 0.1 mm** → no se
-   decide nada: primero se calibra la impresora (flujo, extrusión, temperatura) y se repiten las
-   impresiones. No se toca `tolerances.py`.
-2. **Holguras.** Cada una pasa a ser la holgura por lado **más pequeña** de la probeta que da ese
-   ajuste en **3 de 3** impresiones:
-   - `CLEARANCE_PRESS`: la más pequeña con resultado *presión* en las 3.
-   - `CLEARANCE_SLIDE`: la más pequeña con resultado *deslizante* en las 3.
-   - `CLEARANCE_LOOSE`: la más pequeña con resultado *libre* en las 3.
-   Si el ajuste cambia de una impresión a otra en la misma holgura, esa holgura no vale y se mira
-   la siguiente. Si ningún par da un ajuste (el primero ya es *deslizante*, o el último aún no es
-   *libre*), el rango de la probeta se queda corto: se amplía y se repite, no se extrapola.
-   Los valores son los **modelados** (0.10, 0.15 …), que son los que se pondrán en `tolerances.py`;
-   la holgura real medida con calibre no sustituye ese valor, sirve para comprobar el orden (debe
-   crecer con el rótulo; un par que se desvía más de 0.05 del vecino se repite) y para explicar un
-   resultado.
-3. **Agujeros.** `HOLE_OVERSIZE` pasa a ser la media de (nominal − medido) en los **agujeros
-   verticales** de `calibration-holes` (los 9, en las 3 impresiones), redondeada a 0.05 mm. Si la
-   media de los **horizontales** (con la lectura a lo ancho) difiere de la de los verticales en más
-   de 0.1 mm, se añade un valor aparte para ellos. Si la lectura arriba-abajo de los horizontales
-   difiere de la de a lo ancho en más de 0.1 mm, se anota como regla de diseño (los agujeros
-   horizontales grandes salen ovalados) y no se corrige con un número.
-   Los agujeros de `calibration-fit` (Ø1 a Ø2) **no entran** en esa media: son otra probeta y otro
-   rango de tamaños.
-4. **Pared y detalle mínimos.**
-   - `MIN_FEATURE` pasa a ser la **anchura del nervio más fino que sale entero** a lo largo de sus
-     10 mm y con un grosor medido a ±0.1 mm del nominal **en las 3 impresiones, más un paso de 0.2
-     mm de margen**.
-   - `MIN_WALL` es un margen de diseño (3 perímetros), no el límite de la impresora: **solo cambia
-     al alza**, si la pared de 1.2 mm no sale entera y a ±0.1 mm del nominal en las 3. Si la de 1.2
-     sale bien, se queda en 1.2.
-5. **Redondeo y cita.** Todo valor nuevo se redondea a 0.05 mm, y en su comentario de
-   `tolerances.py` se cita este probe, la fecha y el material. Si algo no se pudo decidir, el valor
-   queda como estaba.
-6. **Un material por pasada.** La calibración vale para un material y un perfil. La **primera
-   pasada es con PLA** y se escribe como tal en `tolerances.py`. **PETG necesita su pasada propia**
-   (otras 3 impresiones de cada probeta, otra hoja de resultados abajo): sus números no se deducen
-   de los del PLA, y no se mezclan en los mismos valores de `tolerances.py` mientras el archivo
-   tenga una sola columna por constante.
-7. **Cómo se aplica la holgura al diseñar.** Los alojamientos de `calibration-clearance` se
-   modelan a `pin + 2 × holgura` **sin** `HOLE_OVERSIZE`, así que las holguras medidas ya incluyen
-   lo que la impresora cierra un agujero redondo vertical. **Pendiente de decidir con los
-   números**: si al diseñar un alojamiento se usa solo `CLEARANCE_*` (y `HOLE_OVERSIZE` queda para
-   agujeros de tornillos y ejes), o las dos cosas. Lo que se decida va a `docs/decisions.md` y al
-   comentario de `tolerances.py`; hasta entonces no se suman.
+1. **Variation.** For each caliper measurement (shaft diameter, socket diameter, hole diameter, wall
+   thickness), if the maximum and the minimum of the 3 prints differ by **more than 0.1 mm** →
+   nothing is decided: first the printer is calibrated (flow, extrusion, temperature) and the prints
+   are repeated. `tolerances.py` is not touched.
+2. **Clearances.** Each one becomes the **smallest** clearance per side of the test piece that gives
+   that fit in **3 of 3** prints:
+   - `CLEARANCE_PRESS`: the smallest with a *press* result in all 3.
+   - `CLEARANCE_SLIDE`: the smallest with a *sliding* result in all 3.
+   - `CLEARANCE_LOOSE`: the smallest with a *loose* result in all 3.
+   If the fit changes from one print to another at the same clearance, that clearance is not valid
+   and the next one is looked at. If no pair gives a fit (the first is already *sliding*, or the
+   last is still not *loose*), the range of the test piece falls short: it is widened and repeated,
+   not extrapolated.
+   The values are the **modelled** ones (0.10, 0.15 …), which are the ones that will go in
+   `tolerances.py`; the real clearance measured with calipers does not replace that value, it serves
+   to check the order (it must grow with the label; a pair that deviates more than 0.05 from its
+   neighbour is repeated) and to explain a result.
+3. **Holes.** `HOLE_OVERSIZE` becomes the mean of (nominal − measured) over the **vertical holes**
+   of `calibration-holes` (all 9, in the 3 prints), rounded to 0.05 mm. If the mean of the
+   **horizontal** ones (with the across-the-width reading) differs from that of the vertical ones
+   by more than 0.1 mm, a separate value is added for them. If the top-to-bottom reading of the
+   horizontal ones differs from the across-the-width one by more than 0.1 mm, it is noted as a
+   design rule (large horizontal holes come out oval) and is not corrected with a number.
+   The holes of `calibration-fit` (Ø1 to Ø2) **are not part** of that mean: they are another test
+   piece and another range of sizes.
+4. **Minimum wall and detail.**
+   - `MIN_FEATURE` becomes the **width of the thinnest rib that comes out whole** along its 10 mm
+     and with a thickness measured within ±0.1 mm of the nominal **in the 3 prints, plus a 0.2 mm
+     step of margin**.
+   - `MIN_WALL` is a design margin (3 perimeters), not the printer's limit: **it only changes
+     upwards**, if the 1.2 mm wall does not come out whole and within ±0.1 mm of the nominal in all
+     3. If the 1.2 one comes out well, it stays at 1.2.
+5. **Rounding and citation.** Every new value is rounded to 0.05 mm, and in its comment in
+   `tolerances.py` this probe, the date and the material are cited. If something could not be
+   decided, the value stays as it was.
+6. **One material per run.** The calibration is valid for one material and one profile. The **first
+   run is with PLA** and is written as such in `tolerances.py`. **PETG needs its own run** (another
+   3 prints of each test piece, another results sheet below): its numbers are not deduced from the
+   PLA ones, and they are not mixed into the same values of `tolerances.py` while the file has a
+   single column per constant.
+7. **How the clearance is applied when designing.** The sockets of `calibration-clearance` are
+   modelled at `pin + 2 × clearance` **without** `HOLE_OVERSIZE`, so the measured clearances already
+   include what the printer closes a vertical round hole by. **Pending a decision with the
+   numbers**: whether, when designing a socket, only `CLEARANCE_*` is used (and `HOLE_OVERSIZE` is
+   left for screw and axle holes), or both. Whatever is decided goes into `docs/decisions.md` and
+   into the comment in `tolerances.py`; until then they are not added together.
 
-### Prueba de cierre de la fase 2
+### Closing test of phase 2
 
-El criterio de cierre del roadmap pide **un pin y un alojamiento diseñados con
-`CLEARANCE_SLIDE`, y un agujero de M3 con `SCREW_CLEARANCE_HOLE["M3"]`**, que encajen a la primera
-con el material habitual. Esa pieza de verificación **no está hecha y viene después de actualizar
-`tolerances.py`**: se diseña con los valores nuevos, con su especificación antes del código, y se
-imprime una sola vez. Hacerla ahora probaría los valores de manual, que es justo lo que esta probeta
-sustituye. La fase 2 no se cierra hasta que esa pieza se imprima y encaje.
+The roadmap's closing criterion asks for **a pin and a socket designed with `CLEARANCE_SLIDE`, and
+an M3 hole with `SCREW_CLEARANCE_HOLE["M3"]`**, that fit the first time with the usual material.
+That verification piece **is not made and comes after updating `tolerances.py`**: it is designed
+with the new values, with its specification before the code, and printed only once. Making it now
+would test the textbook values, which is exactly what this test piece replaces. Phase 2 is not
+closed until that piece is printed and fits.
 
-## Montaje
+## Setup
 
 | | |
 | --- | --- |
-| **Datos** | `calibration-holes` (Ø2 a Ø10, verticales y horizontales), `calibration-clearance` (9 pares, 0.10 a 0.50 mm por lado en pasos de 0.05) y `calibration-walls` (0.4 a 2.0 mm), 3 impresiones de cada una |
-| **Máquina** | Bambu Lab A1, boquilla de 0.4 mm. El perfil, la versión del laminador, la placa y el filamento, **sin confirmar** en [`docs/printer.md`](../printer.md): se anotan antes de la primera impresión y no cambian entre las 3 |
-| **Versiones** | build123d 0.13.0; laminador y versión, en `docs/printer.md` |
-| **Alternativas** | Cada paso de holgura del pin y el alojamiento; cada diámetro de agujero; cada grosor de pared |
+| **Data** | `calibration-holes` (Ø2 to Ø10, vertical and horizontal), `calibration-clearance` (9 pairs, 0.10 to 0.50 mm per side in steps of 0.05) and `calibration-walls` (0.4 to 2.0 mm), 3 prints of each |
+| **Machine** | Bambu Lab A1, 0.4 mm nozzle. The profile, the slicer version, the plate and the filament, **unconfirmed** in [`docs/printer.md`](../printer.md): they are noted before the first print and do not change between the 3 |
+| **Versions** | build123d 0.13.0; slicer and version, in `docs/printer.md` |
+| **Alternatives** | Each clearance step of the pin and socket; each hole diameter; each wall thickness |
 
-### Qué imprimir
+### What to print
 
-Las tres probetas caben juntas en una placa de 256 × 256 mm (142 × 36, 91 × 24 y 87 × 36 mm). Una
-impresión = las tres probetas en el **mismo trabajo**, para que compartan temperatura, flujo y
-refrigeración. Se repite 3 veces, en tres trabajos distintos (preferiblemente en días o arranques
-distintos, para que la repetición también pese). El orden de los modelos en la placa no importa,
-pero se deja constante. Pines y placa de alojamientos van en el mismo trabajo, siempre.
+The three test pieces fit together on a 256 × 256 mm plate (142 × 36, 91 × 24 and 87 × 36 mm). One
+print = the three test pieces in the **same job**, so that they share temperature, flow and
+cooling. It is repeated 3 times, in three different jobs (preferably on different days or starts,
+so that the repetition also counts). The order of the models on the plate does not matter, but it
+is kept constant. Pins and socket plate go in the same job, always.
 
-## Métricas
+## Metrics
 
-Diámetros medidos con calibre (media de 2 medidas a 90°) y tipo de ajuste observado por par
-(no entra · presión · deslizante · libre), según las tablas de arriba. Cualquier decisión se toma
-sobre estas métricas, no sobre una impresión que se vea bien.
+Diameters measured with calipers (mean of 2 measurements at 90°) and type of fit observed per pair
+(does not go in · press · sliding · loose), according to the tables above. Any decision is taken
+on these metrics, not on a print that looks good.
 
-## Resultados
+## Results
 
-Una hoja por material. **Vacías: no hay ninguna medida todavía.** Se anota la fecha de cada
-impresión y el commit de las piezas en el registro de impresión del README de cada probeta.
+One sheet per material. **Empty: there is no measurement yet.** The date of each print and the
+commit of the pieces are noted in the print log of each test piece's README.
 
-### PLA (primera pasada)
+### PLA (first run)
 
-Material y perfil: ❓ (anotar marca y color, perfil de Bambu Studio y versión).
+Material and profile: ❓ (note brand and colour, Bambu Studio profile and version).
 
-#### Ajuste de cada par (a mano)
+#### Fit of each pair (by hand)
 
-Cada celda: no entra · presión · deslizante · libre.
+Each cell: does not go in · press · sliding · loose.
 
-| Holgura por lado (mm) | Impresión 1 | Impresión 2 | Impresión 3 | ¿Igual en las 3? |
+| Clearance per side (mm) | Print 1 | Print 2 | Print 3 | Same in all 3? |
 | --- | --- | --- | --- | --- |
 | 0.10 | | | | |
 | 0.15 | | | | |
@@ -201,9 +204,9 @@ Cada celda: no entra · presión · deslizante · libre.
 | 0.45 | | | | |
 | 0.50 | | | | |
 
-#### Medidas con calibre de los pares (mm)
+#### Caliper measurements of the pairs (mm)
 
-| Holgura modelada | Fuste 1 | Alojam. 1 | Fuste 2 | Alojam. 2 | Fuste 3 | Alojam. 3 | Holgura real por lado (media) |
+| Modelled clearance | Shaft 1 | Socket 1 | Shaft 2 | Socket 2 | Shaft 3 | Socket 3 | Real clearance per side (mean) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0.10 | | | | | | | |
 | 0.15 | | | | | | | |
@@ -215,14 +218,14 @@ Cada celda: no entra · presión · deslizante · libre.
 | 0.45 | | | | | | | |
 | 0.50 | | | | | | | |
 
-Variación máxima − mínima entre las 3 impresiones (regla 1): fuste ____ · alojamiento ____ mm.
+Maximum − minimum variation between the 3 prints (rule 1): shaft ____ · socket ____ mm.
 
-Compensación de pie de elefante de Bambu Studio usada en las 3 impresiones: ____ (sin confirmar;
-no se da por supuesto ningún valor por defecto).
+Bambu Studio elephant's foot compensation used in the 3 prints: ____ (unconfirmed; no default
+value is assumed).
 
-#### Agujeros (mm)
+#### Holes (mm)
 
-| Nominal | Método (calibre · broca · pasador) | Vertical 1 | Vertical 2 | Vertical 3 | Cierre vertical (nominal − media) | Horizontal, ancho (media de 3) | Horizontal, arriba-abajo (media de 3) | Cierre horizontal (nominal − ancho) |
+| Nominal | Method (calipers · drill bit · pin) | Vertical 1 | Vertical 2 | Vertical 3 | Vertical closing (nominal − mean) | Horizontal, width (mean of 3) | Horizontal, top to bottom (mean of 3) | Horizontal closing (nominal − width) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 | | | | | | | | |
 | 3 | | | | | | | | |
@@ -233,11 +236,11 @@ no se da por supuesto ningún valor por defecto).
 | 8 | | | | | | | | |
 | 9 | | | | | | | | |
 | 10 | | | | | | | | |
-| **Media** | | | | | | | | |
+| **Mean** | | | | | | | | |
 
-#### Paredes y nervios (mm)
+#### Walls and ribs (mm)
 
-| Nominal | Pared medida (media de 3) | ¿Entera en las 3? | Nervio medido (media de 3) | ¿Entero en las 3? |
+| Nominal | Wall measured (mean of 3) | Whole in all 3? | Rib measured (mean of 3) | Whole in all 3? |
 | --- | --- | --- | --- | --- |
 | 0.4 | | | | |
 | 0.6 | | | | |
@@ -249,35 +252,35 @@ no se da por supuesto ningún valor por defecto).
 | 1.8 | | | | |
 | 2.0 | | | | |
 
-### PETG (segunda pasada, aparte)
+### PETG (second run, separate)
 
-No empezada. Se repite todo lo anterior con PETG en una hoja idéntica, con sus propias 3
-impresiones. Hasta entonces, ningún valor de `tolerances.py` vale para PETG.
+Not started. Everything above is repeated with PETG on an identical sheet, with its own 3 prints.
+Until then, no value in `tolerances.py` is valid for PETG.
 
-### Dato previo (2026-11-01)
+### Previous data point (2026-11-01)
 
-Un dato de `calibration-fit`, impreso y medido antes de escribir el criterio de arriba, con
-material y perfil sin anotar. **No es una decisión ni entra en las medias de arriba.**
+A data point from `calibration-fit`, printed and measured before the criterion above was written,
+with material and profile not noted. **It is not a decision and does not enter the means above.**
 
-| Pieza | Lo medido |
+| Piece | What was measured |
 | --- | --- |
-| `calibration-fit`, 11 agujeros de Ø1.0 a Ø2.0 | Un eje de 1.4 mm encajó mejor en el agujero modelado a 1.7 mm. Equivale a que la impresora cierra ese agujero unos 0.3 mm. La rueda del Lotus 11 usa 1.7 mm por eso |
+| `calibration-fit`, 11 holes from Ø1.0 to Ø2.0 | A 1.4 mm axle fitted best in the hole modelled at 1.7 mm. That amounts to the printer closing that hole by about 0.3 mm. The Lotus 11 wheel uses 1.7 mm because of this |
 
-## Decisión (AAAA-MM-DD)
+## Decision (YYYY-MM-DD)
 
-<Pendiente: se rellena aplicando las reglas de arriba cuando haya las 3 impresiones de cada
-probeta con PLA. Valor a valor: `CLEARANCE_PRESS`, `CLEARANCE_SLIDE`, `CLEARANCE_LOOSE`,
-`HOLE_OVERSIZE` (y el horizontal si procede), `MIN_FEATURE`, `MIN_WALL`.>
+<Pending: filled in by applying the rules above once there are the 3 prints of each test piece
+with PLA. Value by value: `CLEARANCE_PRESS`, `CLEARANCE_SLIDE`, `CLEARANCE_LOOSE`,
+`HOLE_OVERSIZE` (and the horizontal one if applicable), `MIN_FEATURE`, `MIN_WALL`.>
 
-## Límites
+## Limits
 
-- Válido para un material y un perfil. **PLA primero; PETG necesita su propia pasada**; otro
-  material (TPU, ABS) también.
-- Solo agujeros y pines redondos de Ø2 a Ø10 con eje vertical (y agujeros horizontales sin pin).
-  Un encaje con el pin tumbado, con formas no redondas o con otro tamaño de pin no está probado.
-- Una holgura de ajuste a mano es una apreciación; la escala de arriba la acota, pero no la
-  convierte en una medida de fuerza.
-- Un solo material en el comentario de cada constante de `tolerances.py` mientras el archivo no
-  tenga columnas por material.
-- La prueba de cierre de la fase 2 (pin con `CLEARANCE_SLIDE` y agujero de M3) es posterior a esta
-  decisión y no forma parte de ella.
+- Valid for one material and one profile. **PLA first; PETG needs its own run**; any other
+  material (TPU, ABS) too.
+- Only round holes and pins from Ø2 to Ø10 with a vertical axis (and horizontal holes without a
+  pin). A fit with the pin lying down, with non-round shapes or with another pin size is not tested.
+- A by-hand fit clearance is a judgement; the scale above bounds it, but does not turn it into a
+  force measurement.
+- A single material in the comment of each constant in `tolerances.py` while the file has no
+  columns per material.
+- The closing test of phase 2 (pin with `CLEARANCE_SLIDE` and M3 hole) comes after this decision
+  and is not part of it.

@@ -1,111 +1,112 @@
-# Estado
+# Status
 
-> **2026-11-04** · **Fase 2 en curso**: fase 1 cerrada desde el 2026-10-30. Lo que se puede hacer
-> sin impresora está hecho: las tres probetas (`projects/calibration-holes/`,
-> `calibration-clearance/` y `calibration-walls/`), el criterio del probe
-> [`fit-calibration`](probes/fit-calibration.md) con valores concretos escrito antes de medir y
-> la ficha de la impresora con los datos del usuario. **Falta imprimir y medir**: 3 impresiones de
-> cada probeta con PLA y, aparte, con PETG. Ninguna tolerancia ha cambiado. Ya existe
-> `projects/calibration-fit/` (agujeros de eje de 1.0 a 2.0 mm), impresa el 2026-11-01: el eje de
-> 1.4 mm encajó mejor en el agujero de 1.7 mm, y la rueda del Lotus 11 lo usa. Es un dato, no una
-> decisión. El plan completo, en [roadmap.md](roadmap.md).
+> **2026-11-04** · **Phase 2 in progress**: phase 1 closed since 2026-10-30. What can be done
+> without a printer is done: the three test pieces (`projects/calibration-holes/`,
+> `calibration-clearance/` and `calibration-walls/`), the criterion of the probe
+> [`fit-calibration`](probes/fit-calibration.md) with concrete values written before measuring and
+> the printer sheet with the user's data. **Printing and measuring is missing**: 3 prints of each
+> test piece with PLA and, separately, with PETG. No tolerance has changed. `projects/calibration-fit/`
+> (axle holes from 1.0 to 2.0 mm) already exists, printed on 2026-11-01: the 1.4 mm axle fitted
+> better in the 1.7 mm hole, and the Lotus 11 wheel uses it. It is a data point, not a decision.
+> The full plan, in [roadmap.md](roadmap.md).
 
-La única fuente de estado del proyecto. El README enlaza aquí y no lo repite. Se actualiza en el
-mismo commit que cierra o abre un hito.
+The only source of project status. The README links here and does not repeat it. It is updated in
+the same commit that closes or opens a milestone.
 
-## Hitos
+## Milestones
 
-| | Hito | Cerrado | Cómo se verificó |
+| | Milestone | Closed | How it was verified |
 | --- | --- | --- | --- |
-| ✅ | Fase 0 — Base del repo: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` genera STEP y STL (commit `2ef32a3`) |
-| ✅ | Fase 1 — Estándar y verificación automática | 2026-10-30 | Estructura del estándar (2026-10-23); `pytest` 8 passed, `ruff check .` limpio y pre-commit instalado (2026-10-24). Historial sin secretos y `/security-audit` sin hallazgos abiertos (2026-10-24). Render para el agente (2026-10-24). Visor en el navegador (2026-10-25). Catálogo web local (2026-10-26). Helper de medidas críticas `common/measure.py` (2026-10-30): `pytest` en verde con todas las piezas, render, visor, catálogo y medidas |
-| 🚧 | Fase 2 — Calibrar mi impresora | | En curso desde 2026-11-04: probetas modeladas y criterio escrito; faltan impresiones y medidas con calibre |
-| 🔲 | Fase 3 — Primera pieza útil diseñada con IA | | |
-| 🔲 | Fase 4 — Comparar enfoques de IA para CAD | | |
-| 🔲 | Fase 5 — Librería común y catálogo | | |
+| ✅ | Phase 0 — Repo base: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` generates STEP and STL (commit `2ef32a3`) |
+| ✅ | Phase 1 — Standard and automatic verification | 2026-10-30 | Structure of the standard (2026-10-23); `pytest` 8 passed, `ruff check .` clean and pre-commit installed (2026-10-24). History without secrets and `/security-audit` with no open findings (2026-10-24). Render for the agent (2026-10-24). Viewer in the browser (2026-10-25). Local web catalog (2026-10-26). Critical-measures helper `common/measure.py` (2026-10-30): `pytest` green with all the parts, render, viewer, catalog and measures |
+| 🚧 | Phase 2 — Calibrate my printer | | In progress since 2026-11-04: test pieces modelled and criterion written; prints and caliper measurements missing |
+| 🔲 | Phase 3 — First useful part designed with AI | | |
+| 🔲 | Phase 4 — Compare AI approaches for CAD | | |
+| 🔲 | Phase 5 — Common library and catalog | | |
 
-`✅` hecho · `🚧` en curso · `🔲` pendiente
+`✅` done · `🚧` in progress · `🔲` pending
 
-## Abierto
+## Open
 
-Lo siguiente que toca, por orden. Cada línea se puede empezar mañana. `👤` = necesita al usuario.
+What comes next, in order. Each line can be started tomorrow. `👤` = needs the user.
 
-**Fase 1**
+**Phase 1**
 
-1. ✅ 2026-10-24 · Dependencias de desarrollo instaladas; `pytest` (8 passed) y `ruff check .` en
-   verde sin cambios; `pre-commit install` hecho y `pre-commit run --all-files` pasa.
-2. ✅ 2026-10-24 · Historial escaneado con gitleaks (el binario que instala pre-commit): 0 hallazgos
-   en 3 commits.
-3. ✅ 2026-10-24 · `/security-audit light-cad`: 0 altas, 0 medias, 2 bajas, las dos corregidas el
-   mismo día (pytest 9.0.3; el hook de `.env` ya bloquea `.env.local` y demás variantes).
-4. ✅ 2026-10-24 · Probe [`agent-render`](probes/agent-render.md): se adopta aristas proyectadas +
-   Pillow. Empata con pyvista (15/15 rasgos en evaluación ciega) y no añade dependencias.
-5. ✅ 2026-10-24 · `scripts/render.py <pieza>` deja 4 PNG en `artifacts/renders/<pieza>/`. Los de
-   `example-box` son idénticos píxel a píxel a los del método A del probe, que el agente ciego
-   describió bien (agujero centrado, chaflán en todas las aristas). Test en `tests/test_render.py`.
-6. ✅ 2026-10-25 · Visor: `ocp_viewer==1.2.0` fijado en `requirements.txt`, `.claude/launch.json`
-   para `preview_start` y `scripts/view.py <pieza>` (con `load_part` extraído a `common/parts.py`).
-   Verificado con un navegador real (Chrome headless por CDP, capturas en `artifacts/verify/`):
-   `example-box` se ve con el agujero centrado y el chaflán en las aristas, y un arrastre cambia
-   el 11,6 % de los píxeles (gira); sin página abierta reintenta 5 veces y sale con error. El
-   comando de `launch.json` sirve `/viewer` con 200 en `127.0.0.1:3939` y el servidor escucha solo
-   en esa dirección; el propio panel de `preview_start` no se pudo ejecutar desde aquí.
-   `/security-review` (2026-10-25) encontró que `ocp_viewer` no comprueba el origen del WebSocket y deja a cualquier cliente escribir un fichero en la ruta que quiera (mensaje `screenshot`): una web abierta en el navegador podía escribir en disco con el visor corriendo. Mitigado con `scripts/viewer_server.py` (solo el origen propio y localhost; ver decisions.md), que usan `view.py` y `launch.json`; `tests/test_viewer_server.py` lo comprueba con el servidor real y la prueba de concepto ya no escribe nada. `view.py --stop` solo termina el pid si sigue siendo el visor.
-7. ✅ 2026-10-26 · **Catálogo web local**: `scripts/build_catalog.py` genera `artifacts/web/`
-   (GLB por bloque con `bake_location`, 4 renders, READMEs, anatomías y `docs/` a HTML en
-   cliente) y `scripts/serve_catalog.py` lo sirve en `127.0.0.1:3940` con el `http.server` de
-   la stdlib. SPA en `web/` (three.js y marked vendored con sus licencias): rejilla de piezas,
-   ficha con visor 3D (toggles de bloque, explode, descargas STL/STEP), ilustraciones anatomy
-   en iframe con `sandbox` y documentos navegables. Verificado con navegador real (Chrome
-   headless por CDP, 13 comprobaciones y capturas en `artifacts/verify/catalog/`); test de
-   regresión del apilado GLB (`test_glb_blocks_land_where_cad_says`) por el bug de localización
-   de OCP. Decisiones en [decisions.md](decisions.md).
-8. ✅ 2026-10-30 · `common/measure.py`: medidas exactas sobre el sólido (`size`, `thickness`,
-   `gap`, `holes`, `hole_at`) para afirmar las medidas críticas desde el test de cada pieza. Lo
-   usan `example-box` (caja, agujero pasante, pared junto al agujero) y la lámpara (agujero de la
-   placa, grosor de pared, placa y techo, holgura de 0,1 y reborde de 1,2 en las dos juntas).
-   `tests/test_measure.py` lo prueba sobre geometría conocida.
-9. ✅ 2026-10-30 · Fase 1 cerrada: todo el criterio de cierre del roadmap está verificado.
+1. ✅ 2026-10-24 · Development dependencies installed; `pytest` (8 passed) and `ruff check .`
+   green with no changes; `pre-commit install` done and `pre-commit run --all-files` passes.
+2. ✅ 2026-10-24 · History scanned with gitleaks (the binary that pre-commit installs): 0 findings
+   in 3 commits.
+3. ✅ 2026-10-24 · `/security-audit light-cad`: 0 high, 0 medium, 2 low, both fixed the same day
+   (pytest 9.0.3; the `.env` hook now also blocks `.env.local` and the other variants).
+4. ✅ 2026-10-24 · Probe [`agent-render`](probes/agent-render.md): projected edges + Pillow is
+   adopted. It ties with pyvista (15/15 features in a blind evaluation) and adds no dependencies.
+5. ✅ 2026-10-24 · `scripts/render.py <part>` leaves 4 PNG in `artifacts/renders/<part>/`. Those of
+   `example-box` are pixel-for-pixel identical to those of method A of the probe, which the blind
+   agent described correctly (centred hole, chamfer on all edges). Test in `tests/test_render.py`.
+6. ✅ 2026-10-25 · Viewer: `ocp_viewer==1.2.0` pinned in `requirements.txt`, `.claude/launch.json`
+   for `preview_start` and `scripts/view.py <part>` (with `load_part` extracted to
+   `common/parts.py`). Verified with a real browser (headless Chrome over CDP, screenshots in
+   `artifacts/verify/`): `example-box` is seen with the centred hole and the chamfer on the edges,
+   and a drag changes 11.6 % of the pixels (it rotates); with no page open it retries 5 times and
+   exits with an error. The `launch.json` command serves `/viewer` with 200 at `127.0.0.1:3939` and
+   the server listens only on that address; the `preview_start` panel itself could not be run from
+   here.
+   `/security-review` (2026-10-25) found that `ocp_viewer` does not check the origin of the WebSocket and lets any client write a file at the path it wants (`screenshot` message): a web page open in the browser could write to disk with the viewer running. Mitigated with `scripts/viewer_server.py` (only its own origin and localhost; see decisions.md), which `view.py` and `launch.json` use; `tests/test_viewer_server.py` checks it with the real server and the proof of concept no longer writes anything. `view.py --stop` only ends the pid if it is still the viewer.
+7. ✅ 2026-10-26 · **Local web catalog**: `scripts/build_catalog.py` generates `artifacts/web/`
+   (GLB per block with `bake_location`, 4 renders, READMEs, anatomies and `docs/` to HTML on the
+   client) and `scripts/serve_catalog.py` serves it at `127.0.0.1:3940` with the stdlib
+   `http.server`. SPA in `web/` (three.js and marked vendored with their licences): grid of parts,
+   sheet with 3D viewer (block toggles, explode, STL/STEP downloads), anatomy illustrations in an
+   iframe with `sandbox` and browsable documents. Verified with a real browser (headless Chrome
+   over CDP, 13 checks and screenshots in `artifacts/verify/catalog/`); regression test of the GLB
+   stacking (`test_glb_blocks_land_where_cad_says`) because of the OCP location bug. Decisions in
+   [decisions.md](decisions.md).
+8. ✅ 2026-10-30 · `common/measure.py`: exact measures on the solid (`size`, `thickness`,
+   `gap`, `holes`, `hole_at`) to assert the critical measures from each part's test. It is used by
+   `example-box` (box, through hole, wall next to the hole) and the lamp (plate hole, wall
+   thickness, plate and roof, clearance of 0.1 and lip of 1.2 at both joints).
+   `tests/test_measure.py` tests it on known geometry.
+9. ✅ 2026-10-30 · Phase 1 closed: the whole closing criterion of the roadmap is verified.
 
-**Preparar fase 2 y 3**
+**Prepare phases 2 and 3**
 
-10. 🚧 2026-11-04 · `docs/printer.md`: Bambu Lab A1 con 256 mm, boquilla de 0,4 (valores de
-    fábrica) y, dados por el usuario el 2026-11-04, Bambu Studio y los materiales PLA o PETG (PETG
-    con fila propia). 👤 Faltan cuál está cargado, marca y color del filamento, placa, perfil de
-    impresión, versión del laminador y confirmar la boquilla instalada.
-11. ✅ 2026-11-04 · Probetas de la fase 2 modeladas y con test (medidas con `common/measure.py`):
-    `projects/calibration-holes/` (agujeros 2 a 10 mm, verticales y horizontales),
-    `projects/calibration-clearance/` (9 pares pin-alojamiento, 0.10 a 0.50 mm por lado) y
-    `projects/calibration-walls/` (paredes y nervios de 0.4 a 2 mm); el criterio del probe
-    [`fit-calibration`](probes/fit-calibration.md) escrito con los valores concretos antes de
-    imprimir. `projects/calibration-fit/` no se tocó (ver [decisions.md](decisions.md)).
-11b. 👤 Imprimir y medir con calibre, según el probe: las tres probetas en un mismo trabajo, 3
-    veces, con PLA (la pasada de PETG, aparte). Rellenar la hoja de resultados del probe y el
-    registro de impresión del README de cada probeta. Con los números, actualizar
-    `common/tolerances.py` citando el probe, y después diseñar la pieza de verificación (pin con
-    `CLEARANCE_SLIDE` y agujero M3) que cierra la fase 2.
-12. 👤 Lista de 1–3 piezas reales para la fase 3, con lo que tienen que encajar.
-13. ✅ 2026-10-27 · `/security-review` sobre el catálogo (dependencias JS nuevas en `web/vendor/`):
-    sin hallazgos. Los dos seguimientos quedaron cerrados el 2026-10-27: `web/vendor/` está
-    verificado contra `npm pack` con SHA-256 y comando en `web/vendor/SOURCES.md`, y
-    `serve_catalog.py` se endureció (solo IPv4 de loopback, cabecera `Host` propia o 403,
-    mensaje claro si el puerto está ocupado, aviso de sitio obsoleto con `--rebuild`). Además
-    el markdown pasa por DOMPurify y el sitio tiene favicon (sin 404 en cada carga).
-14. 👤 **Muestra de encaje de la lámpara** (`projects/lamp-fit-sample/`, modelada el 2026-10-30):
-    imprimir los dos anillos (el que recibe, en el PLA translúcido) y medir con calibre lo que dice
-    su README: si el reborde entra a mano, si aguanta y la holgura real por lado. El resultado va
-    al README de la muestra, al de la lámpara y al probe `fit-calibration`.
-15. ✅ 2026-10-30 · Catálogo: el despiece aleja cada bloque en proporción a su distancia al
-    centro del conjunto (antes el central y el superior se movían a la vez y no se separaban), y
-    la ficha de cada pieza se organiza en pestañas (Modelo 3D · Especificación · Renders ·
-    Ilustraciones), con URL propia por pestaña y por dibujo
-    (`#/piece/<pieza>/illustrations/<dibujo>`); cambiar de pestaña no recarga el visor. El
-    servidor manda `Cache-Control: no-cache` para que una reconstrucción se vea al recargar.
+10. 🚧 2026-11-04 · `docs/printer.md`: Bambu Lab A1 with 256 mm, 0.4 nozzle (factory values) and,
+    given by the user on 2026-11-04, Bambu Studio and the materials PLA or PETG (PETG with its own
+    row). 👤 Missing: which one is loaded, brand and colour of the filament, plate, print profile,
+    slicer version and confirming the installed nozzle.
+11. ✅ 2026-11-04 · Phase 2 test pieces modelled and with tests (measures with `common/measure.py`):
+    `projects/calibration-holes/` (holes 2 to 10 mm, vertical and horizontal),
+    `projects/calibration-clearance/` (9 pin-socket pairs, 0.10 to 0.50 mm per side) and
+    `projects/calibration-walls/` (walls and ribs from 0.4 to 2 mm); the criterion of the probe
+    [`fit-calibration`](probes/fit-calibration.md) written with the concrete values before
+    printing. `projects/calibration-fit/` was not touched (see [decisions.md](decisions.md)).
+11b. 👤 Print and measure with calipers, according to the probe: the three test pieces in the same
+    job, 3 times, with PLA (the PETG run, separately). Fill in the probe's results sheet and the
+    print log in each test piece's README. With the numbers, update
+    `common/tolerances.py` citing the probe, and then design the verification part (pin with
+    `CLEARANCE_SLIDE` and M3 hole) that closes phase 2.
+12. 👤 List of 1–3 real parts for phase 3, with what they have to fit.
+13. ✅ 2026-10-27 · `/security-review` on the catalog (new JS dependencies in `web/vendor/`):
+    no findings. The two follow-ups were closed on 2026-10-27: `web/vendor/` is
+    verified against `npm pack` with SHA-256 and a command in `web/vendor/SOURCES.md`, and
+    `serve_catalog.py` was hardened (loopback IPv4 only, own `Host` header or 403,
+    clear message if the port is busy, stale-site warning with `--rebuild`). In addition
+    the markdown goes through DOMPurify and the site has a favicon (no 404 on every load).
+14. 👤 **Lamp fit sample** (`projects/lamp-fit-sample/`, modelled on 2026-10-30):
+    print the two rings (the receiving one, in translucent PLA) and measure with calipers what its
+    README says: whether the lip goes in by hand, whether it holds and the real clearance per side.
+    The result goes into the sample's README, the lamp's and the probe `fit-calibration`.
+15. ✅ 2026-10-30 · Catalog: the explode moves each block away in proportion to its distance from
+    the centre of the set (before, the middle and top ones moved at the same time and did not
+    separate), and the sheet of each part is organised in tabs (3D model · Specification · Renders ·
+    Illustrations), with its own URL per tab and per drawing
+    (`#/piece/<piece>/illustrations/<drawing>`); changing tab does not reload the viewer. The
+    server sends `Cache-Control: no-cache` so that a rebuild shows on reload.
 
-**Catálogo (2026-11-04)** · ✅ Parámetros editables (`POST /api/regenerate`), medidas críticas modelado/especificado, registro de impresión y filtros en la ficha. Verificado con navegador real y `/security-review` sin hallazgos (2026-11-04). Visor: plano de corte por eje con sección rellena, vistas fijas, aristas, rayos X y tamaño del modelo (2026-11-04, verificado con navegador real). Cotas sobre el modelo: al elegir una medida crítica con ubicación se dibuja entre sus dos puntos medidos (`Segment` de `common/measure.py`; las constantes y las medidas de varios sitios no se pueden señalar), con corte y tras regenerar; se oculta con el explode (2026-11-04). Modelo anterior al regenerar: fantasma ámbar por bloque, con casilla, que sigue el explode y el corte (sin tapa) y se quita con «Valores por defecto» o al cambiar de pieza (2026-11-04). Modo claro revisado: el fondo y la rejilla del visor siguen ya al tema del sistema en caliente (2026-11-04). Verificado con Chrome headless por CDP, capturas en `artifacts/verify/viewer-dims/`. Pestaña Referencias con las imágenes que enlaza el README, enlaces a imágenes corregidos (daban 404), parámetros agrupados a partir de 7 y sus valores en la URL, que rellenan los campos sin regenerar (2026-11-05, con OpenCode según `docs/tasks/`; verificado con navegador real).
+**Catalog (2026-11-04)** · ✅ Editable parameters (`POST /api/regenerate`), modelled/specified critical measures, print log and filters in the sheet. Verified with a real browser and `/security-review` with no findings (2026-11-04). Viewer: cutting plane per axis with filled section, fixed views, edges, X-ray and model size (2026-11-04, verified with a real browser). Dimensions on the model: when a critical measure with a location is chosen, it is drawn between its two measured points (`Segment` of `common/measure.py`; constants and measures from several places cannot be pointed at), with the cut and after regenerating; it is hidden with the explode (2026-11-04). Previous model when regenerating: amber ghost per block, with a checkbox, that follows the explode and the cut (no cap) and is removed with «Valores por defecto» or when changing part (2026-11-04). Light mode reviewed: the viewer background and grid now follow the system theme live (2026-11-04). Verified with headless Chrome over CDP, screenshots in `artifacts/verify/viewer-dims/`. Tab Referencias with the images that the README links, image links fixed (they gave 404), parameters grouped from 7 up and their values in the URL, which fill in the fields without regenerating (2026-11-05, with OpenCode according to `docs/tasks/`; verified with a real browser).
 
-## Aparcado
+## Parked
 
-Ver la tabla de [roadmap.md → Aparcado](roadmap.md#aparcado): publicar en shared-standard, servidor MCP
-de CAD y ensamblajes con movimiento. El catálogo web quedó reabierto a medias el 2026-10-26
-(exploración local hecha). El 2026-11-04 se añadieron parámetros editables, medidas críticas, registro de impresión y buscador; queda la publicación (ver decisions.md).
+See the table in [roadmap.md → Parked](roadmap.md#parked): publishing on shared-standard, CAD MCP server
+and assemblies with motion. The web catalog was half reopened on 2026-10-26 (local exploration
+done). On 2026-11-04 editable parameters, critical measures, print log and search box were added; publishing remains (see decisions.md).

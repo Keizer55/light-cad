@@ -160,13 +160,13 @@ def test_ends_lie_on_the_solid_of_the_assembly():
     rows = {r["label"]: r for r in spec.dimensions(piece, module, module.build())["rows"]}
     blocks = module.assembly()
     # The top block sits above the other two, so its height starts and ends high up in Z.
-    top = rows["Altura bloque superior"]["ends"]
+    top = rows["Top block height"]["ends"]
     box = blocks["top"].bounding_box()
     assert top[1][2] == pytest.approx(box.max.Z, abs=1e-3)
     assert box.min.Z < top[0][2] <= box.max.Z
-    total = rows["Altura total"]["ends"]
+    total = rows["Total height"]["ends"]
     assert total[0][2] == pytest.approx(0, abs=1e-3)
-    assert total[1][2] == pytest.approx(rows["Altura total"]["modelled"], abs=1e-3)
+    assert total[1][2] == pytest.approx(rows["Total height"]["modelled"], abs=1e-3)
 
 
 # ---------- catalog output ----------

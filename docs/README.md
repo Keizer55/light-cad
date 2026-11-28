@@ -1,24 +1,24 @@
-# Documentación
+# Documentation
 
-Empieza aquí. Cada documento responde a una pregunta; la columna de la derecha dice cuándo es
-el que hay que abrir. `CLAUDE.md`, en la raíz, cubre lo mismo para un agente, comprimido.
+Start here. Each document answers a question; the right-hand column says when it is the one to
+open. `CLAUDE.md`, in the root, covers the same for an agent, compressed.
 
-## Empieza aquí
+## Start here
 
-| Documento | Léelo cuando |
+| Document | Read it when |
 | --- | --- |
-| [`status.md`](status.md) | Quieres saber en qué punto está el proyecto o qué toca ahora |
-| [`roadmap.md`](roadmap.md) | Quieres ver las fases, por qué van en ese orden y cuándo se da una por cerrada |
-| [`decisions.md`](decisions.md) | Te preguntas por qué algo está hecho así |
+| [`status.md`](status.md) | You want to know where the project stands or what comes next |
+| [`roadmap.md`](roadmap.md) | You want to see the phases, why they are in that order and when one is considered closed |
+| [`decisions.md`](decisions.md) | You wonder why something is done the way it is |
 
-## Piezas
+## Parts
 
-| Documento | Léelo cuando |
+| Document | Read it when |
 | --- | --- |
-| [`../projects/_template/README.md`](../projects/_template/README.md) | Vas a empezar una pieza: la especificación que hay que rellenar antes de modelar |
+| [`../projects/_template/README.md`](../projects/_template/README.md) | You are going to start a part: the specification to fill in before modelling |
 
-## Probes — mediciones que decidieron algo
+## Probes — measurements that decided something
 
-| Documento | Léelo cuando |
+| Document | Read it when |
 | --- | --- |
-| [`probes/README.md`](probes/README.md) | Vas a medir algo o a cuestionar una decisión que se tomó con números |
+| [`probes/README.md`](probes/README.md) | You are going to measure something or question a decision that was taken with numbers |

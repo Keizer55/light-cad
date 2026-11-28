@@ -99,10 +99,6 @@ whether it fits. The repo holds the parts and also the evidence of how well that
 You bring the idea, the dimensions and the calipers. Claude writes the model, checks it and
 fixes it. **A part is done when it is printed and measured, not when the model looks right.**
 
-> Docs, code and commits are in English, but most of `docs/` and the part READMEs are still in
-> Spanish until they are translated. Section names below (`Impresiones`, `Iteraciones con IA`)
-> are the current literal headings in the part READMEs.
-
 ### Where everything goes
 
 Each part is a folder, `projects/<part>/`. Everything that is an *input* to the part (the
@@ -117,8 +113,8 @@ drawing, the dimensions) is in git; whatever is *generated* from it (STL, render
 | STL (slicer) and STEP (other CAD) | `projects/<part>/exports/` | no |
 | Renders Claude looks at (4 PNG) | `artifacts/renders/<part>/` | no |
 | Web catalog site | `artifacts/web/` | no |
-| Caliper measurements of the printed part | "Impresiones" table in the part README | yes |
-| Fixes made with AI | "Iteraciones con IA" table in the part README | yes |
+| Caliper measurements of the printed part | "Prints" table in the part README | yes |
+| Fixes made with AI | "AI iterations" table in the part README | yes |
 | Your printer's data (model, nozzle, materials, profile) | `docs/printer.md` | yes |
 | Print tolerances and clearances | `common/tolerances.py` | yes |
 | Raw measurement output and probe logs | `artifacts/` | no |
@@ -166,7 +162,7 @@ opening anything:
    compares it with the critical-dimensions table; the part's test (`tests/test_<part>.py`)
    asserts those dimensions from then on.
 
-If something is off, it fixes it and repeats. Each fix is logged in the "Iteraciones con IA"
+If something is off, it fixes it and repeats. Each fix is logged in the "AI iterations"
 table of the part README.
 
 #### 4. You review it and decide to print
@@ -188,7 +184,7 @@ Leaves the STL (for the slicer) and the STEP (to open in any CAD) in `projects\<
 #### 6. Measure with calipers and close
 
 Measure the critical dimensions on the printed part and give Claude the numbers. It logs them
-in the "Impresiones" table of the part README and fixes the model if something does not fit.
+in the "Prints" table of the part README and fixes the model if something does not fit.
 The part is done when it meets all its critical dimensions.
 
 > **Until phase 2 is done, fits may fail on the first try.** The clearances in

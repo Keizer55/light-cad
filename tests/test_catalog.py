@@ -59,7 +59,7 @@ def test_manifest_lists_real_pieces_and_skips_template(manifest):
 
 def test_manifest_piece_entry(manifest):
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
-    assert lamp["title"] == "Lámpara de triángulo truncado"
+    assert lamp["title"] == "Truncated-triangle lamp"
     assert lamp["description"]
     assert lamp["readme"]
     names = [block["name"] for block in lamp["blocks"]]
@@ -162,7 +162,8 @@ def test_site_copies_docs_and_piece_readme(site, manifest):
     assert "docs/status.md" in doc_paths
     assert "docs/probes/agent-render.md" in doc_paths
     assert all(not doc["path"].startswith("docs/docs/") for doc in manifest["docs"])
-    assert all(not doc["title"].startswith("Ficha del probe") for doc in manifest["docs"])
+    cards = ("Ficha del probe", "Probe card")
+    assert all(not doc["title"].startswith(cards) for doc in manifest["docs"])
     assert (site / "docs" / "status.md").is_file()
 
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")

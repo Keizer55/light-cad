@@ -1,59 +1,60 @@
-# <Nombre de la pieza>
+# <Part name>
 
-> <Una línea: qué es y dónde se usa.>
+> <One line: what it is and where it is used.>
 
 | | |
 | --- | --- |
-| **Estado** | 🔲 especificación · 🚧 modelando · 🖨️ impresa · ✅ en uso |
-| **Diseño** | IA (Claude + build123d) · a mano |
+| **Status** | 🔲 specification · 🚧 modelling · 🖨️ printed · ✅ in use |
+| **Design** | AI (Claude + build123d) · by hand |
 | **Script** | [`part.py`](part.py) |
 
-## Boceto
+## Sketch
 
-<Si la pieza parte de un dibujo o una foto: `boceto.jpg` en esta carpeta, y una línea con lo que
-muestra. Si no, borrar esta sección.>
+<If the part comes from a drawing or a photo: `boceto.jpg` in this folder, and a line saying what
+it shows. If not, delete this section.>
 
-## Especificación
+## Specification
 
-Se escribe **antes** del código. Es lo que se le da al LLM y lo que se mide con el calibre. Si
-hay boceto, sale de él; las medidas que el boceto no da se preguntan, no se suponen.
+Written **before** the code. It is what is given to the LLM and what is measured with the
+calipers. If there is a sketch, it comes from it; the measures the sketch does not give are asked
+for, not assumed.
 
-### Función
+### Function
 
-<Qué tiene que hacer la pieza, con qué otras piezas u objetos convive.>
+<What the part has to do, and which other parts or objects it lives with.>
 
-### Medidas críticas
+### Critical measures
 
-| Medida | Valor (mm) | Tolerancia (mm) | Por qué es crítica |
+| Measure | Value (mm) | Tolerance (mm) | Why it is critical |
 | --- | --- | --- | --- |
 | | | ± | |
 
-### Encajes
+### Fits
 
-| Con qué | Tipo | Holgura (`common/tolerances.py`) |
+| With what | Type | Clearance (`common/tolerances.py`) |
 | --- | --- | --- |
-| | presión · deslizante · libre | `CLEARANCE_…` |
+| | press · sliding · loose | `CLEARANCE_…` |
 
-### Impresión
+### Printing
 
 | | |
 | --- | --- |
 | **Material** | |
-| **Orientación** | <qué cara apoya en la cama> |
-| **Soportes** | sin soportes (preferible) · <dónde> |
-| **Tamaño máximo** | <volumen de la cama, de `docs/printer.md`> |
+| **Orientation** | <which face rests on the bed> |
+| **Supports** | no supports (preferable) · <where> |
+| **Maximum size** | <bed volume, from `docs/printer.md`> |
 
-## Impresiones
+## Prints
 
-| Fecha | Commit | Material | Medido | Resultado |
+| Date | Commit | Material | Measured | Result |
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-## Iteraciones con IA
+## AI iterations
 
-Registro para el probe `docs/probes/ai-cad-workflow.md`. Una fila por cada vez que hubo que
-corregir el script.
+Log for the probe `docs/probes/ai-cad-workflow.md`. One row each time the script had to be
+corrected.
 
-| # | Qué se pidió o corrigió | Qué estaba mal | Minutos humanos |
+| # | What was asked or corrected | What was wrong | Human minutes |
 | --- | --- | --- | --- |
 | 1 | | | |

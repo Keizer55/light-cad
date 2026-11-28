@@ -1,23 +1,24 @@
 # Probes
 
-Cada probe existe porque una decisión se discutió y se resolvió con números en lugar de con
-una opinión. Plantilla: [`_template.md`](_template.md).
+Each probe exists because a decision was discussed and settled with numbers instead of an
+opinion. Template: [`_template.md`](_template.md).
 
-| Probe | Pregunta | Veredicto | Léelo cuando |
+| Probe | Question | Verdict | Read it when |
 | --- | --- | --- | --- |
-| [`agent-render`](agent-render.md) | ¿Qué render deja a Claude ver bien la pieza? | ✅ adoptar: aristas proyectadas + Pillow (15/15 rasgos, 0 dependencias nuevas) | Vas a escribir o cambiar `scripts/render.py` |
-| [`fit-calibration`](fit-calibration.md) | ¿Qué holguras y sobredimensión de agujeros da mi impresora? | ⏳ abierto | Vas a tocar `common/tolerances.py` o un encaje falla |
-| [`ai-cad-workflow`](ai-cad-workflow.md) | ¿Con qué enfoque diseña mejor una IA mis piezas, frente a Fusion 360? | ⏳ abierto | Vas a diseñar una pieza con IA o a cambiar de lenguaje CAD |
+| [`agent-render`](agent-render.md) | Which render lets Claude see the part well? | ✅ adopt: projected edges + Pillow (15/15 features, 0 new dependencies) | You are going to write or change `scripts/render.py` |
+| [`fit-calibration`](fit-calibration.md) | What clearances and hole oversizing does my printer give? | ⏳ open | You are going to touch `common/tolerances.py` or a fit fails |
+| [`ai-cad-workflow`](ai-cad-workflow.md) | With which approach does an AI design my parts best, compared with Fusion 360? | ⏳ open | You are going to design a part with AI or change CAD language |
 
-**Veredicto**: ✅ adoptar · 🟡 condicional · ❌ descartar · ⏳ abierto.
+**Verdict**: ✅ adopt · 🟡 conditional · ❌ discard · ⏳ open.
 
-## Reglas
+## Rules
 
-- **El criterio de decisión se escribe antes de medir.** Si se escribe después, se dice.
-- **El harness se commitea** (`scripts/probes/<slug>.py`) y su docstring enlaza este documento.
-  La salida cruda va a `artifacts/probes/<slug>/` y no entra en git: se reproduce con la semilla.
-- **Una corrección no borra**: se pone un banner `🛑 CORRECCIÓN (fecha)` arriba y se enlaza la
-  medición buena.
-- **Hipótesis aparte**: lo que explica un resultado sin haberlo medido va en su sección, con lo
-  que lo refutaría.
-- **El frontmatter manda**: si cambia el veredicto, se cambia arriba y en esta tabla.
+- **The decision criterion is written before measuring.** If it is written afterwards, say so.
+- **The harness is committed** (`scripts/probes/<slug>.py`) and its docstring links this document.
+  The raw output goes to `artifacts/probes/<slug>/` and does not enter git: it is reproduced with
+  the seed.
+- **A correction does not delete**: a `🛑 CORRECCIÓN (date)` banner is put at the top and the
+  good measurement is linked.
+- **Hypotheses apart**: what explains a result without having measured it goes in its own
+  section, with what would refute it.
+- **The front matter rules**: if the verdict changes, it is changed at the top and in this table.

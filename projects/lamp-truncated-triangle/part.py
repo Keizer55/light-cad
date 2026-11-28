@@ -25,7 +25,7 @@ from common.tolerances import CLEARANCE_PRESS, MIN_WALL, hole_diameter
 LONG_SIDE = 110.0  # mm, lado largo de la planta (los tres lados sin cortar)
 CORNER_CUT = 30.0  # mm, lado de cada esquina cortada
 
-# Lo que va dentro, medido con regla (boceto del 2026-10-26, README "Bombilla enroscada").
+# Lo que va dentro, medido con regla (boceto del 2026-10-26, README "Bulb screwed into the socket").
 SOCKET_LENGTH = 60.0  # mm, cuerpo del casquillo, de la boca a la cúpula
 SOCKET_DIAMETER = 40.0  # mm, cuerpo del casquillo
 BULB_OUT = 90.0  # mm, bombilla fuera del casquillo, enroscada

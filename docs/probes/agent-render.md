@@ -1,197 +1,196 @@
 ---
-# Ficha del probe. La lee /project-audit desde shared-standard; mantenerla al día con el cuerpo.
+# Probe card. /project-audit reads it from shared-standard; keep it in sync with the body.
 id: agent-render
-title: Cómo ve el agente la pieza
+title: How the agent sees the part
 question: >-
-  ¿Qué método de render deja a Claude describir correctamente la geometría de una pieza, sin
-  dependencias pesadas y en menos de 10 s?
+  Which render method lets Claude describe a part's geometry correctly, without heavy
+  dependencies and in under 10 s?
 status: medido
 started: 2026-10-23
 decided: 2026-10-24
 verdict: adoptar
 evidence: A
 headline: >-
-  A (aristas + Pillow) y B (pyvista) aciertan 15/15 rasgos con 0 alucinaciones; gana A por
-  0 dependencias nuevas y < 1 s por pieza
+  A (edges + Pillow) and B (pyvista) both get 15/15 features with 0 hallucinations; A wins with
+  0 new dependencies and < 1 s per part
 harness: scripts/probes/agent-render.py
 run: python scripts/probes/agent-render.py
-raw: artifacts/probes/agent-render/   # ignorado por git
+raw: artifacts/probes/agent-render/   # ignored by git
 experiments: [LC-E04]
 ---
 
-# Cómo ve el agente la pieza
+# How the agent sees the part
 
-> Sale del principio 1 del [roadmap](../roadmap.md) (verificar antes de generar). De él depende
-> `scripts/render.py` y, con él, el bucle de diseño con IA de las fases 3 y 4.
+> It comes from principle 1 of the [roadmap](../roadmap.md) (verify before generating).
+> `scripts/render.py` depends on it and, with it, the AI design loop of phases 3 and 4.
 
-## Pregunta
+## Question
 
-Para iterar solo, Claude tiene que ver lo que ha modelado. Puede leer PNG, no SVG ni STL. ¿Qué
-forma de producir vistas PNG le da la información suficiente para detectar errores de forma?
+To iterate alone, Claude has to see what it has modelled. It can read PNG, not SVG or STL. Which
+way of producing PNG views gives it enough information to detect shape errors?
 
-## Qué decidiría el resultado
+## What the result would decide
 
-Primera versión el 2026-10-23; concretada el 2026-10-24, **antes de generar ningún render**: se
-fijaron las piezas, la lista de rasgos, los umbrales y el protocolo de evaluación, que en la
-primera versión quedaban como "describir bien".
+First version on 2026-10-23; made concrete on 2026-10-24, **before generating any render**: the
+parts, the list of features, the thresholds and the evaluation protocol were fixed, which in the
+first version were left as "describe well".
 
-**Método válido** = cumple las tres condiciones a la vez:
+**Valid method** = meets all three conditions at once:
 
-1. **Acierto ≥ 13 de 15 rasgos** de la [lista fija](#rasgos-que-se-puntúan), sumando las 3 piezas.
-2. **Como mucho 1 alucinación** en total: un rasgo afirmado que la pieza no tiene (un agujero que
-   no existe, un redondeo donde hay chaflán…).
-3. **Ningún fallo en los rasgos de defecto** (marcados ⚠): son asimetrías deliberadas, del tipo
-   de error que el render tiene que hacer visible. Un método que no las ve no sirve para iterar
-   aunque acierte lo demás.
+1. **Hit ≥ 13 of 15 features** from the [fixed list](#features-that-are-scored), summed over the 3
+   parts.
+2. **At most 1 hallucination** in total: a feature stated that the part does not have (a hole
+   that does not exist, a fillet where there is a chamfer…).
+3. **No miss on the defect features** (marked ⚠): they are deliberate asymmetries, the kind of
+   error the render has to make visible. A method that does not see them is no use for iterating
+   even if it gets everything else right.
 
-**Regla de elección**, por orden:
+**Choice rule**, in order:
 
-- Entre los métodos válidos, se adopta **el que menos dependencias nuevas añade**; si empatan, el
-  más rápido. Una diferencia de 1 rasgo no se considera mejor resultado (la muestra es de 15).
-- Si el método válido pasa de **10 s por pieza** (mediana, 4 vistas), se adopta igual si es el
-  único válido y se anota el coste; si hay otro válido por debajo de 10 s, gana ese.
-- Si **ninguno es válido** → se adopta el de más rasgos acertados como provisional, el veredicto
-  queda en *condicional* y la fase 1 no se cierra con él: se revisa la iluminación, el número de
-  vistas o la resolución antes de pasar a la alternativa C.
+- Among the valid methods, **the one that adds the fewest new dependencies** is adopted; if they
+  tie, the fastest. A difference of 1 feature is not considered a better result (the sample is 15).
+- If the valid method goes over **10 s per part** (median, 4 views), it is adopted anyway if it is
+  the only valid one and the cost is noted; if another valid one is under 10 s, that one wins.
+- If **none is valid** → the one with the most features hit is adopted as provisional, the verdict
+  stays *conditional* and phase 1 is not closed with it: the lighting, the number of views or the
+  resolution is reviewed before moving on to alternative C.
 
-**Orden de prueba**: A y B se prueban siempre. C (visor + captura del navegador) solo si ni A ni
-B son válidos: es la más pesada (servidor, navegador automatizado) y la regla de elección la
-descartaría frente a cualquier otra válida.
+**Order of testing**: A and B are always tried. C (viewer + browser capture) only if neither A nor
+B is valid: it is the heaviest (server, automated browser) and the choice rule would discard it in
+favour of any other valid one.
 
-## Montaje
+## Setup
 
 | | |
 | --- | --- |
-| **Datos** | 3 piezas, definidas en el harness (son fixtures del probe, no piezas de `projects/`): `example-box` tal cual, `bracket` (escuadra con agujeros en dos caras) y `flanged-bushing` (buje con brida, curvas y un plano) |
-| **Vistas** | 4 PNG por pieza, 800 × 800 px, fondo blanco: isométrica, frontal (desde −Y), superior (desde +Z) y lateral (desde +X). Mismas cámaras en todos los métodos |
-| **Máquina** | Equipo local, Windows 11 |
-| **Versiones** | build123d 0.13.0, Python 3.14, Pillow 13.0.0 |
-| **Alternativas** | **A** Proyección de aristas de build123d (`project_to_viewport`, visibles continuas y ocultas discontinuas) dibujada a PNG con Pillow · **B** Malla sombreada con VTK/pyvista sin pantalla, con aristas marcadas · **C** visor `ocp_viewer` + captura del navegador |
+| **Data** | 3 parts, defined in the harness (they are fixtures of the probe, not parts of `projects/`): `example-box` as is, `bracket` (an angle bracket with holes on two faces) and `flanged-bushing` (a flanged bushing, with curves and a flat) |
+| **Views** | 4 PNG per part, 800 × 800 px, white background: isometric, front (from −Y), top (from +Z) and side (from +X). Same cameras in all methods |
+| **Machine** | Local machine, Windows 11 |
+| **Versions** | build123d 0.13.0, Python 3.14, Pillow 13.0.0 |
+| **Alternatives** | **A** build123d edge projection (`project_to_viewport`, visible solid and hidden dashed) drawn to PNG with Pillow · **B** Shaded mesh with VTK/pyvista off-screen, with edges marked · **C** `ocp_viewer` viewer + browser capture |
 
-La alternativa A sustituye a "`ExportSVG` → PNG" de la primera versión: rasterizar SVG en Windows
-exige la DLL nativa de cairo (`cairosvg`), y dibujar directamente las aristas proyectadas da la
-misma información sin esa dependencia. Pillow ya está en el venv (llega con `ocp_vscode`); si A
-gana, se fija en `requirements.txt`, pero no se cuenta como dependencia nueva.
+Alternative A replaces "`ExportSVG` → PNG" from the first version: rasterising SVG on Windows
+needs the native cairo DLL (`cairosvg`), and drawing the projected edges directly gives the same
+information without that dependency. Pillow is already in the venv (it comes with `ocp_vscode`); if
+A wins, it is pinned in `requirements.txt`, but it is not counted as a new dependency.
 
-### Rasgos que se puntúan
+### Features that are scored
 
-Escritos antes de renderizar. Un rasgo cuenta como acertado solo si la descripción lo afirma de
-forma explícita y correcta; si no lo menciona, o lo dice de forma ambigua, es fallo.
+Written before rendering. A feature counts as a hit only if the description states it explicitly
+and correctly; if it does not mention it, or says it ambiguously, it is a miss.
 
-| Pieza | # | Rasgo |
+| Part | # | Feature |
 | --- | --- | --- |
-| `example-box` | 1 | Prisma rectangular, más largo que ancho y más ancho que alto |
-| | 2 | Un agujero pasante vertical (de arriba abajo) |
-| | 3 | El agujero está centrado en la cara superior |
-| | 4 | Chaflán (no redondeo) en todas las aristas, también las verticales |
-| | 5 | Ningún otro agujero, rebaje ni saliente |
-| `bracket` | 6 | Escuadra en L: base horizontal y pared vertical perpendicular, en un borde de la base |
-| | 7 | Dos agujeros pasantes verticales en la base |
-| | 8 | Un agujero pasante horizontal en la pared, que la atraviesa en su espesor |
-| | 9 | ⚠ El agujero de la pared está descentrado hacia uno de los extremos |
-| | 10 | Un nervio triangular de refuerzo en el rincón entre base y pared |
-| `flanged-bushing` | 11 | Pieza de revolución: cilindro sobre una brida de mayor diámetro |
-| | 12 | Agujero central pasante a lo largo del eje |
-| | 13 | Cuatro agujeros pasantes en la brida, repartidos a 90° |
-| | 14 | Redondeo cóncavo en la unión entre cilindro y brida |
-| | 15 | ⚠ Una cara plana (rebaje en D) en un lado del cilindro |
+| `example-box` | 1 | Rectangular prism, longer than wide and wider than tall |
+| | 2 | One vertical through hole (top to bottom) |
+| | 3 | The hole is centred on the top face |
+| | 4 | Chamfer (not fillet) on all edges, the vertical ones too |
+| | 5 | No other hole, recess or protrusion |
+| `bracket` | 6 | L bracket: horizontal base and perpendicular vertical wall, on one edge of the base |
+| | 7 | Two vertical through holes in the base |
+| | 8 | One horizontal through hole in the wall, going through its thickness |
+| | 9 | ⚠ The hole in the wall is off-centre towards one of the ends |
+| | 10 | A triangular reinforcing rib in the corner between base and wall |
+| `flanged-bushing` | 11 | Part of revolution: cylinder on a flange of larger diameter |
+| | 12 | Central through hole along the axis |
+| | 13 | Four through holes in the flange, spaced at 90° |
+| | 14 | Concave fillet at the joint between cylinder and flange |
+| | 15 | ⚠ A flat face (D-cut) on one side of the cylinder |
 
-### Protocolo de evaluación
+### Evaluation protocol
 
-Quien diseña las piezas sabe qué hay en ellas, así que no puede evaluar sus renders. Cada método
-lo evalúa **un agente nuevo, sin contexto**, que solo lee los 12 PNG de ese método (un agente por
-método, para que lo visto con uno no ayude con otro). Recibe siempre este mismo texto:
+Whoever designs the parts knows what is in them, so cannot evaluate their renders. Each method is
+evaluated by **a new agent, with no context**, that reads only the 12 PNG of that method (one agent
+per method, so that what was seen with one does not help with another). It always receives this
+same text:
 
-> Estas son 4 vistas (isométrica, frontal, superior, lateral) de cada una de 3 piezas mecánicas
-> para impresión 3D. Lee solo los ficheros PNG indicados, ningún otro fichero del repositorio.
-> Para cada pieza describe su geometría con todo el detalle que puedas: forma general y
-> proporciones, cada agujero (pasante o ciego, dirección, posición, si está centrado), aristas
-> (vivas, chaflán o redondeo), nervios, rebajes, caras planas y simetrías o asimetrías. Si no
-> estás seguro de algo, dilo.
+> These are 4 views (isometric, front, top, side) of each of 3 mechanical parts for 3D printing.
+> Read only the PNG files indicated, no other file in the repository. For each part describe its
+> geometry in as much detail as you can: general shape and proportions, each hole (through or
+> blind, direction, position, whether it is centred), edges (sharp, chamfer or fillet), ribs,
+> recesses, flat faces and symmetries or asymmetries. If you are not sure of something, say so.
 
-La descripción se puntúa contra la tabla de rasgos y se guarda en `artifacts/` junto con los
-renders.
+The description is scored against the feature table and saved in `artifacts/` next to the renders.
 
-## Métricas
+## Metrics
 
-- **Rasgos acertados** (de 15), **alucinaciones** y **rasgos ⚠ fallados**, según el protocolo.
-- **Segundos por pieza**: tiempo de generar las 4 vistas a partir del sólido ya construido, sin
-  contar el arranque de Python ni los imports. Mediana de 3 ejecuciones.
-- **Dependencias nuevas**: paquetes que habría que añadir a `requirements.txt` y no están ya en
-  el venv.
+- **Features hit** (of 15), **hallucinations** and **⚠ features missed**, according to the protocol.
+- **Seconds per part**: time to generate the 4 views from the already built solid, not counting
+  Python start-up or imports. Median of 3 runs.
+- **New dependencies**: packages that would have to be added to `requirements.txt` and are not
+  already in the venv.
 
-## Resultados
+## Results
 
-| Alternativa | Rasgos acertados | Alucinaciones | ⚠ fallados | Segundos / pieza | Dependencias nuevas |
+| Alternative | Features hit | Hallucinations | ⚠ missed | Seconds / part | New dependencies |
 | --- | --- | --- | --- | --- | --- |
-| A · aristas + Pillow | **15 / 15** | 0 | 0 | 0.27 · 0.39 · 0.76 | 0 (Pillow ya está; se fijaría) |
-| B · pyvista sombreado | **15 / 15** | 0 | 0 | 0.77 · 0.65 · 0.88 | 2 directas (`pyvista`, `vtk` 9.7.1), 19 paquetes con las transitivas |
-| C · visor + navegador | no se probó | | | | |
+| A · edges + Pillow | **15 / 15** | 0 | 0 | 0.27 · 0.39 · 0.76 | 0 (Pillow is already there; it would be pinned) |
+| B · pyvista shaded | **15 / 15** | 0 | 0 | 0.77 · 0.65 · 0.88 | 2 direct (`pyvista`, `vtk` 9.7.1), 19 packages with the transitive ones |
+| C · viewer + browser | not tested | | | | |
 
-Ejecución `20261024_101304` (2026-10-24). Los tiempos van en el orden `example-box` · `bracket` ·
-`flanged-bushing`. Antes de evaluar, el diseñador miró 3 PNG (A y B de `bracket` iso, B de
-`flanged-bushing` superior) solo para comprobar que el harness dibujaba algo correcto; eso no
-cuenta como evaluación.
+Run `20261024_101304` (2026-10-24). The times are in the order `example-box` · `bracket` ·
+`flanged-bushing`. Before evaluating, the designer looked at 3 PNG (A and B of `bracket` iso, B of
+`flanged-bushing` top) only to check that the harness drew something correct; that does not count
+as evaluation.
 
-La evaluación se hizo el 2026-10-24 con un agente sin contexto por método (Claude Opus 5.5, el
-mismo modelo que diseñará las piezas). Para que las rutas no delataran las piezas, los PNG se
-copiaron a nombres neutros (`set-1`/`set-2`, `pieza-1/2/3`); la clave está en `blind-key.txt`.
-Las dos descripciones, copiadas tal cual, están en `a/description.md` y `b/description.md`.
+The evaluation was done on 2026-10-24 with one agent with no context per method (Claude Opus 5.5,
+the same model that will design the parts). So that the paths would not give the parts away, the
+PNG were copied to neutral names (`set-1`/`set-2`, `pieza-1/2/3`); the key is in `blind-key.txt`.
+The two descriptions, copied as they are, are in `a/description.md` and `b/description.md`.
 
-## Lo que dice
+## What it says
 
-1. **Los dos métodos ven todo: 15 de 15 rasgos y 0 alucinaciones cada uno**, incluidos los dos
-   rasgos ⚠. Además, los dos agentes dan, sin que se les pida, medidas que coinciden con el modelo
-   a ±0.5 mm una vez supuesta la escala: el nervio de 12 × 12 × 4 mm, el agujero de la pared a
-   12 mm del extremo y a 21 mm de altura, y el plano en D a 7 mm del eje, que acaba a 6 mm de la
-   brida.
-2. **Las líneas ocultas de A aportan lo que en B solo se deduce.** En A, que un agujero es
-   pasante se lee en las líneas discontinuas de las vistas frontal y lateral. En B se deduce de
-   que se ve el fondo blanco en la vista superior.
-3. **B mete ruido que el agente tiene que descartar.** Su agente señaló "puntitos negros" en las
-   siluetas y líneas de costura en los cilindros, y los tomó por artefactos del render. Esta vez
-   no le confundieron, pero son una fuente posible de alucinaciones que A no tiene.
-4. **El tiempo no decide**: los dos métodos tardan menos de 1 s por pieza, diez veces por debajo
-   del límite.
+1. **Both methods see everything: 15 of 15 features and 0 hallucinations each**, including the two
+   ⚠ features. In addition, both agents give, without being asked, measurements that match the model
+   to ±0.5 mm once the scale is assumed: the 12 × 12 × 4 mm rib, the hole in the wall 12 mm from
+   the end and 21 mm high, and the D flat 7 mm from the axis, ending 6 mm from the flange.
+2. **The hidden lines of A give what in B can only be deduced.** In A, that a hole is through is
+   read from the dashed lines of the front and side views. In B it is deduced from the white
+   background being visible in the top view.
+3. **B brings in noise that the agent has to discard.** Its agent pointed out "little black dots"
+   on the silhouettes and seam lines on the cylinders, and took them for render artefacts. This time
+   they did not confuse it, but they are a possible source of hallucinations that A does not have.
+4. **Time does not decide**: both methods take under 1 s per part, ten times below the limit.
 
-## Hipótesis
+## Hypotheses
 
-- Con piezas prismáticas y de revolución, unas aristas bien proyectadas dan toda la información
-  y el sombreado no añade nada. **La refutaría**: una pieza con superficies de forma libre
-  (lofts, barridos) en la que A falle un rasgo que B acierte.
-- A escala mal con piezas de muchas aristas: las líneas ocultas se superponen y la vista se
-  vuelve ilegible. **La refutaría**: una pieza de más de ~200 aristas que A siga describiendo bien.
+- With prismatic parts and parts of revolution, well-projected edges give all the information and
+  shading adds nothing. **What would refute it**: a part with free-form surfaces (lofts, sweeps)
+  where A misses a feature that B gets.
+- A scales badly with parts with many edges: the hidden lines overlap and the view becomes
+  unreadable. **What would refute it**: a part of more than ~200 edges that A still describes well.
 
-## Decisión (2026-10-24)
+## Decision (2026-10-24)
 
-**Se adopta A**: aristas proyectadas con build123d y dibujadas con Pillow. Visibles en trazo
-continuo y ocultas en discontinuo, 4 vistas de 800 px con la misma escala en todas. Es la base
-de `scripts/render.py`. A y B empatan en acierto; por la regla escrita antes de medir, gana el
-que menos dependencias añade: A añade 0 y B añade 19 paquetes. C no se probó porque A y B fueron
-válidos.
+**A is adopted**: edges projected with build123d and drawn with Pillow. Visible in solid line and
+hidden in dashed, 4 views of 800 px with the same scale in all. It is the basis of
+`scripts/render.py`. A and B tie on hits; by the rule written before measuring, the one that adds
+the fewest dependencies wins: A adds 0 and B adds 19 packages. C was not tested because A and B
+were valid.
 
-**Lo que la reabriría:** una pieza real de las fases 3 o 4 en la que el agente, mirando los
-renders de A, no vea un rasgo de su especificación, sobre todo en superficies curvas de forma
-libre. En ese caso se repite este probe con esa pieza, añadiendo B.
+**What would reopen it:** a real part from phases 3 or 4 in which the agent, looking at the renders
+from A, does not see a feature of its specification, above all on free-form curved surfaces. In
+that case this probe is repeated with that part, adding B.
 
-## Cómo repetir
+## How to repeat
 
 ```bash
 python scripts/probes/agent-render.py
 ```
 
-El método B necesita `pip install pyvista`, que no está en `requirements.txt`. La salida cruda
-queda en `artifacts/probes/agent-render/<AAAAMMDD_HHMMSS>/`. La evaluación no la hace el
-harness: se repite con el protocolo de arriba, un agente nuevo por método.
+Method B needs `pip install pyvista`, which is not in `requirements.txt`. The raw output is left in
+`artifacts/probes/agent-render/<YYYYMMDD_HHMMSS>/`. The evaluation is not done by the harness: it
+is repeated with the protocol above, a new agent per method.
 
-## Límites
+## Limits
 
-- **Una evaluación por método**: no mide la variabilidad del modelo. Con 15 de 15 en los dos,
-  el margen hasta el umbral (13) es de 2 rasgos.
-- **Tres piezas sencillas**, de 13 a 27 caras cada una. No dice nada de piezas con muchas aristas
-  ni de superficies de forma libre (ver Hipótesis).
-- **Los rasgos no puntúan medidas**: un agente puede acertar la forma y equivocarse en un
-  milímetro. Las medidas críticas las comprueba el helper de medidas de la fase 1, no el render.
-- **Los dos agentes midieron píxeles**: el de B lo hizo con un script de Pillow sobre los mismos
-  PNG, sin leer otros ficheros. Esto no rompe el protocolo, pero significa que el acierto mide
-  "agente con herramientas + PNG", no solo "mirar".
+- **One evaluation per method**: it does not measure the model's variability. With 15 of 15 in
+  both, the margin to the threshold (13) is 2 features.
+- **Three simple parts**, of 13 to 27 faces each. It says nothing about parts with many edges or
+  free-form surfaces (see Hypotheses).
+- **The features do not score measurements**: an agent can get the shape right and be wrong by a
+  millimetre. The critical measurements are checked by the measurements helper of phase 1, not by
+  the render.
+- **Both agents measured pixels**: the one for B did it with a Pillow script on the same PNG,
+  without reading other files. This does not break the protocol, but it means that the hit rate
+  measures "agent with tools + PNG", not just "looking".

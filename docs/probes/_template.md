@@ -1,85 +1,85 @@
 ---
-# Ficha del probe. La lee /project-audit desde shared-standard; mantenerla al día con el cuerpo.
-id: <slug>                      # = nombre del fichero sin .md
-title: <Título corto>
+# Probe card. /project-audit reads it from shared-standard; keep it in sync with the body.
+id: <slug>                      # = file name without .md
+title: <Short title>
 question: >-
-  <La pregunta, en una frase que se pueda contestar con un número o un sí/no>
+  <The question, in one sentence that can be answered with a number or a yes/no>
 status: por-medir               # por-medir | en-curso | medido | descartado
-started: AAAA-MM-DD
-decided:                        # AAAA-MM-DD cuando hay decisión
+started: YYYY-MM-DD
+decided:                        # YYYY-MM-DD when there is a decision
 verdict: abierto                # adoptar | condicional | descartar | abierto
-evidence:                       # A medido · B observado · C criterio
+evidence:                       # A measured · B observed · C criterion
 headline: >-
-  <La cifra que resume el resultado, p. ej. "0 vs 15 cifras erróneas de 65">
+  <The figure that sums up the result, e.g. "0 vs 15 wrong figures out of 65">
 harness: scripts/probes/<slug>.py
 run: python scripts/probes/<slug>.py --seed 42
-raw: artifacts/probes/<slug>/   # ignorado por git
-experiments: []                 # IDs de la ficha de shared-standard, p. ej. [XX-E03]
+raw: artifacts/probes/<slug>/   # ignored by git
+experiments: []                 # IDs from the shared-standard card, e.g. [XX-E03]
 ---
 
-# <Título>
+# <Title>
 
-> <Una línea: de qué plan o decisión sale este probe, y qué depende de él.>
-> Todo lo de aquí sale de ejecutar el harness; nada viene de la ficha de un modelo.
+> <One line: which plan or decision this probe comes from, and what depends on it.>
+> Everything here comes from running the harness; nothing comes from a model's card.
 
-<!-- Si una medición posterior invalida algo, poner arriba del todo:
-> 🛑 **CORRECCIÓN (AAAA-MM-DD)**: <qué estaba mal y dónde está la cifra buena>.
+<!-- If a later measurement invalidates something, put at the very top:
+> 🛑 **CORRECCIÓN (YYYY-MM-DD)**: <what was wrong and where the good figure is>.
 -->
 
-## Pregunta
+## Question
 
-<Qué se quiere saber y por qué importa ahora.>
+<What you want to know and why it matters now.>
 
-## Qué decidiría el resultado
+## What the result would decide
 
-<!-- Escrito ANTES de medir. Si se rellena después, decirlo. -->
+<!-- Written BEFORE measuring. If it is filled in afterwards, say so. -->
 
-- Si <condición medible> → <decisión>.
-- Si <otra condición> → <otra decisión>.
+- If <measurable condition> → <decision>.
+- If <another condition> → <another decision>.
 
-## Montaje
+## Setup
 
 | | |
 | --- | --- |
-| **Datos** | <muestra, tamaño, cómo se eligió, qué se reservó> |
-| **Máquina** | <CPU/GPU, RAM> |
-| **Versiones** | <librerías, modelos, cuantización> |
-| **Alternativas** | <qué se compara> |
+| **Data** | <sample, size, how it was chosen, what was held out> |
+| **Machine** | <CPU/GPU, RAM> |
+| **Versions** | <libraries, models, quantisation> |
+| **Alternatives** | <what is compared> |
 
-## Métricas
+## Metrics
 
-<Qué se mide y por qué esa métrica responde a la pregunta.>
+<What is measured and why that metric answers the question.>
 
-## Resultados
+## Results
 
-| Alternativa | <métrica> | <métrica> | Coste / tiempo |
+| Alternative | <metric> | <metric> | Cost / time |
 | --- | --- | --- | --- |
 | | | | |
 
-## Lo que dice
+## What it says
 
-1. <Hallazgo, con su número.>
+1. <Finding, with its number.>
 
-## Hipótesis
+## Hypotheses
 
-<!-- Explicaciones, no mediciones. Cada una con lo que la refutaría. -->
+<!-- Explanations, not measurements. Each one with what would refute it. -->
 
-- <Hipótesis>. La refutaría: <medición>.
+- <Hypothesis>. What would refute it: <measurement>.
 
-## Decisión (AAAA-MM-DD)
+## Decision (YYYY-MM-DD)
 
-<Qué se decidió y qué alternativa quedó fuera.>
+<What was decided and which alternative was left out.>
 
-**Lo que la reabriría:** <condición concreta>.
+**What would reopen it:** <specific condition>.
 
-## Cómo repetir
+## How to repeat
 
 ```bash
-<comando exacto, con semilla>
+<exact command, with seed>
 ```
 
-La salida cruda queda en `artifacts/probes/<slug>/<AAAAMMDD_HHMMSS>/`.
+The raw output is left in `artifacts/probes/<slug>/<YYYYMMDD_HHMMSS>/`.
 
-## Límites
+## Limits
 
-- <Lo que esta medición no contesta.>
+- <What this measurement does not answer.>

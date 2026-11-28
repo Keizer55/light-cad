@@ -13,12 +13,12 @@ def modelled(part, lamp):
     wall = (0.4 * part.LONG_SIDE, -part.face_normal_offset() + part.WALL / 2, 0)
     return {
         # El reborde del inferior sobresale por arriba y el del superior por abajo.
-        "Altura bloque inferior": lambda: measure.extent(blocks["bottom"], "Z", at=wall).trimmed(
+        "Bottom block height": lambda: measure.extent(blocks["bottom"], "Z", at=wall).trimmed(
             end=part.LIP_HEIGHT
         ),
-        "Altura bloque central": lambda: measure.extent(blocks["middle"], "Z", at=wall),
-        "Altura bloque superior": lambda: measure.extent(blocks["top"], "Z", at=wall).trimmed(
+        "Middle block height": lambda: measure.extent(blocks["middle"], "Z", at=wall),
+        "Top block height": lambda: measure.extent(blocks["top"], "Z", at=wall).trimmed(
             start=part.LIP_HEIGHT
         ),
-        "Altura total": lambda: measure.extent(lamp, "Z", at=wall),
+        "Total height": lambda: measure.extent(lamp, "Z", at=wall),
     }

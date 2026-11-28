@@ -1,226 +1,228 @@
-# Lámpara de triángulo truncado
+# Truncated-triangle lamp
 
-> Lámpara de sobremesa en tres bloques apilados, con un casquillo E27 de cable dentro. El
-> cuerpo central es de PLA translúcido para que se vea la luz.
+> Table lamp in three stacked blocks, with an E27 socket on a cable inside. The middle body is
+> translucent PLA so that the light shows.
 
 | | |
 | --- | --- |
-| **Estado** | 🚧 modelo v2 hecho el 2026-10-26 (placa más baja, planta más ancha y medidas de la bombilla de tu boceto; construye y pasa los tests); pendiente de tu revisión y de imprimir. El v1 del 2026-10-25 queda en el historial de git |
-| **Diseño** | IA (Claude + build123d) |
+| **Status** | 🚧 model v2 made on 2026-10-26 (lower plate, wider footprint and the bulb measures from your sketch; it builds and passes the tests); pending your review and printing. The v1 of 2026-10-25 stays in the git history |
+| **Design** | AI (Claude + build123d) |
 | **Script** | [`part.py`](part.py) |
 
-## Boceto
+## Sketch
 
-[`boceto.jpg`](boceto.jpg): dibujo a mano con la lámpara en tres bloques (5 + 10 + 5 cm), el cable
-saliendo por el bloque inferior y la planta, un triángulo equilátero truncado.
+[`boceto.jpg`](boceto.jpg): hand drawing with the lamp in three blocks (5 + 10 + 5 cm), the cable
+coming out of the bottom block and the footprint, a truncated equilateral triangle.
 
-Fotos del casquillo real, que es lo que hay que sujetar:
+Photos of the real socket, which is what has to be held:
 
-- [`foto-casquillo-rosca.jpg`](foto-casquillo-rosca.jpg): el casquillo con su rosca fina en el
-  extremo del cable y la tuerca moleteada que se enrosca en ella.
-- [`foto-casquillo-regla.jpg`](foto-casquillo-regla.jpg): el casquillo junto a una regla.
-- [`foto-bombilla-casquillo-regla.jpg`](foto-bombilla-casquillo-regla.jpg) (2026-10-26): la bombilla
-  ya enroscada en el casquillo, junto a una regla.
-- [`boceto-bombilla-casquillo-cotas.jpg`](boceto-bombilla-casquillo-cotas.jpg) (2026-10-26): tus cotas
-  de esa misma pieza: bombilla 9 cm, casquillo 6 cm, tuerca 2 cm, casquillo de 4 cm de diámetro y
-  el globo de la bombilla con una cota vertical que se lee "6 cm".
-- [`foto-casquillo-anuncio-modelos.avif`](foto-casquillo-anuncio-modelos.avif), [`foto-casquillo-anuncio-cotas.avif`](foto-casquillo-anuncio-cotas.avif) y
-  [`foto-casquillo-anuncio-ficha.png`](foto-casquillo-anuncio-ficha.png): fotos y ficha del anuncio (E27 sin bombilla, cable de 180 cm).
+- [`foto-casquillo-rosca.jpg`](foto-casquillo-rosca.jpg): the socket with its fine thread at the
+  end of the cable and the knurled nut that screws onto it.
+- [`foto-casquillo-regla.jpg`](foto-casquillo-regla.jpg): the socket next to a ruler.
+- [`foto-bombilla-casquillo-regla.jpg`](foto-bombilla-casquillo-regla.jpg) (2026-10-26): the bulb
+  already screwed into the socket, next to a ruler.
+- [`boceto-bombilla-casquillo-cotas.jpg`](boceto-bombilla-casquillo-cotas.jpg) (2026-10-26): your
+  dimensions of that same piece: bulb 9 cm, socket 6 cm, nut 2 cm, socket 4 cm in diameter and
+  the globe of the bulb with a vertical dimension that reads "6 cm".
+- [`foto-casquillo-anuncio-modelos.avif`](foto-casquillo-anuncio-modelos.avif), [`foto-casquillo-anuncio-cotas.avif`](foto-casquillo-anuncio-cotas.avif) and
+  [`foto-casquillo-anuncio-ficha.png`](foto-casquillo-anuncio-ficha.png): photos and data sheet from the listing (E27 without bulb, 180 cm cable).
 
-Leyenda del estado de cada dato: ✅ lo has dado tú, está en el boceto o se ve en tus fotos ·
-⚠️ sale del anuncio, de una foto o de una estimación, y no está medido con calibre · ❓ falta.
+Key to the status of each datum: ✅ you gave it, it is in the sketch or can be seen in your photos ·
+⚠️ it comes from the listing, a photo or an estimate, and is not measured with calipers · ❓ missing.
 
-## Especificación
+## Specification
 
-### Función
+### Function
 
-Tres bloques que se apilan. El **inferior** sujeta el casquillo E27 y deja salir el cable. El
-**central** rodea la bombilla y es translúcido. El **superior** cierra la lámpara y deja salir el
-calor por ranuras. Se enciende con el interruptor del cable.
+Three blocks that stack. The **bottom** one holds the E27 socket and lets the cable out. The
+**middle** one surrounds the bulb and is translucent. The **top** one closes the lamp and lets the
+heat out through slots. It is switched on with the switch on the cable.
 
-### Medidas críticas
+### Critical measures
 
-| Medida | Valor (mm) | Tolerancia (mm) | Por qué es crítica | Estado |
+| Measure | Value (mm) | Tolerance (mm) | Why it is critical | Status |
 | --- | --- | --- | --- | --- |
-| Altura bloque inferior | 98 (placa a 38 + casquillo escondido 60) | ± 0,5 (propuesta) | La carcasa esconde el casquillo; bajo la placa, el hueco de la tuerca | ❓ propuesta mía (el boceto decía 50) |
-| Altura bloque central | 102 (bombilla 90 + 12 de aire) | ± 0,5 (propuesta) | La bombilla entera queda dentro del bloque translúcido | ❓ propuesta mía (el boceto decía 100) |
-| Altura bloque superior | 50 | ± 0,5 (propuesta) | Cierra la lámpara y lleva las ranuras | ✅ boceto |
-| Altura total | 250 | | Suma de los tres bloques | ⚠️ depende de la bombilla y el casquillo |
-| Lado largo de la planta (×3) | 110 (el boceto decía 90; el v1, 100) | ± 0,5 (propuesta) | Más separación entre la bombilla y la pared | ✅ tú ("más ancha"), ❓ valor propuesta mía |
-| Lado del corte de cada esquina (×3) | 30 | ± 0,5 (propuesta) | Forma de la planta | ✅ tú |
-| Pared de los bloques | 2 | | Aguanta la pared y deja pasar luz en el bloque translúcido | ✅ tú |
-| Rosca del casquillo, la que atraviesa la placa | Ø 10 | agujero a `hole_diameter(10)` = 10,3 | El casquillo queda pinzado entre su cuerpo y la tuerca | ✅ tú, ✅ foto |
-| Tuerca moleteada, diámetro exterior | 14 | | Hueco bajo la placa y ranura del cable | ✅ tú, ✅ foto |
-| Tuerca moleteada, largo | 20 | | Cuánto hueco hay que dejar bajo la placa | ✅ tú |
-| Rosca libre sobre el cuerpo | ≈ 15 | | Grosor máximo de la placa más lo que muerde la tuerca | ⚠️ foto |
-| Grosor de la placa | 4 | ± 0,2 (propuesta) | Menos que la rosca libre, y aguanta el casquillo y la bombilla | ❓ propuesta mía |
-| Longitud del casquillo (de la boca a la cúpula) | 60 | | Altura que ocupa dentro de la lámpara | ✅ boceto 2026-10-26; la foto antigua daba 70 y la nueva 62–66 |
-| Diámetro del cuerpo del casquillo | 40 | | Hueco donde se aloja | ✅ boceto 2026-10-26; el anuncio decía 38 |
-| Bombilla fuera del casquillo | 90 | | Altura del bloque central | ✅ tú, confirmado el 2026-10-26 (la foto con regla la hacía parecer más larga) |
-| Ancho del globo de la bombilla | 60 | | Aire entre el globo y la pared | ✅ tú, confirmado el 2026-10-26 (el anuncio decía A70 y la foto lo hace parecer más ancho) |
-| Bombilla: potencia | 15 W (anuncio) | | Calor | ❓ mira la etiqueta de la bombilla real |
+| Bottom block height | 98 (plate at 38 + socket hidden 60) | ± 0.5 (proposal) | The shell hides the socket; under the plate, the space for the nut | ❓ my proposal (the sketch said 50) |
+| Middle block height | 102 (bulb 90 + 12 of air) | ± 0.5 (proposal) | The whole bulb sits inside the translucent block | ❓ my proposal (the sketch said 100) |
+| Top block height | 50 | ± 0.5 (proposal) | Closes the lamp and carries the slots | ✅ sketch |
+| Total height | 250 | | Sum of the three blocks | ⚠️ depends on the bulb and the socket |
+| Long side of the footprint (×3) | 110 (the sketch said 90; v1, 100) | ± 0.5 (proposal) | More separation between the bulb and the wall | ✅ you ("wider"), ❓ value my proposal |
+| Side of each corner cut (×3) | 30 | ± 0.5 (proposal) | Shape of the footprint | ✅ you |
+| Wall of the blocks | 2 | | Holds up the wall and lets light through in the translucent block | ✅ you |
+| Socket thread, the one that goes through the plate | Ø 10 | hole at `hole_diameter(10)` = 10.3 | The socket is pinched between its body and the nut | ✅ you, ✅ photo |
+| Knurled nut, outside diameter | 14 | | Space under the plate and the cable slot | ✅ you, ✅ photo |
+| Knurled nut, length | 20 | | How much space has to be left under the plate | ✅ you |
+| Free thread above the body | ≈ 15 | | Maximum plate thickness plus what the nut bites | ⚠️ photo |
+| Plate thickness | 4 | ± 0.2 (proposal) | Less than the free thread, and holds the socket and the bulb | ❓ my proposal |
+| Socket length (from the mouth to the dome) | 60 | | Height it takes up inside the lamp | ✅ sketch 2026-10-26; the old photo gave 70 and the new one 62–66 |
+| Socket body diameter | 40 | | Space where it sits | ✅ sketch 2026-10-26; the listing said 38 |
+| Bulb outside the socket | 90 | | Height of the middle block | ✅ you, confirmed on 2026-10-26 (the photo with a ruler made it look longer) |
+| Width of the bulb globe | 60 | | Air between the globe and the wall | ✅ you, confirmed on 2026-10-26 (the listing said A70 and the photo makes it look wider) |
+| Bulb: power | 15 W (listing) | | Heat | ❓ look at the label of the real bulb |
 
-La planta es un hexágono de lados alternos 110 y 30 mm. Equivale a un triángulo de 170 mm de lado
-con las esquinas cortadas 30 mm. El círculo máximo que cabe dentro mide unos 98,1 mm; con paredes
-de 2 mm quedan unos 94,1 mm útiles, es decir, unos 17 mm de aire a cada lado de un globo de 60 mm.
+The footprint is a hexagon with alternating sides of 110 and 30 mm. It is equivalent to a triangle
+of 170 mm side with the corners cut by 30 mm. The largest circle that fits inside measures about
+98.1 mm; with 2 mm walls, about 94.1 mm are usable, that is, about 17 mm of air on each side of a
+60 mm globe.
 
-### Bombilla enroscada en el casquillo (2026-10-26)
+### Bulb screwed into the socket (2026-10-26)
 
-Tu boceto y la foto con regla no coinciden del todo. La foto no se puede leer con exactitud: la
-regla está sobre la mesa y la bombilla más cerca de la cámara, así que a esas cotas hay que
-sumarles un 5–10 % de aumento. Por eso van como rango.
+Your sketch and the photo with a ruler do not quite agree. The photo cannot be read exactly: the
+ruler is on the table and the bulb closer to the camera, so 5–10 % of magnification has to be
+added to those dimensions. That is why they are given as a range.
 
-| Medida (mm) | Tu boceto | Foto con regla (rango) | README anterior |
+| Measure (mm) | Your sketch | Photo with ruler (range) | Previous README |
 | --- | --- | --- | --- |
-| Bombilla fuera del casquillo | 90 (confirmado) | 100–108 | ≈ 105–110 ⚠️ |
-| Ancho del globo | 60 (confirmado) | 67–72 | 70 (A70, anuncio) |
-| Cuerpo del casquillo, de la boca a la cúpula | 60 | 62–66 | ≈ 70 ⚠️ |
-| Tuerca moleteada | 20 | 18–19 | 20 ✅ |
-| Diámetro del casquillo | 40 | 36–39 | 38 ⚠️ |
+| Bulb outside the socket | 90 (confirmed) | 100–108 | ≈ 105–110 ⚠️ |
+| Width of the globe | 60 (confirmed) | 67–72 | 70 (A70, listing) |
+| Socket body, from the mouth to the dome | 60 | 62–66 | ≈ 70 ⚠️ |
+| Knurled nut | 20 | 18–19 | 20 ✅ |
+| Socket diameter | 40 | 36–39 | 38 ⚠️ |
 
-El v2 se diseña con las cotas de tu boceto (decidido el 2026-10-26). El ancho del globo (60) y la
-bombilla fuera del casquillo (90) los confirmaste tú: la foto los hacía parecer mayores porque la
-bombilla está más cerca de la cámara que la regla.
+The v2 is designed with the dimensions of your sketch (decided on 2026-10-26). The width of the
+globe (60) and the bulb outside the socket (90) were confirmed by you: the photo made them look
+larger because the bulb is closer to the camera than the ruler.
 
-### Disposición propuesta (a confirmar)
+### Proposed layout (to be confirmed)
 
-- El bloque inferior es una **carcasa abierta por los dos lados**, con una **placa** dentro, a
-  38 mm del suelo. El casquillo apoya sobre la placa por la cúpula, con su rosca de Ø 10
-  atravesándola hacia abajo, y la tuerca moleteada se aprieta desde abajo. La carcasa sigue por
-  encima de la placa y esconde el casquillo entero. No hay que imprimir ninguna rosca.
-- La tuerca ya va montada en el cable: se desenrosca y se desliza, así que el enchufe no tiene
-  que pasar por ningún agujero. Mide 20 mm de largo y Ø 14.
-- **Casquillo hundido en el bloque inferior**: la placa baja hasta lo justo para alojar la tuerca
-  (20) y que el cable gire hacia el corte (14 por debajo de la tuerca), más los 4 mm de placa: queda
-  a 38 mm. Encima, la carcasa llega hasta la boca del casquillo (`SOCKET_SINK` = 60), así que del
-  casquillo no se ve nada y la bombilla sale sola del bloque inferior.
-- **Entrada del cable**: un corte de 8 mm de ancho en la cara larga del frente, desde el borde de
-  abajo hasta 8 mm sobre la placa, que sigue por la placa hasta el agujero. El cable entra de lado,
-  antes de bajar el casquillo (el enchufe no cabe por el agujero de Ø10,3), y queda en los 12 mm de
-  abajo.
-- **Bloque central de 102 mm**: abarca la bombilla (90) y 12 mm de aire sobre la punta, así que la
-  bombilla entera luce a través del PLA translúcido y queda centrada en él.
-- **Ventilación**: ranuras verticales en las caras del bloque superior, en la parte alta.
-  Propuesta de partida: 3 mm de ancho, número y largo por decidir al ver el render.
+- The bottom block is a **shell open on both sides**, with a **plate** inside, 38 mm from the
+  floor. The socket rests on the plate by its dome, with its Ø 10 thread going down through it, and
+  the knurled nut is tightened from below. The shell continues above the plate and hides the whole
+  socket. No thread has to be printed.
+- The nut is already on the cable: it is unscrewed and slid, so the plug does not have to go
+  through any hole. It is 20 mm long and Ø 14.
+- **Socket sunk into the bottom block**: the plate goes down only as far as needed to house the nut
+  (20) and let the cable turn towards the cut (14 below the nut), plus the 4 mm of plate: it ends
+  up at 38 mm. Above it, the shell reaches the mouth of the socket (`SOCKET_SINK` = 60), so none of
+  the socket can be seen and the bulb comes out of the bottom block on its own.
+- **Cable entry**: a cut 8 mm wide in the long face at the front, from the bottom edge up to 8 mm
+  above the plate, which continues through the plate to the hole. The cable enters from the side,
+  before the socket is lowered (the plug does not fit through the Ø10.3 hole), and rests in the
+  bottom 12 mm.
+- **102 mm middle block**: it spans the bulb (90) and 12 mm of air above the tip, so the whole bulb
+  shines through the translucent PLA and sits centred in it.
+- **Ventilation**: vertical slots in the faces of the top block, in the upper part. Starting
+  proposal: 3 mm wide, number and length to be decided when seeing the render.
 
-### Encajes
+### Fits
 
-| Con qué | Tipo | Holgura (`common/tolerances.py`) |
+| With what | Type | Clearance (`common/tolerances.py`) |
 | --- | --- | --- |
-| Bloque inferior con el central | A presión (primera versión): saliente que entra en el otro bloque | `CLEARANCE_PRESS` (0,1 por lado) |
-| Bloque central con el superior | A presión (primera versión) | `CLEARANCE_PRESS` (0,1 por lado) |
-| Rosca de Ø 10 del casquillo con la placa | Agujero pasante, la tuerca aprieta | `hole_diameter(10)` |
-| Cable, con el enchufe ya moldeado | Corte vertical en la pared del frente y canal por la placa hasta el agujero | ❓ ancho = diámetro del cable + holgura |
+| Bottom block with the middle one | Press (first version): lip that goes into the other block | `CLEARANCE_PRESS` (0.1 per side) |
+| Middle block with the top one | Press (first version) | `CLEARANCE_PRESS` (0.1 per side) |
+| Ø 10 thread of the socket with the plate | Through hole, the nut tightens | `hole_diameter(10)` |
+| Cable, with the plug already moulded | Vertical cut in the front wall and channel through the plate to the hole | ❓ width = cable diameter + clearance |
 
-**Antes de imprimir la lámpara, imprime la muestra de encaje**
-[`../lamp-fit-sample/`](../lamp-fit-sample/README.md) (2026-10-30): dos anillos cortos con la misma
-planta, pared y reborde, construidos con las funciones de este `part.py`. Dice si el reborde entra
-a mano con `CLEARANCE_PRESS` y cuánta holgura deja la impresora de verdad, en una fracción del
-tiempo de imprimir un bloque.
+**Before printing the lamp, print the fit sample**
+[`../lamp-fit-sample/`](../lamp-fit-sample/README.md) (2026-10-30): two short rings with the same
+footprint, wall and lip, built with the functions of this `part.py`. It tells whether the lip goes
+in by hand with `CLEARANCE_PRESS` and how much clearance the printer really leaves, in a fraction
+of the time it takes to print a block.
 
-### Impresión
+### Printing
 
 | | |
 | --- | --- |
-| **Impresora** | Bambu Lab A1, volumen 256 × 256 × 256 mm, boquilla de 0,4 mm, Bambu Studio |
-| **Material** | PLA. El bloque central, PLA translúcido |
-| **Orientación** | Central: de pie, como en el montaje. Superior: boca abajo (el techo en la cama), con el reborde hacia arriba. Inferior: ver "Riesgo de impresión" |
-| **Soportes** | Ninguno en el central ni en el superior. El inferior, ver "Riesgo de impresión" |
-| **Tamaño máximo** | Cabe: la planta de 140 × 121 mm y el bloque más alto (el inferior, 106 mm con el reborde) están dentro de 256 mm |
+| **Printer** | Bambu Lab A1, volume 256 × 256 × 256 mm, 0.4 mm nozzle, Bambu Studio |
+| **Material** | PLA. The middle block, translucent PLA |
+| **Orientation** | Middle: standing, as in the assembly. Top: upside down (the roof on the bed), with the lip upwards. Bottom: see "Printing risk" |
+| **Supports** | None on the middle or the top. The bottom, see "Printing risk" |
+| **Maximum size** | It fits: the 140 × 121 mm footprint and the tallest block (the bottom, 106 mm with the lip) are within 256 mm |
 
-### Restricciones y notas
+### Constraints and notes
 
-- **Solo bombilla LED.** Las ranuras del bloque superior sacan el calor.
-- **Espacio para la bombilla.** El casquillo apoya sobre la placa, a 38 mm, y su boca queda a 98,
-  justo en el borde de arriba del bloque inferior. La bombilla sobresale 90, así que la punta llega
-  a 188; con 12 mm de aire el bloque central acaba en 200 y la lámpara mide **250 mm**. Son las cotas de tu boceto: se sustituyen midiendo con
-  calibre. El globo de 60 mm cabe en la planta con unos 17 mm de aire a cada lado.
-- **Calor.** No sé la potencia de la bombilla real (el anuncio decía 15 W, de una A70): en una caja
-  cerrada es lo más delicado del diseño, porque el PLA se ablanda hacia 55–60 °C. Hay ranuras y
-  aire a los lados, pero conviene una bombilla de menos potencia (unos 9 W o menos) o PETG. Hay que
-  probarla encendida y tocar el cuerpo de la lámpara a los 15–20 minutos antes de dejarla sola.
-- La corriente de red la lleva el casquillo comercial; los bloques solo lo sujetan. El cable no
-  debe quedar tirando del casquillo: la ranura del bloque lo sujeta.
+- **LED bulb only.** The slots of the top block let the heat out.
+- **Space for the bulb.** The socket rests on the plate, at 38 mm, and its mouth is at 98, right at
+  the top edge of the bottom block. The bulb sticks out 90, so the tip reaches 188; with 12 mm of
+  air the middle block ends at 200 and the lamp measures **250 mm**. These are the dimensions of your sketch: they are replaced by measuring with
+  calipers. The 60 mm globe fits in the footprint with about 17 mm of air on each side.
+- **Heat.** I do not know the power of the real bulb (the listing said 15 W, for an A70): in a
+  closed box it is the most delicate part of the design, because PLA softens at around 55–60 °C.
+  There are slots and air at the sides, but a lower-power bulb (about 9 W or less) or PETG is
+  advisable. It has to be tried switched on and the lamp body touched after 15–20 minutes before
+  leaving it alone.
+- Mains current is carried by the commercial socket; the blocks only hold it. The cable must not
+  end up pulling on the socket: the slot of the block holds it.
 
-## Modelo v2
+## Model v2
 
-`part.py` genera los tres bloques por separado (STL y STEP en `exports/`, que no va a git) y el
-conjunto montado. Alturas: 98 + 102 + 50 = 250 mm, planta de lado largo 110 y corte 30. Las alturas
-salen de las medidas del casquillo y la bombilla (`SOCKET_LENGTH`, `BULB_OUT`, `NUT_LENGTH`...), y
-`tests/test_lamp_truncated_triangle.py` comprueba que la punta queda dentro del bloque translúcido,
-que la tuerca cabe bajo la placa sin tapar la ranura, que el globo tiene al menos 15 mm de aire y
-que la carcasa deja sitio al casquillo.
+`part.py` generates the three blocks separately (STL and STEP in `exports/`, which does not go to
+git) and the assembled set. Heights: 98 + 102 + 50 = 250 mm, footprint with long side 110 and cut
+30. The heights come from the measures of the socket and the bulb (`SOCKET_LENGTH`, `BULB_OUT`,
+`NUT_LENGTH`...), and `tests/test_lamp_truncated_triangle.py` checks that the tip stays inside the
+translucent block, that the nut fits under the plate without blocking the slot, that the globe has
+at least 15 mm of air and that the shell leaves room for the socket.
 
-Detalles que he decidido yo para tener un primer modelo, y que se cambian con un número en
+Details that I decided myself to have a first model, and that are changed with a number in
 `part.py`:
 
-| Detalle | Valor (mm) | Parámetro |
+| Detail | Value (mm) | Parameter |
 | --- | --- | --- |
-| Reborde de unión a presión | 1,2 de grosor, sobresale 8, holgura 0,1 por lado | `LIP_WALL`, `LIP_HEIGHT`, `CLEARANCE_PRESS` |
-| Grosor de la placa | 4 | `PLATE` |
-| Aire sobre la punta de la bombilla | 12 | `AIR_ABOVE_BULB` |
-| Hueco bajo la tuerca para el giro del cable | 14 | `CABLE_DROP` |
-| Entrada del cable | Corte de 8 de ancho en la cara larga del frente, hasta 8 sobre la placa, y por la placa hasta el agujero; el cable reposa en los 12 de abajo | `CABLE_SLOT_WIDTH`, `GATE_ABOVE_PLATE`, `CABLE_SLOT_HEIGHT` |
-| Casquillo escondido en el bloque inferior | 60 (todo el cuerpo) | `SOCKET_SINK` |
-| Ranuras de ventilación | 5 por cara larga (15 en total), 3 × 30, a 14 mm del borde del bloque superior | `SLOT_*` |
-| Techo del bloque superior | 3 | `ROOF` |
+| Press joint lip | 1.2 thick, sticks out 8, clearance 0.1 per side | `LIP_WALL`, `LIP_HEIGHT`, `CLEARANCE_PRESS` |
+| Plate thickness | 4 | `PLATE` |
+| Air above the tip of the bulb | 12 | `AIR_ABOVE_BULB` |
+| Space under the nut for the cable to turn | 14 | `CABLE_DROP` |
+| Cable entry | Cut 8 wide in the long face at the front, up to 8 above the plate, and through the plate to the hole; the cable rests in the bottom 12 | `CABLE_SLOT_WIDTH`, `GATE_ABOVE_PLATE`, `CABLE_SLOT_HEIGHT` |
+| Socket hidden in the bottom block | 60 (the whole body) | `SOCKET_SINK` |
+| Ventilation slots | 5 per long face (15 in total), 3 × 30, 14 mm from the edge of the top block | `SLOT_*` |
+| Roof of the top block | 3 | `ROOF` |
 
-La unión entre bloques es la misma en las dos juntas: un reborde fino que entra en el bloque
-vecino. El bloque central es un tubo liso sin rebordes.
+The joint between blocks is the same at both joints: a thin lip that goes into the neighbouring
+block. The middle block is a smooth tube without lips.
 
-### Riesgo de impresión
+### Printing risk
 
-La placa del bloque inferior cubre toda la sección (de unos 94 a 120 mm) y queda en el aire en
-las dos orientaciones: con la carcasa, la placa ya no está en la cara de arriba, así que tampoco
-sirve imprimir el bloque boca abajo. Hay tres salidas, a decidir al laminar: soportes de árbol bajo
-la placa (no toca el modelo, pero deja rugosa la cara donde aprieta la tuerca), nervios de apoyo
-bajo la placa, o una placa suelta apoyada en un resalte de la carcasa (el bloque se imprime
-entonces de pie y sin soportes, a costa de una pieza y un encaje más). No lo he decidido: conviene
-tomarla con la pieza delante.
+The plate of the bottom block covers the whole section (about 94 to 120 mm) and is left in the air
+in both orientations: with the shell, the plate is no longer on the top face, so printing the block
+upside down does not help either. There are three ways out, to be decided when slicing: tree
+supports under the plate (they do not touch the model, but leave rough the face where the nut
+tightens), support ribs under the plate, or a loose plate resting on a ledge of the shell (the
+block is then printed standing and without supports, at the cost of one more piece and one more
+fit). I have not decided: it is better to take it with the piece in front of you.
 
-## Ilustración de montaje
+## Assembly illustration
 
-[`ilustracion/compuerta.mjs`](ilustracion/compuerta.mjs) dibuja el antes y el después de la entrada del cable (`artifacts/anatomy/lamp-truncated-triangle/antes-despues.html`).
+[`ilustracion/compuerta.mjs`](ilustracion/compuerta.mjs) draws the before and after of the cable entry (`artifacts/anatomy/lamp-truncated-triangle/antes-despues.html`).
 
-[`ilustracion/build.mjs`](ilustracion/build.mjs) genera una página interactiva (`artifacts/anatomy/lamp-truncated-triangle/lamp.html`, no va a git) con la lámpara montada y los cinco pasos de montaje, en fondo oscuro y claro, para enseñarla a los compañeros. Se dibuja a partir de las medidas de esta especificación, no del CAD, y lo estimado (⚠️) o propuesto (❓) sale marcado como provisional en la propia página. Se regenera con `node projects/lamp-truncated-triangle/ilustracion/build.mjs` (necesita la skill `anatomy`: `npx skills experimental_install`).
+[`ilustracion/build.mjs`](ilustracion/build.mjs) generates an interactive page (`artifacts/anatomy/lamp-truncated-triangle/lamp.html`, not in git) with the assembled lamp and the five assembly steps, on dark and light backgrounds, to show it to colleagues. It is drawn from the measures of this specification, not from the CAD, and what is estimated (⚠️) or proposed (❓) is marked as provisional on the page itself. It is regenerated with `node projects/lamp-truncated-triangle/ilustracion/build.mjs` (needs the `anatomy` skill: `npx skills experimental_install`).
 
-## Preguntas abiertas
+## Open questions
 
-1. **Revisa los renders** (`python scripts\render.py lamp-truncated-triangle`, o el visor con
-   `scripts\view.py lamp-truncated-triangle`): forma de la planta, las ranuras y la ranura del
-   cable.
-2. **Ancho real del cable** con calibre: la ranura es de 8 mm y es una suposición.
-3. ✅ **Bombilla fuera del casquillo y ancho del globo**: confirmados el 2026-10-26, 90 y 60 mm. La
-   foto con regla daba algo más por estar la bombilla más cerca de la cámara.
-4. **Bombilla de 5 W**: ¿la compras? Reduce el calor y deja de ser un problema para el PLA.
-5. ✅ **El enchufe no cabía por el agujero de la placa** (detectado el 2026-10-26 al dibujar el montaje): el casquillo se baja desde arriba y su cable va pegado a la rosca, así que el enchufe moldeado tendría que haber pasado por el agujero de Ø10,3 antes que la rosca. El v2 abre un corte de 8 mm desde la pared del frente hasta el agujero: el cable entra de lado y el casquillo baja después (dibujo en `antes-despues.html`).
-6. ✅ **La punta de la bombilla quedaba en el bloque opaco** (detectado el 2026-10-26): con la bombilla A70 el globo caía a caballo entre el bloque translúcido y el superior. El v2 lo resuelve con las medidas de tu boceto: la punta llega a 188 y el bloque central acaba en 200.
-7. **El casquillo apoya por la cúpula** (visto en la foto con regla): el cuerpo termina en una cúpula, no en una base plana, así que sobre la placa solo toca el cuello de la rosca y la tuerca lo aprieta contra ella. El modelo no hace asiento para la cúpula. Si al imprimir el casquillo baila o se inclina, la placa llevará un asiento cónico, que además lo bajaría otros 10–12 mm.
-8. **Giro del cable bajo la tuerca**: dejo 14 mm entre el fondo de la tuerca y el suelo del bloque para que el cable (Ø6, suposición) gire hacia la ranura. Pruébalo con el cable real: si no gira bien, `CABLE_DROP` sube y el bloque inferior crece lo mismo.
-9. **Muestra de encaje** (2026-10-30): imprime y mide `../lamp-fit-sample/` antes que los bloques.
-   Si la holgura real no da ajuste a presión, `CLEARANCE_PRESS` se cambia con el probe
-   `fit-calibration` y los tres bloques salen corregidos solos.
+1. **Review the renders** (`python scripts\render.py lamp-truncated-triangle`, or the viewer with
+   `scripts\view.py lamp-truncated-triangle`): shape of the footprint, the slots and the cable
+   slot.
+2. **Real width of the cable** with calipers: the slot is 8 mm and it is an assumption.
+3. ✅ **Bulb outside the socket and width of the globe**: confirmed on 2026-10-26, 90 and 60 mm.
+   The photo with a ruler gave a little more because the bulb was closer to the camera.
+4. **5 W bulb**: will you buy it? It reduces the heat and stops being a problem for PLA.
+5. ✅ **The plug did not fit through the hole in the plate** (detected on 2026-10-26 when drawing the assembly): the socket is lowered from above and its cable runs right next to the thread, so the moulded plug would have had to go through the Ø10.3 hole before the thread. The v2 opens an 8 mm cut from the front wall to the hole: the cable enters from the side and the socket is lowered afterwards (drawing in `antes-despues.html`).
+6. ✅ **The tip of the bulb was in the opaque block** (detected on 2026-10-26): with the A70 bulb the globe fell straddling the translucent block and the top one. The v2 solves it with the measures of your sketch: the tip reaches 188 and the middle block ends at 200.
+7. **The socket rests by its dome** (seen in the photo with a ruler): the body ends in a dome, not in a flat base, so on the plate only the neck of the thread touches and the nut tightens it against it. The model does not make a seat for the dome. If when printing the socket wobbles or tilts, the plate will get a conical seat, which would also lower it another 10–12 mm.
+8. **Cable turn under the nut**: I leave 14 mm between the bottom of the nut and the floor of the block so that the cable (Ø6, an assumption) turns towards the slot. Try it with the real cable: if it does not turn well, `CABLE_DROP` goes up and the bottom block grows by the same amount.
+9. **Fit sample** (2026-10-30): print and measure `../lamp-fit-sample/` before the blocks.
+   If the real clearance does not give a press fit, `CLEARANCE_PRESS` is changed with the probe
+   `fit-calibration` and the three blocks come out corrected on their own.
 
-## Impresiones
+## Prints
 
-| Fecha | Commit | Material | Medido | Resultado |
+| Date | Commit | Material | Measured | Result |
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-## Iteraciones con IA
+## AI iterations
 
-Registro para el probe `docs/probes/ai-cad-workflow.md`. Una fila por cada vez que hubo que
-corregir el script.
+Log for the probe `docs/probes/ai-cad-workflow.md`. One row each time the script had to be
+corrected.
 
-| # | Qué se pidió o corrigió | Qué estaba mal | Minutos humanos |
+| # | What was asked or corrected | What was wrong | Human minutes |
 | --- | --- | --- | --- |
-| 1 | Especificación a partir del boceto y las fotos del casquillo | Faltaban datos del casquillo (rosca, medidas) y la forma de unión | |
-| 2 | Corregir la especificación con las fotos de la rosca y la tuerca | Había descartado la tuerca desde abajo por error: la tuerca ya va en el cable | |
-| 3 | Incluir la bombilla básica, las ranuras y las medidas del casquillo | La bombilla A60 no cabe con las alturas del boceto; el Ø 14 era la tuerca, no una rosca | |
-| 4 | Fijar la bombilla A70 (Ø 70 × 130, 15 W) | Con ella la lámpara mide ≈ 245 mm, no 200; 15 W es mucho calor para PLA en caja cerrada | |
-| 5 | Planta más grande, tuerca de 20 mm, pared de 2 mm, Bambu A1 | Alargar el bloque superior dejaba el globo de la bombilla en un bloque opaco: la altura extra va al bloque central | |
-| 6 | Primer modelo `part.py` con los tres bloques | Construyó a la primera y pasó los tests; sin imprimir todavía. Previsto desde el diseño: el reborde se funde con la pared (con la holgura de 0,1 mm solo, quedaría suelto) y la placa puede necesitar soportes | |
-| 7 | Medidas de la bombilla enroscada (boceto y foto con regla); bajar el casquillo y ensanchar la planta | Las cotas del boceto y de la foto difieren hasta un 10 % y el boceto da una bombilla más pequeña que la del anuncio (A70): se rediseñó con las del boceto. El v1 dejaba la punta en el bloque opaco | |
-| 8 | Modelo v2: placa a 38 mm, central de 162, planta de lado 110 | Las alturas pasan a salir de las medidas del casquillo y la bombilla, con tests; en el v1 eran parámetros independientes de lo que alojan | |
-| 9 | Entrada del cable de lado (opción 1): corte vertical en la pared del frente, canal por la placa hasta el agujero y hueco en el reborde | El v1 y el v2 inicial pedían pasar el enchufe por un agujero de Ø10,3: no se vio hasta dibujar el montaje | |
-| 10 | El casquillo, escondido en el bloque inferior: la carcasa sube hasta la boca del casquillo y la junta con el bloque translúcido sube con ella (98 + 102 + 50) | La bombilla estaba alta respecto al bloque translúcido y el casquillo negro se veía dentro; ahora el bloque inferior lo esconde y la bombilla queda centrada | |
+| 1 | Specification from the sketch and the photos of the socket | Data on the socket was missing (thread, measures) and the shape of the joint | |
+| 2 | Correct the specification with the photos of the thread and the nut | I had wrongly discarded the nut from below: the nut is already on the cable | |
+| 3 | Include the basic bulb, the slots and the measures of the socket | The A60 bulb does not fit with the heights of the sketch; the Ø 14 was the nut, not a thread | |
+| 4 | Fix the A70 bulb (Ø 70 × 130, 15 W) | With it the lamp measures ≈ 245 mm, not 200; 15 W is a lot of heat for PLA in a closed box | |
+| 5 | Larger footprint, 20 mm nut, 2 mm wall, Bambu A1 | Lengthening the top block left the globe of the bulb in an opaque block: the extra height goes to the middle block | |
+| 6 | First `part.py` model with the three blocks | It built first time and passed the tests; not printed yet. Foreseen from the design: the lip melds with the wall (with the 0.1 mm clearance alone, it would be loose) and the plate may need supports | |
+| 7 | Measures of the bulb screwed in (sketch and photo with ruler); lower the socket and widen the footprint | The dimensions of the sketch and of the photo differ by up to 10 % and the sketch gives a smaller bulb than the one in the listing (A70): it was redesigned with those of the sketch. The v1 left the tip in the opaque block | |
+| 8 | Model v2: plate at 38 mm, middle block of 162, footprint with side 110 | The heights now come from the measures of the socket and the bulb, with tests; in the v1 they were parameters independent of what they house | |
+| 9 | Cable entry from the side (option 1): vertical cut in the front wall, channel through the plate to the hole and a gap in the lip | The v1 and the initial v2 required passing the plug through a Ø10.3 hole: it was not seen until the assembly was drawn | |
+| 10 | The socket, hidden in the bottom block: the shell goes up to the mouth of the socket and the joint with the translucent block goes up with it (98 + 102 + 50) | The bulb was high relative to the translucent block and the black socket could be seen inside; now the bottom block hides it and the bulb sits centred | |

@@ -25,8 +25,8 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 ## Reglas duras
 
 - **Idioma**: docs (README raíz, `docs/`, README de pieza), código, identificadores y commits
-  en inglés. Los docs que siguen en español están pendientes de traducir: uno nuevo se escribe
-  ya en inglés. (Los comentarios de los scripts de pieza ya están en español: se mantienen así.)
+  en inglés (traducidos el 2026-11-27). La interfaz del catálogo (`web/`) sigue en español. (Los
+  comentarios de los scripts de pieza ya están en español: se mantienen así.)
 - **Una pieza = una carpeta** `projects/<pieza>/` con `README.md` (especificación) y un script
   con `build()` que devuelve el sólido sin exportar. Exportar solo bajo `if __name__ == "__main__"`,
   con `common.export.export_all`. Se parte de `projects/_template/`.

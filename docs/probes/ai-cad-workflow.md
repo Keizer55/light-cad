@@ -1,77 +1,76 @@
 ---
-# Ficha del probe. La lee /project-audit desde shared-standard; mantenerla al día con el cuerpo.
+# Probe card. /project-audit reads it from shared-standard; keep it in sync with the body.
 id: ai-cad-workflow
-title: Diseñar piezas con IA frente a Fusion 360
+title: Designing parts with AI versus Fusion 360
 question: >-
-  ¿Con qué enfoque llega una IA antes a una pieza imprimible que cumple su especificación, y
-  cuánto tiempo humano ahorra frente a diseñarla a mano en Fusion 360?
+  With which approach does an AI reach a printable part that meets its specification sooner, and
+  how much human time does it save compared with designing it by hand in Fusion 360?
 status: por-medir
 started: 2026-10-23
 decided:
 verdict: abierto
 evidence:
 headline:
-harness: projects/<pieza>/README.md   # registro de iteraciones por pieza (fase 3); suite en la fase 4
-run: <por definir en la fase 4>
-raw: artifacts/probes/ai-cad-workflow/   # transcripciones, renders y STL intermedios; ignorado por git
+harness: projects/<pieza>/README.md   # iteration log per part (phase 3); suite in phase 4
+run: <to be defined in phase 4>
+raw: artifacts/probes/ai-cad-workflow/   # transcripts, renders and intermediate STL; ignored by git
 experiments: [LC-E03, LC-E05]
 ---
 
-# Diseñar piezas con IA frente a Fusion 360
+# Designing parts with AI versus Fusion 360
 
-> El objetivo del proyecto. La fase 3 del [roadmap](../roadmap.md) aporta el registro de
-> Claude + build123d sobre piezas reales; la fase 4 compara enfoques sobre una batería fija.
+> The goal of the project. Phase 3 of the [roadmap](../roadmap.md) provides the Claude + build123d
+> log on real parts; phase 4 compares approaches on a fixed battery.
 
-## Pregunta
+## Question
 
-¿Merece la pena diseñar mis piezas describiéndolas a un LLM en lugar de dibujarlas? ¿Y con qué
-lenguaje o herramienta: Claude + build123d, Claude + OpenSCAD, Claude + CadQuery, Claude manejando
-SolidCraft por MCP o un servicio de texto a CAD?
+Is it worth designing my parts by describing them to an LLM instead of drawing them? And with
+which language or tool: Claude + build123d, Claude + OpenSCAD, Claude + CadQuery, Claude driving
+SolidCraft through MCP or a text-to-CAD service?
 
-## Qué decidiría el resultado
+## What the result would decide
 
-Escrito antes de medir (2026-10-23).
+Written before measuring (2026-10-23).
 
-- Si Claude + build123d consigue la pieza válida (todas las medidas críticas en tolerancia) con
-  menos minutos humanos que Fusion en al menos 2 de cada 3 casos → es el flujo por defecto.
-- Si otro candidato necesita claramente menos iteraciones (un 30 % menos o más) con la misma
-  calidad → se cambia el lenguaje de referencia y se reabre la decisión de build123d en
-  `decisions.md`.
-- Si un tipo de pieza (curvas orgánicas, roscas) falla con todos los candidatos → ese tipo se
-  sigue haciendo a mano y se anota como condición.
+- If Claude + build123d gets the valid part (all critical measures within tolerance) with fewer
+  human minutes than Fusion in at least 2 out of 3 cases → it is the default workflow.
+- If another candidate needs clearly fewer iterations (30 % fewer or more) with the same quality →
+  the reference language is changed and the build123d decision in `decisions.md` is reopened.
+- If a type of part (organic curves, threads) fails with all candidates → that type keeps being
+  made by hand and it is noted as a condition.
 
-## Montaje
+## Setup
 
 | | |
 | --- | --- |
-| **Datos** | Especificaciones de las piezas de la fase 3 + 2–3 nuevas de dificultad creciente |
-| **Máquina** | Equipo local; impresora de `docs/printer.md` |
-| **Versiones** | Modelo de Claude y versiones de cada herramienta, fijadas al medir |
-| **Alternativas** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft vía MCP · servicio de texto a CAD · Fusion 360 a mano (referencia) |
+| **Data** | Specifications of the phase 3 parts + 2–3 new ones of increasing difficulty |
+| **Machine** | Local machine; printer from `docs/printer.md` |
+| **Versions** | Claude model and versions of each tool, fixed when measuring |
+| **Alternatives** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP · text-to-CAD service · Fusion 360 by hand (reference) |
 
-**SolidCraft** (añadido 2026-10-26): CAD paramétrico de código abierto en Rust, con bocetos
-restringidos e historial de operaciones al estilo Fusion, y un servidor MCP con el que modela un
-agente. Es el único candidato en que Claude no escribe un script sino que opera el CAD con
-herramientas, así que mide si eso itera mejor que escribir código. Se cuenta como una iteración
-cada vuelta en que el usuario revisa la pieza y pide un cambio, igual que en los demás. Antes de
-medirlo hay que comprobar que exporta STEP y fijar su versión (v0.13 en 2026-10-26, todavía
-temprana), y pasar `/security-review` al añadirlo al entorno.
+**SolidCraft** (added 2026-10-26): open-source parametric CAD in Rust, with constrained sketches
+and an operation history in the style of Fusion, and an MCP server with which an agent models. It
+is the only candidate in which Claude does not write a script but operates the CAD with tools, so
+it measures whether that iterates better than writing code. Each round in which the user reviews
+the part and asks for a change counts as one iteration, as with the others. Before measuring it,
+it has to be checked that it exports STEP and its version fixed (v0.13 on 2026-10-26, still
+early), and `/security-review` run when adding it to the environment.
 
-## Métricas
+## Metrics
 
-Por pieza y candidato: sólido válido (sí/no) · medidas críticas en tolerancia (n de m) ·
-iteraciones hasta imprimible · impresiones hasta válida · minutos de intervención humana.
+Per part and candidate: valid solid (yes/no) · critical measures within tolerance (n of m) ·
+iterations until printable · prints until valid · minutes of human intervention.
 
-## Resultados
+## Results
 
-| Pieza | Candidato | Válido | Medidas OK | Iteraciones | Impresiones | Minutos humanos |
+| Part | Candidate | Valid | Measures OK | Iterations | Prints | Human minutes |
 | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | |
 
-## Decisión (AAAA-MM-DD)
+## Decision (YYYY-MM-DD)
 
-<Pendiente.>
+<Pending.>
 
-## Límites
+## Limits
 
-- Mide piezas pequeñas y funcionales; no dice nada de ensamblajes ni de piezas decorativas.
+- It measures small, functional parts; it says nothing about assemblies or decorative parts.

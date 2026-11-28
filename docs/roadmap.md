@@ -1,165 +1,168 @@
 # Roadmap — `light-cad`
 
-> Fases, en orden. Cada una termina en algo que se puede usar o medir, no en un conjunto de
-> ficheros terminados.
+> Phases, in order. Each one ends in something that can be used or measured, not in a set of
+> finished files.
 >
-> El criterio de cierre de cada fase se comprueba ejecutando algo o con un calibre sobre una
-> pieza impresa. Si no se puede comprobar así, no es un criterio.
+> The closing criterion of each phase is checked by running something or with calipers on a
+> printed part. If it cannot be checked that way, it is not a criterion.
 >
-> Este documento es el plan. **Qué está hecho hoy** vive en [status.md](status.md); al cerrar una
-> fase se actualizan los dos en el mismo commit.
+> This document is the plan. **What is done today** lives in [status.md](status.md); when a phase
+> is closed, both are updated in the same commit.
 
-## Principios de secuenciación
+## Sequencing principles
 
-Por qué este orden y no otro. Estos cinco deciden todo lo demás:
+Why this order and not another. These five decide everything else:
 
-1. **Verificar antes de generar.** Antes de pedirle a un LLM que diseñe, el repo tiene que poder
-   decir solo si una pieza es válida (construye un sólido, mide lo que debe) y dejar que el agente
-   la *vea*. Si cada iteración necesita que yo abra un visor para mirar, el flujo con IA no es más
-   rápido que Fusion y la comparación de la fase 4 no mide nada.
-2. **Calibrar antes de diseñar encajes.** Una pieza que no encaja puede fallar por el diseño o por
-   la impresora. Sin las holguras reales de *mi* impresora en `common/tolerances.py`, no se puede
-   saber cuál de las dos falló, y el probe de la IA mediría ruido.
-3. **La especificación es el prompt y el criterio de aceptación.** Cada pieza empieza por un
-   README con sus medidas críticas y encajes. Es lo que se le da al LLM y lo que se mide con el
-   calibre. Sin ella, "lo hizo bien" es una opinión.
-4. **Piezas reales antes que comparativas.** La comparación de enfoques (fase 4) usa las
-   especificaciones de piezas que ya se imprimieron y se usan (fase 3), no demos inventadas para
-   la ocasión.
-5. **`common/` crece por extracción.** Una utilidad entra en `common/` cuando dos piezas la
-   repiten, no antes. La librería sale de las piezas, no al revés.
-
----
-
-## Fase 0 — Base del repo · **hecha** (2026-10-23)
-
-Entorno build123d 0.13 con Python 3.14, `common/export.py` (STEP + STL), `common/tolerances.py`
-(valores de partida FDM, sin calibrar) y la pieza de ejemplo `projects/example-box/`.
-
-**Cerrada cuando:** `python projects\example-box\box.py` genera `example-box.step` y
-`example-box.stl`. Verificado el 2026-10-23 (commit `2ef32a3`).
+1. **Verify before generating.** Before asking an LLM to design, the repo has to be able to say by
+   itself whether a part is valid (it builds a solid, it measures what it should) and let the agent
+   *see* it. If every iteration needs me to open a viewer to look, the AI workflow is no faster
+   than Fusion and the phase 4 comparison measures nothing.
+2. **Calibrate before designing fits.** A part that does not fit can fail because of the design or
+   because of the printer. Without the real clearances of *my* printer in `common/tolerances.py`,
+   there is no way to know which of the two failed, and the AI probe would measure noise.
+3. **The specification is the prompt and the acceptance criterion.** Each part starts with a
+   README with its critical measures and fits. It is what is given to the LLM and what is measured
+   with the calipers. Without it, "it did it well" is an opinion.
+4. **Real parts before comparisons.** The comparison of approaches (phase 4) uses the
+   specifications of parts that have already been printed and are in use (phase 3), not demos
+   invented for the occasion.
+5. **`common/` grows by extraction.** A utility enters `common/` when two parts repeat it, not
+   before. The library comes out of the parts, not the other way round.
 
 ---
 
-## Fase 1 — Estándar y verificación automática · **hecha** (2026-10-23 → 2026-10-30)
+## Phase 0 — Repo base · **done** (2026-10-23)
 
-El repo se comprueba solo, y el agente puede ver lo que diseña.
+build123d 0.13 environment with Python 3.14, `common/export.py` (STEP + STL),
+`common/tolerances.py` (FDM starting values, uncalibrated) and the example part
+`projects/example-box/`.
 
-### Qué puedo hacer al terminarla
+**Closed when:** `python projects\example-box\box.py` generates `example-box.step` and
+`example-box.stl`. Verified on 2026-10-23 (commit `2ef32a3`).
 
-Pedirle a Claude una pieza y que sea él quien detecte que no construye, que mide mal o que tiene
-una forma rara, sin que yo abra nada hasta que merezca la pena imprimirla.
+---
 
-### Qué incluye
+## Phase 1 — Standard and automatic verification · **done** (2026-10-23 → 2026-10-30)
 
-| Pieza | Nota |
+The repo checks itself, and the agent can see what it designs.
+
+### What I can do when it is finished
+
+Ask Claude for a part and have it be the one that detects that it does not build, that it measures
+wrong or that it has an odd shape, without me opening anything until it is worth printing.
+
+### What it includes
+
+| Item | Note |
 | --- | --- |
-| Estructura del estándar | README, CLAUDE.md, `docs/` (status, roadmap, decisiones, probes), seguridad, tests. **Hecho el 2026-10-23** |
-| Tests de piezas | `tests/test_projects.py`: cada script de `projects/` construye un sólido válido con volumen positivo. **Hecho el 2026-10-24**: 8 passed |
-| Lint | ruff configurado en `pyproject.toml`; `ruff check .` limpio. **Hecho el 2026-10-24** |
-| Escaneo de secretos | `pre-commit install` y `gitleaks git` del historial: 0 hallazgos. **Hecho el 2026-10-24** |
-| Primera auditoría de seguridad | `/security-audit light-cad` desde shared-standard. **Hecho el 2026-10-24**: 2 bajas, corregidas |
-| Visor | `ocp_viewer` fijado en `requirements.txt`, `.claude/launch.json` para abrirlo en el panel de vista previa y `scripts/view.py <pieza>` para enviar una pieza al navegador. **Hecho el 2026-10-25**: verificado con un navegador real (Chrome headless): la pieza se ve con su agujero y su chaflán y gira con el arrastre; el comando de `launch.json` levanta el visor en `127.0.0.1:3939` |
-| Catálogo web local | `scripts/build_catalog.py` genera el sitio estático en `artifacts/web/` (GLB por bloque, renders, anatomías, docs) y `scripts/serve_catalog.py` lo sirve por localhost: SPA con rejilla de piezas, visor 3D con explode y toggles, descargas STL/STEP y documentos. **Hecho el 2026-10-26**: verificado con navegador real (13 comprobaciones, capturas en `artifacts/verify/catalog/`) **Ampliado el 2026-11-04**: parámetros editables que regeneran el modelo (`POST /api/regenerate`, subproceso, validado), medidas críticas modelado/especificado, registro de impresión por pieza y buscador con filtros; verificado con navegador real. |
-| Render para el agente | `scripts/render.py <pieza>`: vistas isométrica, frontal, superior y lateral en PNG en `artifacts/renders/<pieza>/`, que Claude puede leer. El método se decide con el probe [`agent-render`](probes/agent-render.md). **Hecho el 2026-10-24**: aristas proyectadas + Pillow; los PNG de `example-box` son idénticos a los que describió correctamente el agente ciego del probe |
-| Comprobación de medidas | Un helper en `tests/` (o `common/`) para afirmar medidas críticas (`bounding_box`, diámetros, posiciones) desde el test de cada pieza. **Hecho el 2026-10-30**: `common/measure.py` (`size`, `thickness`, `gap`, `holes`, `hole_at`), usado por los tests de `example-box` y de la lámpara |
-| Plantilla de pieza | `projects/_template/`. **Hecho el 2026-10-23** |
+| Structure of the standard | README, CLAUDE.md, `docs/` (status, roadmap, decisions, probes), security, tests. **Done on 2026-10-23** |
+| Part tests | `tests/test_projects.py`: each script in `projects/` builds a valid solid with positive volume. **Done on 2026-10-24**: 8 passed |
+| Lint | ruff configured in `pyproject.toml`; `ruff check .` clean. **Done on 2026-10-24** |
+| Secret scanning | `pre-commit install` and `gitleaks git` of the history: 0 findings. **Done on 2026-10-24** |
+| First security audit | `/security-audit light-cad` from shared-standard. **Done on 2026-10-24**: 2 low, fixed |
+| Viewer | `ocp_viewer` pinned in `requirements.txt`, `.claude/launch.json` to open it in the preview panel and `scripts/view.py <part>` to send a part to the browser. **Done on 2026-10-25**: verified with a real browser (headless Chrome): the part is seen with its hole and its chamfer and rotates with the drag; the `launch.json` command brings the viewer up at `127.0.0.1:3939` |
+| Local web catalog | `scripts/build_catalog.py` generates the static site in `artifacts/web/` (GLB per block, renders, anatomies, docs) and `scripts/serve_catalog.py` serves it over localhost: SPA with a grid of parts, 3D viewer with explode and toggles, STL/STEP downloads and documents. **Done on 2026-10-26**: verified with a real browser (13 checks, screenshots in `artifacts/verify/catalog/`) **Extended on 2026-11-04**: editable parameters that regenerate the model (`POST /api/regenerate`, subprocess, validated), modelled/specified critical measures, print log per part and a search box with filters; verified with a real browser. |
+| Render for the agent | `scripts/render.py <part>`: isometric, front, top and side views as PNG in `artifacts/renders/<part>/`, which Claude can read. The method is decided with the probe [`agent-render`](probes/agent-render.md). **Done on 2026-10-24**: projected edges + Pillow; the `example-box` PNG are identical to those the blind agent of the probe described correctly |
+| Measurement check | A helper in `tests/` (or `common/`) to assert critical measures (`bounding_box`, diameters, positions) from each part's test. **Done on 2026-10-30**: `common/measure.py` (`size`, `thickness`, `gap`, `holes`, `hole_at`), used by the tests of `example-box` and the lamp |
+| Part template | `projects/_template/`. **Done on 2026-10-23** |
 
-### Qué NO incluye, a propósito
+### What it does NOT include, on purpose
 
-Ninguna pieza nueva, ninguna calibración, ningún servicio externo.
+No new part, no calibration, no external service.
 
-**Cerrada cuando:** `pytest` pasa construyendo todas las piezas; `ruff check .` sale limpio; el
-pre-commit está instalado; `python scripts/render.py example-box` deja cuatro PNG que Claude lee
-y describe correctamente (agujero centrado, chaflán en las aristas); y hay una auditoría de
-seguridad sin hallazgos altos. Verificado el 2026-10-30 (detalle en [status.md](status.md)).
+**Closed when:** `pytest` passes building all the parts; `ruff check .` comes out clean; pre-commit
+is installed; `python scripts/render.py example-box` leaves four PNG that Claude reads and
+describes correctly (centred hole, chamfer on the edges); and there is a security audit with no
+high findings. Verified on 2026-10-30 (detail in [status.md](status.md)).
 
 ---
 
-## Fase 2 — Calibrar mi impresora · en curso (desde 2026-11-04)
+## Phase 2 — Calibrate my printer · in progress (since 2026-11-04)
 
-Las tolerancias de `common/tolerances.py` dejan de ser valores de manual.
+The tolerances in `common/tolerances.py` stop being textbook values.
 
-Lo que se puede hacer sin impresora está hecho (2026-11-04): las tres probetas modeladas y con test, y el criterio del probe escrito con sus valores. **Falta imprimir y medir**; la fase no se puede cerrar sin piezas impresas.
+What can be done without a printer is done (2026-11-04): the three test pieces modelled and with
+tests, and the probe criterion written with its values. **Printing and measuring is missing**; the
+phase cannot be closed without printed parts.
 
-### Qué incluye
+### What it includes
 
-| Pieza | Nota |
+| Item | Note |
 | --- | --- |
-| Ficha de la impresora | `docs/printer.md`: modelo, boquilla, materiales, laminador y perfil. **Empezada el 2026-10-30** (Bambu Lab A1 y valores de fábrica); el 2026-11-04 el usuario añadió Bambu Studio y los materiales PLA o PETG (PETG con fila propia). Faltan marca y color del filamento, placa, versión del laminador, perfil y boquilla instalada, **del usuario** |
-| Galga de agujeros | `projects/calibration-holes/`: agujeros verticales y horizontales de 2 a 10 mm, cada uno rotulado con su nominal. **Modelada el 2026-11-04**; falta imprimirla y medirla |
-| Probeta de holguras | `projects/calibration-clearance/`: 9 pines y alojamientos con holgura de 0.10 a 0.50 mm por lado, en pasos de 0.05. **Modelada el 2026-11-04**; falta imprimirla y medirla. (`projects/calibration-fit/` es otra pieza: agujeros de eje de 1.0 a 2.0 mm, impresa y medida el 2026-11-01; ver [decisions.md](decisions.md)) |
-| Pared y detalle mínimos | `projects/calibration-walls/`: una tira con paredes y relieves de 0.4 a 2 mm. **Modelada el 2026-11-04**; falta imprimirla y medirla |
-| Probe | [`fit-calibration`](probes/fit-calibration.md): se imprime, se mide con calibre y se decide cada valor. **Criterio con los valores concretos escrito el 2026-11-04**, antes de imprimir; hoja de resultados vacía. Primera pasada con PLA; PETG necesita la suya |
-| Actualizar tolerancias | Cada valor cambiado en `common/tolerances.py` cita el probe y la fecha. Ninguno cambiado todavía |
-| Pieza de verificación | El pin y el alojamiento con `CLEARANCE_SLIDE` y el agujero de M3 del criterio de cierre. **Se diseña después de actualizar las tolerancias**, no antes: probaría los valores de manual |
+| Printer sheet | `docs/printer.md`: model, nozzle, materials, slicer and profile. **Started on 2026-10-30** (Bambu Lab A1 and factory values); on 2026-11-04 the user added Bambu Studio and the materials PLA or PETG (PETG with its own row). Missing brand and colour of the filament, plate, slicer version, profile and installed nozzle, **from the user** |
+| Hole gauge | `projects/calibration-holes/`: vertical and horizontal holes from 2 to 10 mm, each one labelled with its nominal. **Modelled on 2026-11-04**; it still has to be printed and measured |
+| Clearance test piece | `projects/calibration-clearance/`: 9 pins and sockets with a clearance of 0.10 to 0.50 mm per side, in steps of 0.05. **Modelled on 2026-11-04**; it still has to be printed and measured. (`projects/calibration-fit/` is another part: axle holes from 1.0 to 2.0 mm, printed and measured on 2026-11-01; see [decisions.md](decisions.md)) |
+| Minimum wall and detail | `projects/calibration-walls/`: a strip with walls and reliefs from 0.4 to 2 mm. **Modelled on 2026-11-04**; it still has to be printed and measured |
+| Probe | [`fit-calibration`](probes/fit-calibration.md): it is printed, measured with calipers and each value is decided. **Criterion with the concrete values written on 2026-11-04**, before printing; results sheet empty. First run with PLA; PETG needs its own |
+| Update tolerances | Each value changed in `common/tolerances.py` cites the probe and the date. None changed yet |
+| Verification part | The pin and socket with `CLEARANCE_SLIDE` and the M3 hole of the closing criterion. **It is designed after updating the tolerances**, not before: it would test the textbook values |
 
-**Cerrada cuando:** un pin y un alojamiento diseñados con `CLEARANCE_SLIDE`, y un agujero de M3
-con `SCREW_CLEARANCE_HOLE["M3"]`, salen de la impresora y encajan como deben **a la primera**, con
-el material habitual (la primera pasada, PLA).
+**Closed when:** a pin and a socket designed with `CLEARANCE_SLIDE`, and an M3 hole with
+`SCREW_CLEARANCE_HOLE["M3"]`, come out of the printer and fit as they should **the first time**,
+with the usual material (the first run, PLA).
 
 ---
 
-## Fase 3 — Primera pieza útil diseñada con IA · pendiente
+## Phase 3 — First useful part designed with AI · pending
 
-La primera pieza que uso de verdad, y que no he dibujado yo.
+The first part that I really use, and that I have not drawn myself.
 
-### Qué incluye
+### What it includes
 
-| Pieza | Nota |
+| Item | Note |
 | --- | --- |
-| Elegir piezas | 1 a 3 piezas reales y pequeñas (soporte, adaptador, caja con tapa…). **Las elige el usuario** |
-| Especificación | README de cada pieza con medidas críticas, encajes y restricciones de impresión, escrito antes del código |
-| Diseño con Claude | Claude escribe el script desde la especificación; se itera con tests y renders |
-| Imprimir y medir | Las medidas críticas, con calibre; el resultado en el README de la pieza |
-| Registro | Por pieza: iteraciones hasta imprimible, impresiones hasta válida, minutos de intervención humana, qué falló. Alimenta el probe [`ai-cad-workflow`](probes/ai-cad-workflow.md) |
+| Choose parts | 1 to 3 real, small parts (a holder, an adapter, a box with a lid…). **The user chooses them** |
+| Specification | README of each part with critical measures, fits and print constraints, written before the code |
+| Design with Claude | Claude writes the script from the specification; it is iterated with tests and renders |
+| Print and measure | The critical measures, with calipers; the result in the part's README |
+| Log | Per part: iterations until printable, prints until valid, minutes of human intervention, what failed. It feeds the probe [`ai-cad-workflow`](probes/ai-cad-workflow.md) |
 
-**Cerrada cuando:** al menos una pieza está impresa, cumple todas sus medidas críticas y está en
-uso, diseñada sin abrir Fusion 360, con su registro de iteraciones completo.
+**Closed when:** at least one part is printed, meets all its critical measures and is in use,
+designed without opening Fusion 360, with its iteration log complete.
 
 ---
 
-## Fase 4 — Comparar enfoques de IA para CAD · pendiente
+## Phase 4 — Compare AI approaches for CAD · pending
 
-¿Es Claude + build123d la mejor forma de que una IA diseñe mis piezas, o solo la primera que probé?
+Is Claude + build123d the best way for an AI to design my parts, or just the first one I tried?
 
-### Qué incluye
+### What it includes
 
-| Pieza | Nota |
+| Item | Note |
 | --- | --- |
-| Batería de casos fija | Las especificaciones de la fase 3 más 2–3 nuevas de dificultad creciente (encajes, roscas, piezas con curvas) |
-| Candidatos | Claude + build123d (referencia) · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft vía MCP (CAD paramétrico al estilo Fusion; candidato, no reabre el MCP aparcado) · un servicio de texto a CAD paramétrico · Fusion 360 a mano como referencia humana. Texto a malla (modelos generativos) solo para piezas decorativas, fuera de la comparación de encajes |
-| Métricas | Sólido válido · medidas críticas dentro de tolerancia · iteraciones hasta imprimible · minutos humanos · encaja a la primera impresión |
-| Suite | Si la comparación se repite, añadir el módulo `probe-suite` del estándar (`benchmarks/suite.yaml`, `candidates.yaml`, resultados en CSV) |
-| Probe | [`ai-cad-workflow`](probes/ai-cad-workflow.md) con veredicto; experimento en la ficha de shared-standard |
+| Fixed battery of cases | The phase 3 specifications plus 2–3 new ones of increasing difficulty (fits, threads, parts with curves) |
+| Candidates | Claude + build123d (reference) · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP (Fusion-style parametric CAD; a candidate, it does not reopen the parked MCP) · a text-to-parametric-CAD service · Fusion 360 by hand as the human reference. Text to mesh (generative models) only for decorative parts, outside the fit comparison |
+| Metrics | Valid solid · critical measures within tolerance · iterations until printable · human minutes · fits on the first print |
+| Suite | If the comparison is repeated, add the `probe-suite` module of the standard (`benchmarks/suite.yaml`, `candidates.yaml`, results in CSV) |
+| Probe | [`ai-cad-workflow`](probes/ai-cad-workflow.md) with a verdict; experiment in the shared-standard card |
 
-**Cerrada cuando:** el probe tiene veredicto con evidencia A (medido sobre la batería fija) y la
-decisión está en `docs/decisions.md`: qué enfoque es el de por defecto y para qué tipo de pieza.
+**Closed when:** the probe has a verdict with evidence A (measured on the fixed battery) and the
+decision is in `docs/decisions.md`: which approach is the default and for what type of part.
 
 ---
 
-## Fase 5 — Librería común y catálogo · pendiente
+## Phase 5 — Common library and catalog · pending
 
-### Qué incluye
+### What it includes
 
-| Pieza | Nota |
+| Item | Note |
 | --- | --- |
-| Extraer a `common/` | Lo que se haya repetido en dos o más piezas: cajas con tapa, alojamientos para insertos roscados, clips, bisagras |
-| README de cada pieza con render | Para encontrar una pieza sin abrir el script |
-| Decidir si se publica | Si entra en el portfolio de shared-standard y cómo. **Decisión del usuario** |
+| Extract to `common/` | Whatever has been repeated in two or more parts: boxes with a lid, housings for threaded inserts, clips, hinges |
+| README of each part with a render | To find a part without opening the script |
+| Decide whether to publish | Whether it goes into the shared-standard portfolio and how. **User's decision** |
 
-**Cerrada cuando:** dos piezas nuevas se diseñan usando solo bloques de `common/` y parámetros,
-sin geometría repetida.
+**Closed when:** two new parts are designed using only blocks from `common/` and parameters, with
+no repeated geometry.
 
 ---
 
-## Aparcado
+## Parked
 
-Decidido no hacerlo ahora, con el motivo, para no reabrirlo sin querer.
+Decided not to do now, with the reason, so as not to reopen it by accident.
 
-| Idea | Por qué no ahora | Qué la reabriría |
+| Idea | Why not now | What would reopen it |
 | --- | --- | --- |
-| Publicar en el portfolio de shared-standard | Decisión del usuario (2026-10-23): no hasta que haya piezas que enseñar | Fase 3 cerrada y el usuario lo pide |
-| Catálogo web con visor y parámetros | Sin piezas, no hay catálogo. **Reabierto el 2026-10-26 a medias**: la exploración (visor 3D en localhost) está hecha, y el 2026-11-04 se añadieron parámetros editables (`POST /api/regenerate`), medidas críticas, registro de impresión y filtros; falta solo publicar | Fase 5, más de 10 piezas, o publicar fuera de esta máquina |
-| Servidor MCP de CAD para el agente | El agente ya escribe y ejecuta Python; un MCP solo añade una capa | El render o la medición desde scripts se queda corto en la fase 1 |
-| Ensamblajes con movimiento | Fuera del alcance de "piezas pequeñas" | Una pieza real de la fase 3 lo necesita |
+| Publish in the shared-standard portfolio | User's decision (2026-10-23): not until there are parts to show | Phase 3 closed and the user asks for it |
+| Web catalog with viewer and parameters | Without parts, there is no catalog. **Half reopened on 2026-10-26**: the exploration (3D viewer on localhost) is done, and on 2026-11-04 editable parameters (`POST /api/regenerate`), critical measures, print log and filters were added; only publishing is missing | Phase 5, more than 10 parts, or publishing outside this machine |
+| CAD MCP server for the agent | The agent already writes and runs Python; an MCP only adds a layer | Rendering or measuring from scripts falls short in phase 1 |
+| Assemblies with motion | Outside the scope of "small parts" | A real part from phase 3 needs it |
