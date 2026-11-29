@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/branding/light-cad-hero.jpg" alt="Light CAD: parts designed as code, finished when measured. Line drawing of the truncated-triangle lamp exploded with its dimensions, assembled, and switched on" width="100%">
+</p>
+
 # Light CAD
 
 > Small 3D-printable parts designed as code (Python + build123d), and a test bench to measure how
@@ -199,6 +203,8 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | --- | --- |
 | Browse everything in the web catalog | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` |
 | Rebuild the catalog, then serve | `.\.venv\Scripts\python.exe scripts\serve_catalog.py --rebuild` |
+| Serve the catalog and open the browser (what the desktop shortcut runs) | `.\scripts\catalog.ps1` |
+| Create the "Light CAD" desktop shortcut (once) | `.\scripts\install_shortcut.ps1` |
 | Rotate one part in 3D in the browser | `.\.venv\Scripts\python.exe scripts\view.py <part>` |
 | See a part's blocks apart (exploded view) | `.\.venv\Scripts\python.exe scripts\view.py <part> --explode` |
 | Stop the viewer | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
