@@ -49,7 +49,6 @@ def test_manifest_lists_real_pieces_and_skips_template(manifest):
         "calibration-fit",
         "calibration-holes",
         "calibration-walls",
-        "example-box",
         "lamp-fit-sample",
         "lamp-truncated-triangle",
         "lotus11-rear-wheel",
@@ -180,6 +179,15 @@ def test_readme_assets_do_not_escape_site(site, manifest):
     assert len(referenced) > 2
 
 
+def test_every_piece_has_stl_and_step_to_download(site, manifest):
+    """El catálogo exporta las descargas él mismo: no depende de projects/*/exports/."""
+    for piece in manifest["pieces"]:
+        names = sorted(file["name"] for file in piece["downloads"])
+        assert names == [f"{piece['id']}.step", f"{piece['id']}.stl"], piece["id"]
+        for file in piece["downloads"]:
+            assert (site / file["path"]).stat().st_size == file["bytes"] > 0
+
+
 def test_manifest_lists_reference_images(site, manifest):
     """Las imágenes que el README enlaza salen en `references` y están en el sitio."""
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
@@ -259,7 +267,7 @@ def test_server_serves_site_and_refuses_traversal(site, tmp_path):
         status, body = _get(port, "/manifest.json")
         assert status == 200 and json.loads(body)["pieces"]
 
-        status, _ = _get(port, "/assets/example-box/part.glb")
+        status, _ = _get(port, "/assets/calibration-fit/part.glb")
         assert status == 200
 
         # El handler estático no escapa de la carpeta servida.
@@ -438,6 +446,5 @@ def test_manifest_carries_parameters_dimensions_and_print_log(manifest):
 
     assert lotus["prints"]["rows"] == []  # nothing printed yet: the page shows the empty state
     assert pieces["calibration-fit"]["prints"]["rows"]  # one logged print
-    assert pieces["example-box"]["prints"] is None  # no README table at all
     assert all(piece["dimensions"]["error"] == "" for piece in pieces.values())
 

@@ -89,8 +89,8 @@ def test_scene_of_a_multi_block_piece_has_one_named_object_per_block():
 
 
 def test_scene_of_a_single_piece_is_the_whole_piece(capsys):
-    scene = load_view().make_scene("example-box", None, explode=True)
-    assert scene.names == ["example-box"]
+    scene = load_view().make_scene("calibration-fit", None, explode=True)
+    assert scene.names == ["calibration-fit"]
     assert len(scene.objects) == 1
     assert not scene.explode
     assert "no define assembly()" in capsys.readouterr().out

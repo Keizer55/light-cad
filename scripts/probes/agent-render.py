@@ -14,7 +14,6 @@ el documento del probe), no este script.
 """
 
 import argparse
-import importlib.util
 import json
 import math
 import statistics
@@ -32,6 +31,7 @@ from build123d import (
     Pos,
     Vector,
     Wire,
+    chamfer,
     extrude,
     fillet,
 )
@@ -57,11 +57,12 @@ VIEWS = {
 
 
 def build_example_box():
-    path = ROOT / "projects" / "example-box" / "box.py"
-    spec = importlib.util.spec_from_file_location("lc_example_box_box", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.build()
+    """La caja de projects/example-box tal como se evaluó el 2026-10-24 (la pieza se borró el
+    2026-12-01): 40 × 30 × 20, chaflán de 1.5 y agujero pasante de 8.3 (8 + HOLE_OVERSIZE de
+    entonces, fijo aquí para que el probe se pueda repetir igual)."""
+    part = chamfer(Box(40, 30, 20).edges(), length=1.5)
+    part -= Cylinder(radius=8.3 / 2, height=20)
+    return part
 
 
 def build_bracket():

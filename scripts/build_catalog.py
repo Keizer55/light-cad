@@ -1,8 +1,8 @@
 """Genera el sitio del catálogo web en artifacts/web/ (o la carpeta que se le diga).
 
 Por cada pieza de projects/ exporta sus bloques a GLB, dibuja sus 4 renders y copia su
-README (con las imágenes que enlaza). Además copia las ilustraciones de artifacts/anatomy/,
-los documentos de docs/ y los STL/STEP ya exportados. Todo el sitio queda autocontenido en
+README (con las imágenes que enlaza), y exporta su STL/STEP para descargar. Además copia las
+ilustraciones de artifacts/anatomy/ y los documentos de docs/. Todo el sitio queda autocontenido en
 una sola carpeta, que después sirve scripts/serve_catalog.py con el http.server de la
 stdlib atado a 127.0.0.1.
 
@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import spec
-from common.export import export_glb
+from common.export import export_glb, export_to
 from common.parts import ROOT, discover_params, load_module, part_blocks, piece_ids
 from scripts.render import render
 
@@ -132,21 +132,16 @@ def build_piece(piece: str, out: Path) -> dict:
     if readme.is_file():
         _copy_readme(readme, readme_out)
 
-    downloads = []
-    exports_dir = piece_dir / "exports"
-    if exports_dir.is_dir():
-        for path in sorted(exports_dir.iterdir()):
-            if path.suffix.lower() in {".stl", ".step"}:
-                target = out / "exports" / piece / path.name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, target)
-                downloads.append(
-                    {
-                        "name": path.name,
-                        "path": target.relative_to(out).as_posix(),
-                        "bytes": path.stat().st_size,
-                    }
-                )
+    # STL y STEP del mismo sólido que se ve en el visor, exportados aquí: los de
+    # projects/<pieza>/exports/ pueden no existir o ser de una versión anterior del script.
+    downloads = [
+        {
+            "name": path.name,
+            "path": path.relative_to(out).as_posix(),
+            "bytes": path.stat().st_size,
+        }
+        for path in sorted(export_to(shape, out / "exports" / piece, piece))
+    ]
 
     readme_text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
     dimensions = spec.dimensions(piece, module, shape)

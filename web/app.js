@@ -881,6 +881,8 @@ function pieceCard(piece) {
     el(
       "div",
       { class: "card-body" },
+      // La carpeta de la pieza: es el nombre de sus ficheros (projects/<id>, exports/<id>.stl).
+      el("div", { class: "card-id" }, piece.id),
       el("div", { class: "card-title" }, piece.title),
       piece.description
         ? el("div", { class: "card-desc" }, plainInline(piece.description))

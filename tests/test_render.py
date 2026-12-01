@@ -18,9 +18,9 @@ def load_render():
     return module
 
 
-def test_render_example_box(tmp_path):
+def test_render_a_piece(tmp_path):
     render = load_render()
-    paths = render.render(render.load_part("example-box"), tmp_path / "renders")
+    paths = render.render(render.load_part("calibration-fit"), tmp_path / "renders")
 
     assert [p.name for p in paths] == ["iso.png", "front.png", "top.png", "side.png"]
     for path in paths:

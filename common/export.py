@@ -27,7 +27,12 @@ def export_all(shape: Shape, script_file: str, name: str) -> list[Path]:
 
     Devuelve las rutas de los archivos generados.
     """
-    folder = exports_dir(script_file)
+    return export_to(shape, exports_dir(script_file), name)
+
+
+def export_to(shape: Shape, folder: Path, name: str) -> list[Path]:
+    """Exporta `shape` a <folder>/<name>.step y <folder>/<name>.stl (el catálogo usa su carpeta)."""
+    folder.mkdir(parents=True, exist_ok=True)
     step_path = folder / f"{name}.step"
     stl_path = folder / f"{name}.stl"
 

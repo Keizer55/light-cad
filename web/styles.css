@@ -51,9 +51,19 @@ a:hover { text-decoration: underline; }
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
   font-weight: 700;
   font-size: 1.05rem;
   color: var(--ink);
+}
+
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  margin-right: 0.5rem;
+  border-radius: 6px;
 }
 
 .brand-sub {
@@ -128,6 +138,12 @@ h3 { font-size: 1rem; margin: 1.4rem 0 0.5rem; }
 }
 
 .card-body { padding: 0.7rem 0.85rem 0.85rem; }
+.card-id {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .card-title { font-weight: 600; }
 .card-desc {
   color: var(--muted);

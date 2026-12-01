@@ -63,7 +63,7 @@ favour of any other valid one.
 
 | | |
 | --- | --- |
-| **Data** | 3 parts, defined in the harness (they are fixtures of the probe, not parts of `projects/`): `example-box` as is, `bracket` (an angle bracket with holes on two faces) and `flanged-bushing` (a flanged bushing, with curves and a flat) |
+| **Data** | 3 parts, defined in the harness (they are fixtures of the probe, not parts of `projects/`): `example-box` as is (the part was deleted from `projects/` on 2026-12-01; the harness now builds the same box itself), `bracket` (an angle bracket with holes on two faces) and `flanged-bushing` (a flanged bushing, with curves and a flat) |
 | **Views** | 4 PNG per part, 800 × 800 px, white background: isometric, front (from −Y), top (from +Z) and side (from +X). Same cameras in all methods |
 | **Machine** | Local machine, Windows 11 |
 | **Versions** | build123d 0.13.0, Python 3.14, Pillow 13.0.0 |

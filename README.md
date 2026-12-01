@@ -223,9 +223,10 @@ common/              shared utilities
   measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and Claude
 projects/            one folder per part
   _template/         template: spec README + part.py
-  example-box/
-    box.py           script with build() and parameters in mm
+  lotus11-rear-wheel/
+    part.py          script with build() and parameters in mm
     exports/         generated STEP/STL (not versioned)
+  calibration-*/     phase 2 test pieces (holes, clearance, walls) and the axle-hole plate
   lamp-truncated-triangle/
   lamp-fit-sample/   the lamp's press-fit joint alone, printed first to check the clearance
 scripts/
