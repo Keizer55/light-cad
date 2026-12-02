@@ -1,6 +1,6 @@
 # Vendored JS
 
-Copias de ficheros de npm, sin pasar por CDN (repo privado; el navegador no
+Copias de ficheros de npm, sin pasar por CDN (el navegador no
 sale a la red). Se actualizan a mano con `npm pack <paquete>@<versión>`.
 
 | Paquete | Versión | Ficheros | Licencia |

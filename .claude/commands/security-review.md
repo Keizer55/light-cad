@@ -5,7 +5,7 @@ description: Security review of the pending changes (uncommitted work and commit
 
 <!--
 Adapted from anthropics/claude-code-security-review (.claude/commands/security-review.md, MIT),
-pinned at 0c6a49f1fa56a1d472575da86a94dbc1edb78eda. Changes for the shared-standard project standard:
+pinned at 0c6a49f1fa56a1d472575da86a94dbc1edb78eda. Changes for this project's standard:
 works without a remote (falls back to uncommitted changes), and adds project-specific rules
 under "PROJECT RULES". Keep the upstream sections intact so future syncs stay easy.
 -->
@@ -39,7 +39,7 @@ DIFF CONTENT:
 Review the complete diff above.
 
 OBJECTIVE:
-Perform a security-focused code review to identify HIGH-CONFIDENCE security vulnerabilities that could have real exploitation potential. This is not a general code review - focus ONLY on security implications newly added by these changes. Do not comment on existing security concerns (those are covered by the full-repo `/security-audit` run from shared-standard).
+Perform a security-focused code review to identify HIGH-CONFIDENCE security vulnerabilities that could have real exploitation potential. This is not a general code review - focus ONLY on security implications newly added by these changes. Do not comment on existing security concerns (those are covered by the periodic full-repo `/security-audit`).
 
 CRITICAL INSTRUCTIONS:
 1. MINIMIZE FALSE POSITIVES: Only flag issues where you're >80% confident of actual exploitability
@@ -61,7 +61,7 @@ SECURITY CATEGORIES TO EXAMINE:
 
 Even if something is only exploitable from the local network, it can still be a HIGH severity issue.
 
-PROJECT RULES (shared-standard standard):
+PROJECT RULES (project standard):
 - **Secrets in client bundles**: a server-only key (Supabase `service_role`, OpenRouter, Anthropic, any non-`NEXT_PUBLIC_`/`VITE_` secret) reachable from client code or a public env prefix is HIGH. Keys that are public by design (Web3Forms, Supabase `anon` with RLS, Umami website id) are not findings.
 - **Supabase**: a new table without RLS, or a policy/RPC that lets `anon` read or write beyond its intent, is a finding.
 - **LLM output that drives actions**: model output executed as code, SQL, shell or file paths without validation is a finding. User content inside a prompt is not (upstream exclusion 14 still applies).

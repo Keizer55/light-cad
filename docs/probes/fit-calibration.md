@@ -1,5 +1,5 @@
 ---
-# Probe card. /project-audit reads it from shared-standard; keep it in sync with the body.
+# Probe card. /project-audit reads this front matter; keep it in sync with the body.
 id: fit-calibration
 title: Real clearances and holes of my printer
 question: >-

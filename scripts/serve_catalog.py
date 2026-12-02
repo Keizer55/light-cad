@@ -4,8 +4,8 @@ Arranca el build si hace falta (o con --rebuild) y levanta el http.server de la
 stdlib en 127.0.0.1:3940. Todo lo que se sirve es fichero estático generado por
 scripts/build_catalog.py, con dos cortapisas:
 
-- solo acepta conexiones de localhost (el repo es privado, decisión 2026-10-23,
-  igual que el visor de scripts/viewer_server.py);
+- solo acepta conexiones de localhost (es una herramienta local, igual que el visor
+  de scripts/viewer_server.py);
 - rechaza las peticiones cuya cabecera `Host` no sea la de su propia dirección,
   para que una web externa no pueda reclamar el sitio con un ataque DNS rebinding.
 

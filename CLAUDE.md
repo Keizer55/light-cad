@@ -4,7 +4,7 @@ Léelo primero. Existe para que una tarea empiece desde un fichero en lugar de u
 repo, y solo guarda lo que es caro de descubrir y lento de cambiar. Lo que responde un `grep`
 se queda fuera a propósito.
 
-Sigue el estándar de proyectos de `shared-standard/` (módulos: security, tests-python, probes).
+Sigue el estándar de proyectos compartido (módulos: security, tests-python, probes).
 
 ## Qué es este proyecto
 
@@ -52,10 +52,12 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 - **La salida cruda no entra en git**: renders, mallas de prueba y logs de probes van a
   `artifacts/`; en git va el harness y la conclusión.
 - **Seguridad**: antes de commitear cambios que llamen a servicios externos, añadan dependencias
-  nuevas o lean variables de entorno, correr `/security-review`. La auditoría del repo entero se
-  lanza desde shared-standard (`/security-audit light-cad`).
-- **Privado y fuera del portfolio**: el repo no se publica en shared-standard hasta que el usuario lo
-  diga. No añadir enlaces, logos ni menciones públicas.
+  nuevas o lean variables de entorno, correr `/security-review`. La auditoría del repo entero
+  (`/security-audit light-cad`) se lanza desde fuera de este repo.
+- **Privado hasta que el usuario lo diga**: el repo está preparado para hacerse público (licencia
+  MIT, 2026-12-02), pero no se cambia su visibilidad ni se añade al portfolio hasta que cierre la
+  fase 3 y el usuario lo pida. No añadir enlaces, logos ni menciones públicas. Nada que no
+  pudiera leer un extraño entra en git (ni nombres de repos privados).
 
 ## Cómo diseñar una pieza con Claude
 

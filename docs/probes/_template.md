@@ -1,5 +1,5 @@
 ---
-# Probe card. /project-audit reads it from shared-standard; keep it in sync with the body.
+# Probe card. /project-audit reads this front matter; keep it in sync with the body.
 id: <slug>                      # = file name without .md
 title: <Short title>
 question: >-
@@ -14,7 +14,7 @@ headline: >-
 harness: scripts/probes/<slug>.py
 run: python scripts/probes/<slug>.py --seed 42
 raw: artifacts/probes/<slug>/   # ignored by git
-experiments: []                 # IDs from the shared-standard card, e.g. [XX-E03]
+experiments: []                 # experiment IDs, e.g. [XX-E03]
 ---
 
 # <Title>

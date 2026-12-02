@@ -7,7 +7,7 @@
 > Small 3D-printable parts designed as code (Python + build123d), and a test bench to measure how
 > far an LLM can design them instead of drawing them by hand in Fusion 360.
 
-**Status**: phase 1 in progress (automated verification). The up-to-date status lives in
+**Status**: phase 2 in progress (calibrating the printer). The up-to-date status lives in
 [docs/status.md](docs/status.md) and the phased plan in [docs/roadmap.md](docs/roadmap.md).
 
 ---
@@ -247,9 +247,9 @@ exporting.
 
 ## Documentation
 
-The index, with when to read each document, is in [docs/README.md](docs/README.md) (still
-in Spanish).
+The index, with when to read each document, is in [docs/README.md](docs/README.md).
 
 ## License
 
-Private: no license granted. All rights reserved.
+MIT, see [LICENSE](LICENSE). Vendored files in `web/vendor/` and the fonts in
+`docs/branding/hero-wip/fonts/` keep their own licences, next to them.

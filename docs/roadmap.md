@@ -59,7 +59,7 @@ wrong or that it has an odd shape, without me opening anything until it is worth
 | Part tests | `tests/test_projects.py`: each script in `projects/` builds a valid solid with positive volume. **Done on 2026-10-24**: 8 passed |
 | Lint | ruff configured in `pyproject.toml`; `ruff check .` clean. **Done on 2026-10-24** |
 | Secret scanning | `pre-commit install` and `gitleaks git` of the history: 0 findings. **Done on 2026-10-24** |
-| First security audit | `/security-audit light-cad` from shared-standard. **Done on 2026-10-24**: 2 low, fixed |
+| First security audit | `/security-audit light-cad`. **Done on 2026-10-24**: 2 low, fixed |
 | Viewer | `ocp_viewer` pinned in `requirements.txt`, `.claude/launch.json` to open it in the preview panel and `scripts/view.py <part>` to send a part to the browser. **Done on 2026-10-25**: verified with a real browser (headless Chrome): the part is seen with its hole and its chamfer and rotates with the drag; the `launch.json` command brings the viewer up at `127.0.0.1:3939` |
 | Local web catalog | `scripts/build_catalog.py` generates the static site in `artifacts/web/` (GLB per block, renders, anatomies, docs) and `scripts/serve_catalog.py` serves it over localhost: SPA with a grid of parts, 3D viewer with explode and toggles, STL/STEP downloads and documents. **Done on 2026-10-26**: verified with a real browser (13 checks, screenshots in `artifacts/verify/catalog/`) **Extended on 2026-11-04**: editable parameters that regenerate the model (`POST /api/regenerate`, subprocess, validated), modelled/specified critical measures, print log per part and a search box with filters; verified with a real browser. |
 | Render for the agent | `scripts/render.py <part>`: isometric, front, top and side views as PNG in `artifacts/renders/<part>/`, which Claude can read. The method is decided with the probe [`agent-render`](probes/agent-render.md). **Done on 2026-10-24**: projected edges + Pillow; the `example-box` PNG are identical to those the blind agent of the probe described correctly |
@@ -134,7 +134,7 @@ Is Claude + build123d the best way for an AI to design my parts, or just the fir
 | Candidates | Claude + build123d (reference) · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP (Fusion-style parametric CAD; a candidate, it does not reopen the parked MCP) · a text-to-parametric-CAD service · Fusion 360 by hand as the human reference. Text to mesh (generative models) only for decorative parts, outside the fit comparison |
 | Metrics | Valid solid · critical measures within tolerance · iterations until printable · human minutes · fits on the first print |
 | Suite | If the comparison is repeated, add the `probe-suite` module of the standard (`benchmarks/suite.yaml`, `candidates.yaml`, results in CSV) |
-| Probe | [`ai-cad-workflow`](probes/ai-cad-workflow.md) with a verdict; experiment in the shared-standard card |
+| Probe | [`ai-cad-workflow`](probes/ai-cad-workflow.md) with a verdict and its experiment IDs |
 
 **Closed when:** the probe has a verdict with evidence A (measured on the fixed battery) and the
 decision is in `docs/decisions.md`: which approach is the default and for what type of part.
@@ -149,7 +149,7 @@ decision is in `docs/decisions.md`: which approach is the default and for what t
 | --- | --- |
 | Extract to `common/` | Whatever has been repeated in two or more parts: boxes with a lid, housings for threaded inserts, clips, hinges |
 | README of each part with a render | To find a part without opening the script |
-| Decide whether to publish | Whether it goes into the shared-standard portfolio and how. **User's decision** |
+| Decide whether to publish | Whether it goes into the portfolio and how. **User's decision** |
 
 **Closed when:** two new parts are designed using only blocks from `common/` and parameters, with
 no repeated geometry.
@@ -162,7 +162,7 @@ Decided not to do now, with the reason, so as not to reopen it by accident.
 
 | Idea | Why not now | What would reopen it |
 | --- | --- | --- |
-| Publish in the shared-standard portfolio | User's decision (2026-10-23): not until there are parts to show | Phase 3 closed and the user asks for it |
+| Publish (repo and portfolio) | User's decision (2026-10-23): not until there are parts to show. Since 2026-12-02 the repo is prepared (MIT licence) so publishing is only flipping the visibility | Phase 3 closed and the user asks for it |
 | Web catalog with viewer and parameters | Without parts, there is no catalog. **Half reopened on 2026-10-26**: the exploration (3D viewer on localhost) is done, and on 2026-11-04 editable parameters (`POST /api/regenerate`), critical measures, print log and filters were added; only publishing is missing | Phase 5, more than 10 parts, or publishing outside this machine |
 | CAD MCP server for the agent | The agent already writes and runs Python; an MCP only adds a layer | Rendering or measuring from scripts falls short in phase 1 |
 | Assemblies with motion | Outside the scope of "small parts" | A real part from phase 3 needs it |

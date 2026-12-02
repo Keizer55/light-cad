@@ -1,4 +1,4 @@
-# Escaneo de secretos antes de cada commit (estándar de shared-standard, módulo security).
+# Escaneo de secretos antes de cada commit (estándar del proyecto, módulo security).
 # Instalar una vez por clon:  pip install pre-commit && pre-commit install
 # Escanear el historial completo:  gitleaks git -v
 repos:

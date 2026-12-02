@@ -103,10 +103,15 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     (`#/piece/<piece>/illustrations/<drawing>`); changing tab does not reload the viewer. The
     server sends `Cache-Control: no-cache` so that a rebuild shows on reload.
 
+**Publication**
+
+16. ✅ 2026-12-02 · Repo prepared to go public (decision in [decisions.md](decisions.md)): MIT `LICENSE`, no private-repo names in tracked files, "private" wording that would become false removed, README status fixed. gitleaks over the whole history: 0 findings. The visibility does not change until phase 3 closes and the user asks.
+17. 👤 Before flipping: decide on the three listing images `projects/lamp-truncated-triangle/foto-casquillo-anuncio-*` (the seller's copyright): keep, delete from now on, or delete and rewrite history.
+
 **Catalog (2026-11-04)** · ✅ Editable parameters (`POST /api/regenerate`), modelled/specified critical measures, print log and filters in the sheet. Verified with a real browser and `/security-review` with no findings (2026-11-04). Viewer: cutting plane per axis with filled section, fixed views, edges, X-ray and model size (2026-11-04, verified with a real browser). Dimensions on the model: when a critical measure with a location is chosen, it is drawn between its two measured points (`Segment` of `common/measure.py`; constants and measures from several places cannot be pointed at), with the cut and after regenerating; it is hidden with the explode (2026-11-04). Previous model when regenerating: amber ghost per block, with a checkbox, that follows the explode and the cut (no cap) and is removed with «Valores por defecto» or when changing part (2026-11-04). Light mode reviewed: the viewer background and grid now follow the system theme live (2026-11-04). Verified with headless Chrome over CDP, screenshots in `artifacts/verify/viewer-dims/`. Tab Referencias with the images that the README links, image links fixed (they gave 404), parameters grouped from 7 up and their values in the URL, which fill in the fields without regenerating (2026-11-05, with OpenCode according to `docs/tasks/`; verified with a real browser). Each card shows the part's folder name, the header shows the lamp logo, and every part has STL and STEP to download, exported by the catalog build itself (2026-12-01). `projects/example-box/` was deleted on 2026-12-01; the phase 0 and 1 rows above keep its history.
 
 ## Parked
 
-See the table in [roadmap.md → Parked](roadmap.md#parked): publishing on shared-standard, CAD MCP server
+See the table in [roadmap.md → Parked](roadmap.md#parked): publishing (prepared on 2026-12-02, waits for phase 3), CAD MCP server
 and assemblies with motion. The web catalog was half reopened on 2026-10-26 (local exploration
 done). On 2026-11-04 editable parameters, critical measures, print log and search box were added; publishing remains (see decisions.md).
