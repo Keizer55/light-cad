@@ -8,8 +8,8 @@ computer and reads the files it writes.
 - `open_in_studio(paths)`: opens 3MF/STL files in the app, without waiting for it to close.
 - `slice_plate(...)`: slices a 3MF with the profiles exported to `printer/bambu-studio/` and
   returns what Bambu Studio reports (time, filament, warnings), read from the sliced 3MF.
-- `flatten_preset(...)`: a user preset with its `inherits`/`include` chain resolved, because the
-  command line does not resolve them.
+- `flatten_preset(...)`: a preset with its `inherits`/`include` chain resolved, because the
+  command line does not resolve them (it keeps `from` and the system ancestor: see its docstring).
 - `load_overrides(path)` and `merged_process(...)`: per-part process settings from
   `projects/<part>/print.json`, merged over the base process profile.
 """
@@ -31,8 +31,8 @@ PROFILES = ROOT / "printer" / "bambu-studio"  # machine.json, process.json, fila
 PROFILE_FILES = ("machine.json", "process.json", "filament.json")
 KINDS = ("machine", "process", "filament")  # preset kinds; also the system profile folder names
 MAX_INHERIT_DEPTH = 16  # levels of inherits/include followed before giving up
-# The A1's factory plate; ⚠️ not confirmed in docs/printer.md (plate ❓). The command line uses
-# "Cool Plate" unless told otherwise and ignores the machine preset's default bed type.
+# The A1's factory plate (confirmed 2026-12-02). The command line uses "Cool Plate" unless told
+# otherwise and ignores the machine preset's default bed type.
 BED_TYPE = "Textured PEI Plate"
 # Values of Bambu Studio's `curr_bed_type` option (enum_values in src/libslic3r/PrintConfig.cpp).
 BED_TYPES = (
@@ -389,8 +389,13 @@ def flatten_preset(path: Path, kind: str, search: list[Path]) -> dict:
     its own keys and defaults for the rest. Parents are looked up by `name` in the preset's own
     folder, then in each folder of `search` (see `system_profile_dirs`). Order, lowest to highest
     priority: the `inherits` parent (itself flattened), each `include` in turn, the preset's own
-    keys. The result has no `inherits`/`include`, keeps `name` and has `from` set to "User".
-    ValueError on a cycle, more than `MAX_INHERIT_DEPTH` levels or a parent that is not found.
+    keys. The result has no `include` and keeps `name`. It keeps who the preset is for the
+    command line, which decides whether a process fits the printer from the machine's *system*
+    name (its `name` when `from` is "system", else its `inherits`; proven in
+    artifacts/slice-experiments, 2026-12-02): a copy of a system preset keeps `from: "system"`
+    and has no `inherits`; a user preset gets `from: "User"` and `inherits` = its nearest system
+    ancestor (none if it has none). ValueError on a cycle, more than `MAX_INHERIT_DEPTH` levels
+    or a parent that is not found.
     """
     if kind not in KINDS:
         raise ValueError(f"unknown preset kind {kind!r}; one of: {', '.join(KINDS)}")
@@ -428,6 +433,21 @@ def flatten_preset(path: Path, kind: str, search: list[Path]) -> dict:
         flat.update({k: v for k, v in data.items() if k not in ("inherits", "include")})
         return flat
 
+    def system_ancestor(data: dict) -> str | None:
+        """Name of the nearest `inherits` ancestor that is a system preset (not a template)."""
+        fallback = None
+        name = data.get("inherits")
+        for _ in range(MAX_INHERIT_DEPTH):
+            if not name:
+                break
+            parent = find(name, data.get("name", "?"))
+            if parent.get("from") == "system":
+                if str(parent.get("instantiation", "true")).lower() != "false":
+                    return parent.get("name", name)
+                fallback = fallback or parent.get("name", name)
+            data, name = parent, parent.get("inherits")
+        return fallback
+
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: the top level must be an object")
@@ -435,5 +455,11 @@ def flatten_preset(path: Path, kind: str, search: list[Path]) -> dict:
     flat.pop("inherits", None)
     flat.pop("include", None)
     flat.setdefault("type", kind)
-    flat["from"] = "User"
+    if data.get("from") == "system":
+        flat["from"] = "system"
+    else:
+        flat["from"] = "User"
+        ancestor = system_ancestor(data)
+        if ancestor:
+            flat["inherits"] = ancestor
     return flat

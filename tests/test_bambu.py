@@ -453,7 +453,7 @@ def test_slice_flattens_the_profiles_and_records_the_bed_type(slicing, capsys):
     run("a")
     assert beds == [bambu.BED_TYPE]
     assert json.loads((slices / "a.report.json").read_text())["bed_type"] == bambu.BED_TYPE
-    assert used[0]["from"] == "User" and "keys (flattened)" in capsys.readouterr().out
+    assert used[0]["from"] == "system" and "keys (flattened)" in capsys.readouterr().out
     run("a", "--bed-type", "Cool Plate")
     assert beds[-1] == "Cool Plate"
     with pytest.raises(SystemExit):
@@ -521,6 +521,35 @@ def test_flatten_preset_without_inherits_is_the_same_keys(tree):
         "k": "v",
         "from": "User",
     }
+
+
+def test_flatten_preset_keeps_a_system_copy_as_system(tree):
+    # The command line takes the machine's system name from `name` when `from` is "system"
+    system, user = tree
+    write_json(system / "tpl.json", {"name": "tpl", "from": "system", "instantiation": "false"})
+    preset = write_json(
+        user / "machine.json",
+        {"name": "Printer 0.4", "from": "system", "inherits": "tpl", "instantiation": "true"},
+    )
+    flat = bambu.flatten_preset(preset, "machine", [system])
+    assert flat["from"] == "system" and flat["name"] == "Printer 0.4" and "inherits" not in flat
+
+
+def test_flatten_preset_points_a_user_preset_at_its_nearest_system_preset(tree):
+    # ...and from `inherits` when it is a user preset: without it the process is "not compatible"
+    system, user = tree
+    write_json(system / "tpl.json", {"name": "tpl", "from": "system", "instantiation": "false"})
+    write_json(
+        system / "base.json",
+        {"name": "Printer 0.4", "from": "system", "inherits": "tpl", "instantiation": "true"},
+    )
+    write_json(user / "mid.json", {"name": "mid", "from": "User", "inherits": "Printer 0.4"})
+    preset = write_json(user / "mine.json", {"name": "mine", "from": "User", "inherits": "mid"})
+    flat = bambu.flatten_preset(preset, "machine", [system])
+    assert flat["from"] == "User" and flat["inherits"] == "Printer 0.4" and flat["name"] == "mine"
+    # a user preset with no system ancestor stays standalone
+    lone = write_json(user / "lone.json", {"name": "lone", "from": "User"})
+    assert "inherits" not in bambu.flatten_preset(lone, "machine", [system])
 
 
 def test_flatten_preset_looks_in_its_own_folder_first(tree):

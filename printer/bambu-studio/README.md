@@ -37,7 +37,24 @@ name, in the same folder and then in the installed Bambu Studio's own profiles
 before and after. That is why the user presets can be copied here exactly as Bambu Studio keeps
 them, with no export step. A parent that cannot be found stops the slice and says where it looked.
 
+Flattening also keeps **who each preset is**, because the command line decides whether the
+process fits the printer from the machine's *system* printer name: its `name` when the preset is
+a system one (`"from": "system"`), else its `inherits`. A flattened copy of a system preset keeps
+`"from": "system"`; a user preset gets `"from": "User"` and `inherits` set to its nearest system
+ancestor (e.g. `Bambu Lab A1 0.4 nozzle`). Dropping both made every slice fail with "The selected
+printer is not compatible with the process preset in the 3mf" (code -17); see
+[`docs/decisions.md`](../../docs/decisions.md), 2026-12-02. `compatible_printers` is left as it is.
+
 The command line also ignores the printer's default bed type and uses "Cool Plate", so
-`slice.py` always passes one: **Textured PEI Plate** by default (the A1's factory plate; not yet
-confirmed in `docs/printer.md`). Change it with `--bed-type "<name>"`; the valid names are
+`slice.py` always passes one: **Textured PEI Plate** by default (the A1's factory plate, confirmed in
+`docs/printer.md` on 2026-12-02). Change it with `--bed-type "<name>"`; the valid names are
 `BED_TYPES` in `common/bambu.py`. The bed type is recorded in the `.report.json`.
+
+### When a preset in use is a system one
+
+You do not have to save three user presets. If you print with a system preset as it is (for
+example `Bambu Lab A1 0.4 nozzle` as the printer or `Generic PLA @BBL A1` as the filament), Bambu
+Studio has no user file for it: copy its JSON from the install,
+`<install>/resources/profiles/BBL/<machine|process|filament>/<name>.json` (on Windows
+`C:\Program Files\Bambu Studio\...`), here under the name in the table. A system copy and a
+user preset can be mixed freely, each kind on its own.
