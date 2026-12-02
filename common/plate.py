@@ -32,12 +32,15 @@ class Placed:
     shape: Shape
 
 
-def print_blocks(module: ModuleType, piece: str) -> dict[str, Shape]:
-    """The blocks of a loaded piece script in print orientation, each resting on z = 0.
+def print_shapes(module: ModuleType, piece: str) -> dict[str, Shape]:
+    """The blocks of a loaded piece in print orientation, each resting on z = 0.
 
     `blocks()` gives the blocks as printed; a piece without it prints its `build()` as one
     block. `PRINT_ROTATIONS = {"block": (x, y, z)}` (degrees) turns a block before it is laid
     down, when its README prints it in another orientation than the modelled one.
+
+    The location is not baked into the geometry (see `print_blocks`): baking turns cylinders
+    into B-splines, and `measure.holes` finds no holes in a baked shape.
     """
     blocks = module.blocks() if hasattr(module, "blocks") else {piece: module.build()}
     rotations = getattr(module, "PRINT_ROTATIONS", {})
@@ -48,9 +51,17 @@ def print_blocks(module: ModuleType, piece: str) -> dict[str, Shape]:
     for key, shape in blocks.items():
         if key in rotations:
             shape = Rot(*rotations[key]) * shape
+        box = shape.bounding_box()
         name = key if key == piece else f"{piece}-{key}"
-        named[name] = _on_bed(bake_location(shape))
+        named[name] = Pos(-box.min.X, -box.min.Y, -box.min.Z) * shape
     return named
+
+
+def print_blocks(module: ModuleType, piece: str) -> dict[str, Shape]:
+    """`print_shapes` with the location baked into the geometry, ready to pack and export."""
+    return {
+        name: _on_bed(bake_location(shape)) for name, shape in print_shapes(module, piece).items()
+    }
 
 
 def _on_bed(shape: Shape) -> Shape:
