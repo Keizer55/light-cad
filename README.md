@@ -64,6 +64,11 @@ Once per clone.
 It builds every part and checks its critical measures, so it takes a few minutes. All green
 means the setup is done.
 
+To check the rest (Bambu Studio and its version, your presets, the plate type, the printer
+settings) in one go, run `.\.venv\Scripts\python.exe scripts\doctor.py` and paste its report if
+something is ❌. It only reads: it never starts Bambu Studio and never shows a secret. Add
+`--printer` to also check that the printer answers on its ports.
+
 There are no environment variables yet (`.env.example` says so).
 
 ### 5. Optional: a desktop shortcut for the catalog
