@@ -12,7 +12,9 @@ scripts/build_catalog.py, con dos cortapisas:
 Las rutas propias son `POST /api/regenerate`, que reconstruye una pieza con otros
 parámetros de diseño para el visor (decisión 2026-11-04), y `POST /api/open-in-studio`, que
 pone la pieza en la cama de la A1 como 3MF (`scripts/plate.py`) y la abre en el Bambu Studio
-de esta máquina (decisión 2026-12-02). Las dos ejecutan programas aquí, así que:
+de esta máquina (decisión 2026-12-02); `POST /api/slice` lamina la pieza con `scripts/slice.py`
+y devuelve lo que informa Bambu Studio (solo con los valores del script, sin parámetros).
+Las tres ejecutan programas aquí, así que:
 
 - exige `Host` y `Origin` propios (127.0.0.1 o localhost con el puerto del servidor),
   rechaza `Sec-Fetch-Site` distinto de `same-origin` y pide `Content-Type:
@@ -38,10 +40,12 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -49,6 +53,7 @@ from pathlib import Path
 # Permite importar common/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from common.bambu import SLICE_TIMEOUT
 from common.parts import ROOT, RequestError, validate_request
 
 # Solo IPv4 de loopback: el servidor no escucha en IPv6, y aceptar "::1" aquí
@@ -60,6 +65,7 @@ SITE = ROOT / "artifacts" / "web"
 
 API_PATH = "/api/regenerate"
 STUDIO_PATH = "/api/open-in-studio"
+SLICE_PATH = "/api/slice"
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
 REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
@@ -71,6 +77,10 @@ WORKER_ENV = ("SYSTEMROOT", "PATH", "TEMP", "TMP", "HOME", "USERPROFILE", "LOCAL
 STUDIO_ENV = WORKER_ENV + ("BAMBU_STUDIO", "PROGRAMFILES", "PROGRAMFILES(X86)", "APPDATA")
 PLATE_WORKER = ROOT / "scripts" / "plate.py"
 PLATES = ROOT / "artifacts" / "plates" / "catalog"
+SLICE_WORKER = ROOT / "scripts" / "slice.py"
+SLICES = ROOT / "artifacts" / "slices"
+SLICE_MARGIN = 60  # s, on top of common.bambu.SLICE_TIMEOUT, for the build and the profiles
+SLICE_LOG_LINES = 20  # lines of the worker's output returned with the reports
 
 # Fuentes que build_catalog.py copia al sitio; si alguna es más nueva que el
 # manifiesto generado, el sitio está obsoleto.
@@ -195,6 +205,50 @@ def run_open_in_studio(piece: str, params: dict, plates_dir: Path = PLATES) -> d
     return {"files": sorted(path.name for path in out.glob("*.3mf"))}
 
 
+def _tail(text: str, count: int = SLICE_LOG_LINES) -> list[str]:
+    return [line for line in text.splitlines() if line.strip()][-count:]
+
+
+def run_slice(piece: str, slices_dir: Path = SLICES) -> dict:
+    """Slice a validated piece with scripts/slice.py in a subprocess and read its reports.
+
+    Returns {"reports": [report.json contents], "log": [last lines of the output]}. Only the
+    reports written during this run count: an older one of the same piece is not an answer.
+    Raises RequestError (422) with the last meaningful line when the slice fails.
+    """
+    started = time.time() - 2  # file mtimes can be coarser than the clock
+    env = {name: os.environ[name] for name in STUDIO_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list, the piece is from piece_ids()
+            [sys.executable, "-I", str(SLICE_WORKER), piece],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=SLICE_TIMEOUT + SLICE_MARGIN,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(f"slicing took more than {SLICE_TIMEOUT} s", 504) from error
+    log = _tail(done.stdout or "")
+    if done.returncode != 0:
+        last = (_tail(done.stderr or "", 1) or log[-1:] or ["no output"])[-1][:300]
+        raise RequestError(last, 422)
+    plate = re.compile(rf"{re.escape(piece)}(-plate\d+)?\.report\.json")
+    paths = sorted(
+        path
+        for path in slices_dir.glob(f"{piece}*.report.json")
+        if plate.fullmatch(path.name) and path.stat().st_mtime >= started
+    )
+    try:
+        reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    except ValueError as error:
+        raise RequestError("the slice report is not valid JSON", 422) from error
+    if not reports:
+        raise RequestError("the slice finished but wrote no report", 422)
+    return {"reports": reports, "log": log}
+
+
 def _prune(regen_dir: Path) -> None:
     """Keep the newest REGEN_KEEP rebuilds."""
     folders = [
@@ -242,45 +296,69 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         self.end_headers()  # no Access-Control-* header: other origins get nothing
         self.wfile.write(body)
 
-    def do_POST(self):
-        if self.path not in (API_PATH, STUDIO_PATH):
-            return self._reply_json(404, {"error": "not found"})
+    def _check_request(self) -> dict | None:
+        """Common checks of every POST route; answers and returns None when one fails.
+
+        Returns the parsed body (an object with "piece" and "params").
+        """
         if self.headers.get("Host", "") not in self._own_hosts():
-            return self._reply_json(403, {"error": "host not allowed"})
+            self._reply_json(403, {"error": "host not allowed"})
+            return None
         # A page in the same browser can send a POST here, so the request has to prove it comes
         # from this site: browsers always send Origin on a POST and a cross-site page cannot
         # forge it. Absent or foreign means refuse.
         origin = self.headers.get("Origin", "")
         if origin not in {f"http://{host}" for host in self._own_hosts()}:
-            return self._reply_json(403, {"error": "origin not allowed"})
+            self._reply_json(403, {"error": "origin not allowed"})
+            return None
         if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
-            return self._reply_json(403, {"error": "cross-site request"})
+            self._reply_json(403, {"error": "cross-site request"})
+            return None
         content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if content_type != "application/json":
-            return self._reply_json(415, {"error": "send application/json"})
+            self._reply_json(415, {"error": "send application/json"})
+            return None
         try:
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
-            return self._reply_json(411, {"error": "Content-Length required"})
+            self._reply_json(411, {"error": "Content-Length required"})
+            return None
         if not 0 < length <= MAX_BODY:
-            return self._reply_json(413, {"error": f"body must be 1 to {MAX_BODY} bytes"})
+            self._reply_json(413, {"error": f"body must be 1 to {MAX_BODY} bytes"})
+            return None
         try:
             request = json.loads(self.rfile.read(length), parse_constant=lambda name: None)
-            if not isinstance(request, dict) or set(request) != {"piece", "params"}:
-                raise RequestError('send {"piece": ..., "params": {...}}')
+        except ValueError:  # includes UnicodeDecodeError and json.JSONDecodeError
+            self._reply_json(400, {"error": "invalid JSON"})
+            return None
+        if not isinstance(request, dict) or set(request) != {"piece", "params"}:
+            self._reply_json(400, {"error": 'send {"piece": ..., "params": {...}}'})
+            return None
+        return request
+
+    def do_POST(self):
+        if self.path not in (API_PATH, STUDIO_PATH, SLICE_PATH):
+            return self._reply_json(404, {"error": "not found"})
+        request = self._check_request()
+        if request is None:
+            return
+        try:
             piece, params = validate_request(request["piece"], request["params"])
+            if self.path == SLICE_PATH and request["params"]:
+                # A regenerated variant is not sliced: the plate would not match what is shown.
+                raise RequestError("solo se lamina con los valores del script", 422)
         except RequestError as error:
             return self._reply_json(error.status, {"error": str(error)})
-        except ValueError:  # includes UnicodeDecodeError and json.JSONDecodeError
-            return self._reply_json(400, {"error": "invalid JSON"})
         lock = self.server.regen_lock  # one subprocess at a time, whichever route
         if not lock.acquire(blocking=False):
             return self._reply_json(429, {"error": "another rebuild is running; try again"})
         try:
             if self.path == API_PATH:
                 result = self.server.regenerate(piece, params, Path(self.directory) / "regen")
-            else:
+            elif self.path == STUDIO_PATH:
                 result = self.server.open_in_studio(piece, params)
+            else:
+                result = self.server.slice_piece(piece)
         except RequestError as error:
             return self._reply_json(error.status, {"error": str(error)})
         finally:
@@ -294,12 +372,13 @@ def make_server(
     directory: Path,
     regenerate=run_regeneration,
     open_in_studio=run_open_in_studio,
+    slice_piece=run_slice,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
     `regenerate(piece, params, regen_dir)` atiende POST /api/regenerate y
     `open_in_studio(piece, params)` POST /api/open-in-studio, una vez validada la petición;
-    los tests los sustituyen para no lanzar el subproceso.
+    `slice_piece(piece)` POST /api/slice; los tests los sustituyen para no lanzar el subproceso.
     """
     handler = partial(CatalogHandler, directory=str(directory))
     try:
@@ -308,15 +387,14 @@ def make_server(
         # En Windows, ocupar el puerto de otra app da EACCES (10013); EADDRINUSE
         # (10048) aparece en otros casos. Puertos <1024 sí son un problema real
         # de permisos.
-        if error.errno == errno.EADDRINUSE or (
-            error.errno == errno.EACCES and port >= 1024
-        ):
+        if error.errno == errno.EADDRINUSE or (error.errno == errno.EACCES and port >= 1024):
             raise SystemExit(
                 f"El puerto {port} ya está en uso; prueba --port {port + 1}"
             ) from error
         raise
     server.regenerate = regenerate
     server.open_in_studio = open_in_studio
+    server.slice_piece = slice_piece
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

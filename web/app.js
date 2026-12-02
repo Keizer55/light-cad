@@ -1070,7 +1070,8 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         el("h2", {}, "Descargas"),
         downloads.node,
         el("h2", {}, "Imprimir"),
-        buildStudio(piece, params)
+        buildStudio(piece, params),
+        buildPrintPanel(piece)
       )
     ),
     el("h2", {}, "Registro de impresión"),
@@ -1426,6 +1427,206 @@ function buildStudio(piece, params) {
     ),
     button,
     status
+  );
+}
+
+/** Celda de tabla con texto plano (nada del servidor ni del manifiesto entra como HTML). */
+function cell(tag, text, cls) {
+  return el(tag, cls ? { class: cls } : {}, text === null || text === undefined ? "—" : String(text));
+}
+
+/** Tabla compacta: `head` son los títulos y `rows` filas de textos. */
+function compactTable(head, rows) {
+  return el(
+    "div",
+    { class: "table-wrap" },
+    el(
+      "table",
+      { class: "prints-table print-facts" },
+      el("thead", {}, el("tr", {}, head.map((name) => cell("th", name)))),
+      el("tbody", {}, rows.map((row) => el("tr", {}, row.map((text, i) => cell("td", text, i ? "num" : "")))))
+    )
+  );
+}
+
+/** «Geometría para imprimir»: hechos de cada bloque calculados al construir el catálogo. */
+function buildPrintFacts(facts) {
+  const node = el("div", {});
+  if (!facts || facts.error) {
+    node.append(
+      el("p", { class: "muted small" }, `No se pudo calcular la geometría de impresión${facts?.error ? `: ${facts.error}` : "."}`)
+    );
+    return node;
+  }
+  const rows = facts.blocks.map((b) => [
+    b.name,
+    b.size_mm.map(fmtNumber).join(" × "),
+    `${Math.round(b.first_layer_ratio * 100)} %`,
+    ["over_45", "over_60", "over_80"].map((key) => Math.round(b.overhang_mm2[key])).join(" / "),
+    b.smallest_hole_mm === null ? "—" : fmtNumber(b.smallest_hole_mm),
+    b.min_wall_sampled_mm === null ? "—" : fmtNumber(b.min_wall_sampled_mm),
+  ]);
+  node.append(
+    compactTable(
+      ["Bloque", "Tamaño (mm)", "Contacto con la cama", "Voladizos >45° / >60° / >80° (mm²)", "Agujero más pequeño (mm)", "Pared mínima muestreada (mm)"],
+      rows
+    )
+  );
+  const warnings = facts.blocks.flatMap((b) => b.warnings.map((w) => `${b.name}: ${w}`));
+  if (warnings.length) {
+    node.append(
+      el("p", { class: "muted small" }, "Avisos (el texto sale tal cual del cálculo, en inglés):"),
+      el("ul", { class: "print-warnings small" }, warnings.map((w) => el("li", {}, w)))
+    );
+  } else {
+    node.append(el("p", { class: "muted small" }, "Sin avisos de geometría."));
+  }
+  return node;
+}
+
+/** «Ajustes del laminador»: print.json de la pieza, con sus notas. */
+function buildPrintSettings(settings) {
+  if (!settings) {
+    return el(
+      "p",
+      { class: "muted small" },
+      "Sin ajustes propios: se lamina con el perfil base. Propónlos con /print-setup en Claude Code."
+    );
+  }
+  if (settings.error) {
+    return el("p", { class: "params-status error" }, `print.json no es válido: ${settings.error}`);
+  }
+  const rows = Object.entries(settings.process).map(([key, value]) => [
+    key,
+    Array.isArray(value) ? value.join(", ") : value,
+    settings.notes?.[key] ?? "",
+  ]);
+  const who = [settings.material, settings.by, settings.proposed].filter(Boolean).join(" · ");
+  return el(
+    "div",
+    {},
+    compactTable(["Ajuste", "Valor", "Nota"], rows),
+    who ? el("p", { class: "muted small" }, `Propuesto: ${who}`) : null
+  );
+}
+
+/** «Problemas de impresión»: filas de la tabla del README. */
+function buildPrintIssues(issues) {
+  if (!issues || !issues.rows.length) {
+    return el(
+      "p",
+      { class: "muted small" },
+      "Ninguno registrado. Si una impresión sale mal: /print-issue en Claude Code."
+    );
+  }
+  return compactTable(issues.columns, issues.rows.map((row) => issues.columns.map((_, i) => PLAIN(row[i]))));
+}
+
+/** Resumen en texto de una cama laminada (`PlateReport` de common/bambu.py). */
+function plateSummary(plate) {
+  const time =
+    plate.seconds === null || plate.seconds === undefined
+      ? "?"
+      : `${Math.floor(plate.seconds / 3600)} h ${String(Math.floor(plate.seconds / 60) % 60).padStart(2, "0")} min`;
+  return [
+    ["Tiempo", time],
+    ["Filamento", plate.grams === null || plate.grams === undefined ? "?" : `${fmtNumber(plate.grams)} g`],
+    ["Longitud", plate.metres === null || plate.metres === undefined ? "?" : `${fmtNumber(plate.metres)} m`],
+    ["Apoyos", plate.supports ? "sí" : "no"],
+    ["Fuera de la cama", plate.outside ? "SÍ: revisa la colocación" : "no"],
+  ];
+}
+
+/**
+ * Botón «Laminar»: el servidor local lamina la pieza con Bambu Studio (scripts/slice.py, con los
+ * ajustes de print.json si los hay) y devuelve lo que Bambu Studio informa por cama. Solo con los
+ * valores del script: una variante regenerada no se lamina.
+ */
+function buildSlice(piece) {
+  const status = el("p", { class: "params-status muted", role: "status" });
+  const result = el("div", {});
+  const button = el("button", { class: "btn", type: "button" }, "Laminar");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    result.replaceChildren();
+    status.className = "params-status muted";
+    status.textContent = "Laminando… (puede tardar un minuto)";
+    try {
+      const response = await fetch("/api/slice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ piece: piece.id, params: {} }),
+      });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+      }
+      if (!response.ok) {
+        throw new Error(
+          data?.error ||
+            `${response.status}: este servidor no lamina; abre el catálogo con scripts/serve_catalog.py`
+        );
+      }
+      let count = 0;
+      for (const report of data.reports) {
+        const applied = Object.entries(report.overrides || {}).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`);
+        for (const plate of report.plates) {
+          count += 1;
+          result.append(
+            el("h4", {}, `${report.plate} · cama ${plate.index}`),
+            el(
+              "table",
+              { class: "meta-table" },
+              plateSummary(plate).map(([k, v]) => el("tr", {}, el("td", {}, k), el("td", {}, v)))
+            ),
+            plate.warnings.length
+              ? el("ul", { class: "print-warnings small" }, plate.warnings.map((w) => el("li", {}, w)))
+              : null
+          );
+        }
+        result.append(
+          el(
+            "p",
+            { class: "muted small" },
+            `Plancha: ${report.bed_type}. Ajustes aplicados: ${applied.length ? applied.join(", ") : "ninguno (perfil base)"}.`
+          )
+        );
+      }
+      status.className = "params-status ok";
+      status.textContent = `Laminado: ${count} ${count === 1 ? "cama" : "camas"}.`;
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent = `No se pudo laminar: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return el(
+    "div",
+    {},
+    el("p", { class: "muted small" }, "Lamina con los valores del script y los ajustes de arriba; no abre Bambu Studio."),
+    button,
+    status,
+    result
+  );
+}
+
+/** Panel de impresión de la pieza: geometría, ajustes del laminador, problemas y «Laminar». */
+function buildPrintPanel(piece) {
+  const print = piece.print || {};
+  return el(
+    "div",
+    { class: "print-panel" },
+    el("h3", {}, "Geometría para imprimir"),
+    buildPrintFacts(print.facts),
+    el("h3", {}, "Ajustes del laminador"),
+    buildPrintSettings(print.settings),
+    el("h3", {}, "Problemas de impresión"),
+    buildPrintIssues(print.issues),
+    el("h3", {}, "Laminar"),
+    buildSlice(piece)
   );
 }
 

@@ -20,6 +20,7 @@ import json
 import re
 import shutil
 import sys
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
@@ -27,8 +28,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import spec
+from common.bambu import load_overrides
 from common.export import export_glb, export_to
 from common.parts import ROOT, discover_params, load_module, part_blocks, piece_ids
+from common.plate import BED_X, BED_Y, BED_Z, print_shapes
+from common.printfacts import block_facts
 from scripts.render import render
 
 WEB_SRC = ROOT / "web"
@@ -99,6 +103,33 @@ def _copy_readme(readme: Path, dest: Path) -> None:
         shutil.copy2(asset, target)
 
 
+def print_panel(piece: str, module, readme_text: str, piece_dir: Path = PROJECTS_DIR) -> dict:
+    """What the print panel shows: geometry facts, print.json, and the README print tables.
+
+    The facts are `common.printfacts.piece_facts` computed on the already loaded module, so the
+    piece is not imported twice. A failure in one part becomes {"error": ...} and the build
+    goes on.
+    """
+    try:
+        facts = {
+            "piece": piece,
+            "bed": {"x_mm": BED_X, "y_mm": BED_Y, "z_mm": BED_Z},
+            "blocks": [asdict(block_facts(n, s)) for n, s in print_shapes(module, piece).items()],
+        }
+    except Exception as error:  # a facts failure must not stop the catalog
+        facts = {"error": f"{type(error).__name__}: {error}"[:300]}
+    try:
+        settings = load_overrides(piece_dir / piece / "print.json")
+    except ValueError as error:
+        settings = {"error": str(error)[:300]}
+    return {
+        "facts": facts,
+        "settings": settings,
+        "issues": spec.print_issues(readme_text),
+        "slicer_table": spec.slicer_table(readme_text),
+    }
+
+
 def build_piece(piece: str, out: Path) -> dict:
     """GLB por bloque, renders y README de una pieza; devuelve su entrada del manifiesto."""
     module = load_module(piece)
@@ -121,9 +152,7 @@ def build_piece(piece: str, out: Path) -> dict:
             }
         )
 
-    renders = [
-        path.relative_to(out).as_posix() for path in render(shape, assets)
-    ]
+    renders = [path.relative_to(out).as_posix() for path in render(shape, assets)]
 
     piece_dir = PROJECTS_DIR / piece
     readme = piece_dir / "README.md"
@@ -183,13 +212,12 @@ def build_piece(piece: str, out: Path) -> dict:
         ],
         "dimensions": dimensions,
         "prints": spec.print_log(readme_text),
+        "print": print_panel(piece, module, readme_text),
         "blocks": block_entries,
         "renders": renders,
         "thumbnail": renders[0] if renders else None,
         "references": references,
-        "readme": (readme_out.relative_to(out).as_posix())
-        if readme.is_file()
-        else None,
+        "readme": (readme_out.relative_to(out).as_posix()) if readme.is_file() else None,
         "downloads": downloads,
     }
 
@@ -281,7 +309,9 @@ def build_catalog(out: Path, piece: str | None = None) -> Path:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--out", type=Path, default=ROOT / "artifacts" / "web",
+        "--out",
+        type=Path,
+        default=ROOT / "artifacts" / "web",
         help="carpeta de salida (por defecto artifacts/web/)",
     )
     parser.add_argument("--piece", help="construir solo esa pieza de projects/")

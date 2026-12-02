@@ -171,7 +171,9 @@ filament and process before slicing.
 ```
 
 In the catalog, **Abrir en Bambu Studio** (in the part sheet, under «Imprimir») does the same
-for one part, with the values in the parameters form.
+for one part, with the values in the parameters form. The same section shows the part's
+geometry facts and warnings, its slicer settings (`print.json`) and its print issues, and
+**Laminar** slices it with `slice.py` and shows time, grams and warnings.
 
 **2. Slice without opening the app.** `scripts\slice.py` builds the plates and slices them with
 Bambu Studio's command line, then prints the time, filament and warnings that Bambu Studio

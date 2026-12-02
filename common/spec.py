@@ -29,6 +29,8 @@ SPECIFIED_NUMBER = re.compile(
     r"^[Ø≈~\s]*(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*(?:\(.*\)|outer)?\s*$", re.I
 )
 TOLERANCE_NUMBER = re.compile(r"±\s*(\d+(?:[.,]\d+)?)")
+ISSUES_HEADING = re.compile(r"^(print issues|problemas de impresi[oó]n)$", re.I)
+SLICER_HEADING = re.compile(r"^(slicer settings|ajustes del laminador)$", re.I)
 SIDECAR = "spec_measures.py"
 EPSILON = 1e-6  # mm, so 0.1 +/- 0.1 does not fail on float noise
 
@@ -138,6 +140,34 @@ def print_log(markdown: str) -> dict | None:
         return None
     header, body = table
     return {"columns": header, "rows": [row for row in body if any(cell for cell in row)]}
+
+
+def _filled_table(markdown: str, heading: re.Pattern, required: tuple[int, ...]) -> dict | None:
+    """{"columns", "rows"} of a README table, keeping rows with text in a `required` column.
+
+    The template's placeholder rows (empty but for a "pending" result) are dropped. None when
+    the README has no such table.
+    """
+    table = read_table(markdown, heading)
+    if table is None:
+        return None
+    header, body = table
+    rows = [row for row in body if any(i < len(row) and row[i] for i in required)]
+    return {"columns": header, "rows": rows}
+
+
+def print_issues(markdown: str) -> dict | None:
+    """The README's "Print issues" table: {"columns": [...], "rows": [[...]]}.
+
+    Rows with no date and no symptom (the template's empty row) are dropped. None when the
+    README has no such table.
+    """
+    return _filled_table(markdown, ISSUES_HEADING, (0, 2))
+
+
+def slicer_table(markdown: str) -> dict | None:
+    """The README's "Slicer settings" table, without empty rows (None when it is missing)."""
+    return _filled_table(markdown, SLICER_HEADING, (0, 1))
 
 
 def unmatched(rows: list[dict], modelled: dict[str, float]) -> list[str]:

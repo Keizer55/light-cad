@@ -572,3 +572,9 @@ button.dim-pick:focus-visible { outline: 2px solid var(--accent); outline-offset
 .dim-note { margin: 0.4rem 0; min-height: 1.3em; color: var(--muted); }
 .dim-note:empty { display: none; }
 .dim-note.warn { color: var(--warn); }
+
+/* ---------- panel de impresión ---------- */
+.print-panel h3 { margin: 1rem 0 0.4rem; font-size: 0.95rem; }
+.print-panel h4 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }
+.print-facts td.num { font-variant-numeric: tabular-nums; }
+.print-warnings { margin: 0.3rem 0; padding-left: 1.1rem; color: var(--warn); }
