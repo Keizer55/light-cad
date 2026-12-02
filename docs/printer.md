@@ -42,6 +42,9 @@ cannot assume the calibrated tolerances.
 | **Infill** | ❓ | ❓ |
 | **Profile name in Bambu Studio** | ❓ | ❓ |
 
+The same profiles, exported as JSON, go in [`printer/bambu-studio/`](../printer/bambu-studio/README.md)
+so that `scripts/slice.py` slices with exactly what you print with.
+
 ## Calibration
 
 The values of `common/tolerances.py` are textbook values until the

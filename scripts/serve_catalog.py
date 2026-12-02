@@ -9,9 +9,10 @@ scripts/build_catalog.py, con dos cortapisas:
 - rechaza las peticiones cuya cabecera `Host` no sea la de su propia dirección,
   para que una web externa no pueda reclamar el sitio con un ataque DNS rebinding.
 
-La única ruta propia es `POST /api/regenerate`, que reconstruye una pieza con otros
-parámetros de diseño para el visor (decisión 2026-11-04). Ejecuta Python en esta
-máquina, así que:
+Las rutas propias son `POST /api/regenerate`, que reconstruye una pieza con otros
+parámetros de diseño para el visor (decisión 2026-11-04), y `POST /api/open-in-studio`, que
+pone la pieza en la cama de la A1 como 3MF (`scripts/plate.py`) y la abre en el Bambu Studio
+de esta máquina (decisión 2026-12-02). Las dos ejecutan programas aquí, así que:
 
 - exige `Host` y `Origin` propios (127.0.0.1 o localhost con el puerto del servidor),
   rechaza `Sec-Fetch-Site` distinto de `same-origin` y pide `Content-Type:
@@ -20,9 +21,10 @@ máquina, así que:
 - solo acepta piezas y parámetros descubiertos en projects/
   (`common.parts.validate_request`), con valores numéricos dentro de sus límites; nada de
   la petición llega a ningún código ni ruta salvo como número;
-- la reconstrucción corre en un subproceso (`scripts/regenerate.py`) con tiempo límite, de
-  una en una, y escribe solo bajo `<sitio>/regen/` (artifacts/web/regen/), nunca en
-  exports/ ni en un script de pieza.
+- cada una corre en un subproceso (`scripts/regenerate.py`, `scripts/plate.py --request`) con
+  tiempo límite, de una en una, y escribe solo bajo `<sitio>/regen/` (artifacts/web/regen/) o
+  artifacts/plates/catalog/, nunca en exports/ ni en un script de pieza; el ejecutable que se
+  abre es el de `common.bambu.find_studio`, nunca uno que diga la petición.
 
 Si el sitio es más viejo que las piezas o los docs, lo avisa al arrancar; la
 reconstrucción es --rebuild, para que sirviendo no se pague el build de build123d.
@@ -57,6 +59,7 @@ DEFAULT_PORT = 3940
 SITE = ROOT / "artifacts" / "web"
 
 API_PATH = "/api/regenerate"
+STUDIO_PATH = "/api/open-in-studio"
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
 REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
@@ -64,6 +67,10 @@ WORKER = ROOT / "scripts" / "regenerate.py"
 # Environment variables the worker gets: what Python needs to start, and nothing else (no
 # secrets or tokens that happen to be set in this shell).
 WORKER_ENV = ("SYSTEMROOT", "PATH", "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA")
+# The plate worker also has to find and start Bambu Studio (common/bambu.py).
+STUDIO_ENV = WORKER_ENV + ("BAMBU_STUDIO", "PROGRAMFILES", "PROGRAMFILES(X86)", "APPDATA")
+PLATE_WORKER = ROOT / "scripts" / "plate.py"
+PLATES = ROOT / "artifacts" / "plates" / "catalog"
 
 # Fuentes que build_catalog.py copia al sitio; si alguna es más nueva que el
 # manifiesto generado, el sitio está obsoleto.
@@ -158,6 +165,36 @@ def run_regeneration(piece: str, params: dict, regen_dir: Path) -> dict:
     return result
 
 
+def run_open_in_studio(piece: str, params: dict, plates_dir: Path = PLATES) -> dict:
+    """Lay a validated request out on the plate in a subprocess and open it in Bambu Studio.
+
+    Returns {"files": [3MF names]}. Raises RequestError when the worker fails or times out.
+    """
+    key = hashlib.sha256(
+        json.dumps([piece, sorted(params.items()), _source_stamp(piece)]).encode()
+    ).hexdigest()[:20]
+    out = plates_dir / piece / key  # piece is from piece_ids(), key is hex
+    env = {name: os.environ[name] for name in STUDIO_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list
+            [sys.executable, "-I", str(PLATE_WORKER), "--request", "--open", "--out", str(out)],
+            input=json.dumps({"piece": piece, "params": params}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=REGEN_TIMEOUT,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(f"the plate took more than {REGEN_TIMEOUT} s to build", 504) from error
+    if done.returncode != 0:
+        last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+        raise RequestError(f"could not open it in Bambu Studio ({last})", 422)
+    _prune(plates_dir)
+    return {"files": sorted(path.name for path in out.glob("*.3mf"))}
+
+
 def _prune(regen_dir: Path) -> None:
     """Keep the newest REGEN_KEEP rebuilds."""
     folders = [
@@ -206,7 +243,7 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path != API_PATH:
+        if self.path not in (API_PATH, STUDIO_PATH):
             return self._reply_json(404, {"error": "not found"})
         if self.headers.get("Host", "") not in self._own_hosts():
             return self._reply_json(403, {"error": "host not allowed"})
@@ -236,11 +273,14 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             return self._reply_json(error.status, {"error": str(error)})
         except ValueError:  # includes UnicodeDecodeError and json.JSONDecodeError
             return self._reply_json(400, {"error": "invalid JSON"})
-        lock = self.server.regen_lock
+        lock = self.server.regen_lock  # one subprocess at a time, whichever route
         if not lock.acquire(blocking=False):
             return self._reply_json(429, {"error": "another rebuild is running; try again"})
         try:
-            result = self.server.regenerate(piece, params, Path(self.directory) / "regen")
+            if self.path == API_PATH:
+                result = self.server.regenerate(piece, params, Path(self.directory) / "regen")
+            else:
+                result = self.server.open_in_studio(piece, params)
         except RequestError as error:
             return self._reply_json(error.status, {"error": str(error)})
         finally:
@@ -249,12 +289,17 @@ class CatalogHandler(SimpleHTTPRequestHandler):
 
 
 def make_server(
-    host: str, port: int, directory: Path, regenerate=run_regeneration
+    host: str,
+    port: int,
+    directory: Path,
+    regenerate=run_regeneration,
+    open_in_studio=run_open_in_studio,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
-    `regenerate(piece, params, regen_dir)` atiende POST /api/regenerate una vez validada la
-    petición; los tests lo sustituyen para no lanzar el subproceso.
+    `regenerate(piece, params, regen_dir)` atiende POST /api/regenerate y
+    `open_in_studio(piece, params)` POST /api/open-in-studio, una vez validada la petición;
+    los tests los sustituyen para no lanzar el subproceso.
     """
     handler = partial(CatalogHandler, directory=str(directory))
     try:
@@ -271,6 +316,7 @@ def make_server(
             ) from error
         raise
     server.regenerate = regenerate
+    server.open_in_studio = open_in_studio
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

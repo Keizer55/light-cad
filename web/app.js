@@ -1068,7 +1068,9 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         el("h2", {}, "Medidas críticas"),
         dimensions.node,
         el("h2", {}, "Descargas"),
-        downloads.node
+        downloads.node,
+        el("h2", {}, "Imprimir"),
+        buildStudio(piece, params)
       )
     ),
     el("h2", {}, "Registro de impresión"),
@@ -1369,6 +1371,64 @@ function buildDownloads(piece) {
   };
 }
 
+/**
+ * Botón «Abrir en Bambu Studio»: el servidor local pone la pieza en la cama de la A1 (cada bloque
+ * en su orientación de impresión) como 3MF y la abre en el Bambu Studio de este ordenador. Usa
+ * los valores del formulario de parámetros, regenerados o no.
+ */
+function buildStudio(piece, params) {
+  const status = el("p", { class: "params-status muted", role: "status" });
+  const button = el("button", { class: "btn", type: "button" }, "Abrir en Bambu Studio");
+  button.addEventListener("click", async () => {
+    const changed = params.values();
+    if (changed === null) return;
+    button.disabled = true;
+    status.className = "params-status muted";
+    status.textContent = "Preparando la cama… (unos segundos)";
+    try {
+      const response = await fetch("/api/open-in-studio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ piece: piece.id, params: changed }),
+      });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+      }
+      if (!response.ok) {
+        throw new Error(
+          data?.error ||
+            `${response.status}: este servidor no abre Bambu Studio; abre el catálogo con scripts/serve_catalog.py`
+        );
+      }
+      const count = data.files.length;
+      const custom = Object.keys(changed).length ? " con tus parámetros" : "";
+      status.className = "params-status ok";
+      status.textContent =
+        `Abierto en Bambu Studio${custom}: ${count} ${count === 1 ? "cama" : "camas"}. ` +
+        "Elige impresora, filamento y proceso, y lamina.";
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent = `No se pudo abrir: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return el(
+    "div",
+    {},
+    el(
+      "p",
+      { class: "muted small" },
+      "Cada bloque en su orientación de impresión, apoyado en la cama de la A1."
+    ),
+    button,
+    status
+  );
+}
+
 /** Número para mostrar: hasta 3 decimales, sin ceros de sobra. */
 function fmtNumber(value) {
   return String(Number(Number(value).toFixed(3)));
@@ -1587,7 +1647,9 @@ function paramNumber(input, text) {
  */
 function buildParams(piece) {
   const list = piece.params || [];
-  if (!list.length) return { node: el("div", { hidden: "" }), bind() {}, fill() {} };
+  if (!list.length) {
+    return { node: el("div", { hidden: "" }), bind() {}, fill() {}, values: () => ({}) };
+  }
 
   let hooks = null;
   let filling = false; // rellenando desde la URL: esos valores ya están en el hash
@@ -1789,6 +1851,8 @@ function buildParams(piece) {
   );
   return {
     node,
+    /** {nombre: valor} de lo cambiado en el formulario, o null si algún campo no es válido. */
+    values: collect,
     bind(value) {
       hooks = value;
     },

@@ -94,6 +94,7 @@ phase cannot be closed without printed parts.
 | Clearance test piece | `projects/calibration-clearance/`: 9 pins and sockets with a clearance of 0.10 to 0.50 mm per side, in steps of 0.05. **Modelled on 2026-11-04**; it still has to be printed and measured. (`projects/calibration-fit/` is another part: axle holes from 1.0 to 2.0 mm, printed and measured on 2026-11-01; see [decisions.md](decisions.md)) |
 | Minimum wall and detail | `projects/calibration-walls/`: a strip with walls and reliefs from 0.4 to 2 mm. **Modelled on 2026-11-04**; it still has to be printed and measured |
 | Probe | [`fit-calibration`](probes/fit-calibration.md): it is printed, measured with calipers and each value is decided. **Criterion with the concrete values written on 2026-11-04**, before printing; results sheet empty. First run with PLA; PETG needs its own |
+| Plate and slicing | The three test pieces as one 3MF on the A1 bed (`scripts/plate.py`) and sliced with the versioned profile (`scripts/slice.py`, profiles in `printer/bambu-studio/`), so the 3 runs are the same job. **Built on 2026-12-02**; to check against the real Bambu Studio |
 | Update tolerances | Each value changed in `common/tolerances.py` cites the probe and the date. None changed yet |
 | Verification part | The pin and socket with `CLEARANCE_SLIDE` and the M3 hole of the closing criterion. **It is designed after updating the tolerances**, not before: it would test the textbook values |
 

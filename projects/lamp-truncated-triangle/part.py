@@ -76,6 +76,11 @@ NAME = "lamp-truncated-triangle"  # nombre base de los archivos exportados
 VIEW_COLORS = {"bottom": "#a9b1b8", "middle": "#ffd166", "top": "#a9b1b8"}
 VIEW_ALPHAS = {"bottom": 1.0, "middle": 0.45, "top": 1.0}
 
+# Orientación de impresión (README, «Printing»): el bloque superior se imprime boca abajo, con
+# el techo en la cama y el reborde hacia arriba; los otros dos, como se modelan. Grados (x, y, z)
+# que common/plate.py aplica antes de apoyar el bloque en la cama.
+PRINT_ROTATIONS = {"top": (180, 0, 0)}
+
 # Al desplazar una pared hacia dentro `d`, cada lado del hexágono de ángulos de 120° se acorta
 # 2 d / tan(60°).
 _SHRINK = 2 / math.sqrt(3)

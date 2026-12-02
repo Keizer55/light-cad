@@ -84,6 +84,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Cambiar una holgura, un diámetro de tornillo o una pared mínima | `common/tolerances.py` |
 | Afirmar una medida crítica en un test, o medir el modelo antes de imprimir | `common/measure.py` |
 | Cambiar formatos o precisión de exportación (STEP, STL, GLB) | `common/export.py` |
+| Cambiar cómo va una pieza a la cama (orientación, márgenes, 3MF) o cómo se llama a Bambu Studio | `common/plate.py` (y `PRINT_ROTATIONS` en el script, igual que su README) · `common/bambu.py` |
 | Empezar una pieza nueva | `projects/_template/` |
 | Explorar las piezas y docs en el navegador | `web/` (fuente) y `scripts/build_catalog.py` |
 | Encontrar un documento | `docs/README.md` |
@@ -96,6 +97,8 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Ver una pieza (4 vistas PNG) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
 | Catálogo web (sitio estático) | `.\.venv\Scripts\python.exe scripts\build_catalog.py` |
 | Abrir el catálogo en el navegador | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (127.0.0.1:3940) |
+| Cama de la A1 en 3MF, y abrirla en Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <pieza> [...] --open` |
+| Laminar sin abrir Bambu Studio (tiempo, gramos, avisos) | `.\.venv\Scripts\python.exe scripts\slice.py <pieza> [...]` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 | Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |

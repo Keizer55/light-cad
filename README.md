@@ -149,6 +149,41 @@ that opens or reconnects later receives it. `python -m ocp_vscode` no longer ser
 viewer either: since `ocp_vscode` 4.2 it lives in the `ocp_viewer` package. The VS Code
 extension "OCP CAD Viewer" still works for viewing a part inside the editor.
 
+## Printing with Bambu Studio
+
+Three steps, each optional, all on your own PC: nothing here talks to the printer or the
+network.
+
+**1. A ready-to-slice plate.** `scripts\plate.py` puts every block of the parts you name on the
+A1 bed, each in the print orientation its README gives, resting on the plate and spaced out,
+and writes a 3MF to `artifacts\plates\`. What does not fit one bed goes to another file
+(`-plate2.3mf`, …). `--open` opens it in Bambu Studio, where you only pick the printer,
+filament and process before slicing.
+
+```powershell
+# the three calibration pieces of phase 2, as one print job
+.\.venv\Scripts\python.exe scripts\plate.py calibration-holes calibration-clearance calibration-walls --name calibration --open
+```
+
+In the catalog, **Abrir en Bambu Studio** (in the part sheet, under «Imprimir») does the same
+for one part, with the values in the parameters form.
+
+**2. Slice without opening the app.** `scripts\slice.py` builds the plates and slices them with
+Bambu Studio's command line, then prints the time, filament and warnings that Bambu Studio
+reports (`plate 1: 1 h 02 min · 12.3 g (4.10 m) · uses supports`). The sliced file and a
+`.report.json` go to `artifacts\slices\`; `--open` opens the sliced file to review it and press
+Print. It needs your three profiles exported once to `printer\bambu-studio\` (its README says
+how).
+
+```powershell
+.\.venv\Scripts\python.exe scripts\slice.py calibration-holes calibration-clearance calibration-walls --name calibration
+```
+
+**3. Send to the printer.** Not built yet: see [docs/status.md](docs/status.md).
+
+Bambu Studio is looked for in `C:\Program Files\Bambu Studio\`. If yours is elsewhere, set
+`BAMBU_STUDIO` to the full path of `bambu-studio.exe` (see `.env.example`).
+
 ## What it is and why
 
 Designing simple parts in Fusion 360 is slow for what they are: a box, a bracket, an adapter.
@@ -269,6 +304,8 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | Stop the viewer | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
 | Render a part to 4 PNG (what Claude looks at) | `.\.venv\Scripts\python.exe scripts\render.py <part>` |
 | Export STL and STEP | `.\.venv\Scripts\python.exe projects\<part>\part.py` |
+| Put parts on the A1 plate as a 3MF and open it in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [<part> ...] --open` |
+| Slice with Bambu Studio's command line and see time and grams | `.\.venv\Scripts\python.exe scripts\slice.py <part> [<part> ...]` |
 | Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 
@@ -280,6 +317,8 @@ common/              shared utilities
   tolerances.py      FDM print tolerances: clearances, holes, minimum walls
   parts.py           loads a part's build() from projects/ (load_part)
   measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and Claude
+  plate.py           blocks in print orientation, laid out on the A1 bed, written as 3MF
+  bambu.py           finds and opens Bambu Studio, slices from its command line, reads its report
 projects/            one folder per part
   _template/         template: spec README + part.py
   lotus11-rear-wheel/
@@ -294,6 +333,9 @@ scripts/
   viewer_server.py   the viewer server, restricted to its own origin and to localhost
   build_catalog.py   builds the static web catalog into artifacts/web/
   serve_catalog.py   serves the catalog on 127.0.0.1:3940
+  plate.py           parts → 3MF on the A1 plate (--open: in Bambu Studio)
+  slice.py           parts → sliced with Bambu Studio's command line, with time and grams
+printer/bambu-studio/ your exported Bambu Studio profiles, for slice.py
   probes/            harness for each probe
 web/                 catalog front-end source (three.js and marked vendored in web/vendor/)
 tests/               every part builds a valid solid; common/, render, viewer and catalog work
