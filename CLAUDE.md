@@ -101,6 +101,8 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Cama de la A1 en 3MF, y abrirla en Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <pieza> [...] --open` |
 | Laminar sin abrir Bambu Studio (tiempo, gramos, avisos) | `.\.venv\Scripts\python.exe scripts\slice.py <pieza> [...]` |
 | Datos de geometría para imprimir (voladizos, contacto, agujeros, paredes) | `.\.venv\Scripts\python.exe scripts\print_facts.py <pieza>` |
+| Enviar un laminado a la A1 (simulación; `--go` imprime) | `.\.venv\Scripts\python.exe scripts\send.py <fichero>.gcode.3mf` |
+| Comprobar la instalación en un informe | `.\.venv\Scripts\python.exe scripts\doctor.py` |
 | Proponer cómo imprimir / diagnosticar una pieza impresa | `/print-setup <pieza>` · `/print-issue <pieza> <qué pasó>` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |

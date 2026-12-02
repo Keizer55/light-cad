@@ -7,5 +7,8 @@ pillow==13.0.0
 # Extensión de VS Code "OCP CAD Viewer"; desde 4.2 el visor en el navegador vive en ocp_viewer
 ocp-vscode==4.2.0
 
+# Cliente MQTT para enviar trabajos a la impresora por LAN (common/printer.py, scripts/send.py)
+paho-mqtt==2.1.0
+
 # Visor 3D en el navegador (scripts/view.py y el panel de vista previa de preview_start)
 ocp_viewer==1.2.0

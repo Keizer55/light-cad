@@ -56,3 +56,6 @@ $RECYCLE.BIN/
 .claude/settings.local.json
 .claude/worktrees/
 light-cad.code-workspace
+
+# --- Huella del certificado de la impresora (scripts/send.py); estado local, como known_hosts ---
+printer/known_printer.json

@@ -186,7 +186,21 @@ otherwise slice with defaults for everything they inherit. A part's own settings
 .\.venv\Scripts\python.exe scripts\slice.py calibration-holes calibration-clearance calibration-walls --name calibration
 ```
 
-**3. Send to the printer.** Not built yet: see [docs/status.md](docs/status.md).
+**3. Send to the printer.** `scripts\send.py <file>.gcode.3mf` sends a sliced file from
+`artifacts\slices\` to the A1 over your network. On its own it is a **dry run**: it checks the file,
+shows what it would send and reads the printer's state, changing nothing. `--go` really
+prints: only if the printer is idle, after a checklist (plate clear, right filament, the bed type
+matches) and after you type the last 4 characters of its serial. `--status` only reads.
+It needs **LAN Only and Developer Mode** on the printer and three settings (IP, serial, access
+code) in `.env` or the environment, as `.env.example` explains; the access code is never shown.
+The first connection needs `--trust-new-cert`: it remembers the printer's certificate
+(`printer/known_printer.json`, not in git) and refuses a different one afterwards, before the
+access code is sent. The AMS is not supported yet: load the filament the slice expects.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\send.py artifacts\slices\calibration.gcode.3mf                       # dry run
+.\.venv\Scripts\python.exe scripts\send.py artifacts\slices\calibration.gcode.3mf --trust-new-cert --go # first real print
+```
 
 ### Claude proposes the print, and diagnoses what went wrong
 
@@ -332,6 +346,8 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | Export STL and STEP | `.\.venv\Scripts\python.exe projects\<part>\part.py` |
 | Put parts on the A1 plate as a 3MF and open it in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [<part> ...] --open` |
 | Slice with Bambu Studio's command line and see time and grams | `.\.venv\Scripts\python.exe scripts\slice.py <part> [<part> ...]` |
+| Send a sliced file to the A1 (dry run; `--go` prints, `--status` only reads) | `.\.venv\Scripts\python.exe scripts\send.py <file>.gcode.3mf` |
+| Check the setup in one report | `.\.venv\Scripts\python.exe scripts\doctor.py [--printer]` |
 | Geometry facts for printing (overhangs, bed contact, holes, thin walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
 | Claude proposes how to print a part / diagnoses a printed part | `/print-setup <part>` · `/print-issue <part> <what happened>` (in Claude Code) |
 | Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
@@ -348,6 +364,7 @@ common/              shared utilities
   plate.py           blocks in print orientation, laid out on the A1 bed, written as 3MF
   bambu.py           finds and opens Bambu Studio, flattens presets, slices, reads its report
   printfacts.py      geometry facts of each block as printed, for /print-setup and /print-issue
+  printer.py         the A1 over LAN: MQTT and FTPS with a pinned certificate, the print payload
 projects/            one folder per part
   _template/         template: spec README + part.py
   lotus11-rear-wheel/
@@ -365,6 +382,8 @@ scripts/
   plate.py           parts → 3MF on the A1 plate (--open: in Bambu Studio)
   slice.py           parts → sliced with Bambu Studio's command line, with time and grams
   print_facts.py     prints the geometry facts of a part
+  send.py            a sliced file → the A1 (dry run by default)
+  doctor.py          one report of what the tooling needs on this PC
 printer/bambu-studio/ your exported Bambu Studio profiles, for slice.py
   probes/            harness for each probe
 web/                 catalog front-end source (three.js and marked vendored in web/vendor/)

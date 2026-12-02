@@ -20,6 +20,13 @@ def doctor():
     return module
 
 
+@pytest.fixture(autouse=True)
+def _no_real_secrets_file(monkeypatch):
+    """Never read the repo's real secrets file: the printer check sees an empty one."""
+    printer = pytest.importorskip("common.printer")
+    monkeypatch.setattr(printer, "read_secrets_file", lambda path: {})
+
+
 def write_json(path: Path, data: dict) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -191,6 +198,25 @@ def test_printer_env_never_leaks_code(doctor, monkeypatch):
     assert "01P00A12345" not in check.detail
     assert f"set ({len(SECRET_CODE)} characters)" in check.detail
     assert SECRET_CODE not in check.detail + check.fix
+
+
+def test_printer_env_also_reads_the_secrets_file_like_send(doctor, monkeypatch):
+    import common.printer as printer
+
+    for name in (doctor.IP_VAR, doctor.SERIAL_VAR, doctor.CODE_VAR):
+        monkeypatch.delenv(name, raising=False)
+    from_file = {
+        doctor.IP_VAR: "192.168.1.60",
+        doctor.SERIAL_VAR: "01P00A000004321",
+        doctor.CODE_VAR: SECRET_CODE,
+    }
+    monkeypatch.setattr(printer, "read_secrets_file", lambda path: dict(from_file))
+    check = doctor.check_printer_env()
+    assert check.status == doctor.OK
+    assert "192.168.1.60" in check.detail and "4321" in check.detail
+    assert SECRET_CODE not in check.detail + check.fix
+    monkeypatch.setenv(doctor.IP_VAR, "192.168.1.61")  # the environment wins, as in send.py
+    assert "192.168.1.61" in doctor.check_printer_env().detail
 
 
 def test_printer_connection_local_only(doctor):

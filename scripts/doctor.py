@@ -430,10 +430,26 @@ def check_catalog_port(port: int | None = None) -> Check:
 # -- 8. Printer variables ----------------------------------------------------------------------
 
 
+def _printer_values() -> dict[str, str]:
+    """The printer variables as scripts/send.py sees them: the secrets file, then the environment.
+
+    Only presence and the non-secret parts are ever reported; the access code value is not.
+    """
+    try:
+        from common.printer import SECRETS_FILE, read_secrets_file
+
+        values = read_secrets_file(ROOT / SECRETS_FILE)
+    except ImportError:  # send.py's dependency is not installed: environment only
+        values = {}
+    for name in (IP_VAR, SERIAL_VAR, CODE_VAR):
+        if os.environ.get(name, "").strip():
+            values[name] = os.environ[name]
+    return {name: values.get(name, "").strip() for name in (IP_VAR, SERIAL_VAR, CODE_VAR)}
+
+
 def check_printer_env() -> Check:
-    ip = os.environ.get(IP_VAR, "").strip()
-    serial = os.environ.get(SERIAL_VAR, "").strip()
-    code = os.environ.get(CODE_VAR, "").strip()
+    values = _printer_values()
+    ip, serial, code = values[IP_VAR], values[SERIAL_VAR], values[CODE_VAR]
     parts = [
         f"{IP_VAR}: {'set: ' + ip if ip else 'unset'}",
         f"{SERIAL_VAR}: {'set (ends ...' + serial[-SERIAL_TAIL:] + ')' if serial else 'unset'}",
@@ -469,7 +485,7 @@ def probe_port(host: str, port: int, timeout: float = CONNECT_TIMEOUT) -> str:
 
 
 def check_printer_connection(host: str | None = None, ports=None) -> Check:
-    host = (host if host is not None else os.environ.get(IP_VAR, "")).strip()
+    host = (host if host is not None else _printer_values()[IP_VAR]).strip()
     if not host:
         return Check(
             "Printer connection",
