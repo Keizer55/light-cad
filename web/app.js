@@ -1060,7 +1060,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
     el(
       "div",
       { class: "piece-layout" },
-      el("div", { class: "main-col" }, viewerPanel, params.node),
+      el("div", { class: "main-col" }, viewerPanel, params.node, buildPrintPanel(piece, params)),
       el(
         "div",
         { class: "side-panel" },
@@ -1069,9 +1069,6 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         dimensions.node,
         el("h2", {}, "Descargas"),
         downloads.node,
-        el("h2", {}, "Imprimir"),
-        buildStudio(piece, params),
-        buildPrintPanel(piece)
       )
     ),
     el("h2", {}, "Registro de impresión"),
@@ -1373,13 +1370,13 @@ function buildDownloads(piece) {
 }
 
 /**
- * Botón «Abrir en Bambu Studio»: el servidor local pone la pieza en la cama de la A1 (cada bloque
+ * Acción «Abrir en Bambu Studio»: el servidor local pone la pieza en la cama de la A1 (cada bloque
  * en su orientación de impresión) como 3MF y la abre en el Bambu Studio de este ordenador. Usa
  * los valores del formulario de parámetros, regenerados o no.
  */
 function buildStudio(piece, params) {
   const status = el("p", { class: "params-status muted", role: "status" });
-  const button = el("button", { class: "btn", type: "button" }, "Abrir en Bambu Studio");
+  const button = el("button", { class: "btn primary", type: "button" }, "Abrir en Bambu Studio");
   button.addEventListener("click", async () => {
     const changed = params.values();
     if (changed === null) return;
@@ -1419,13 +1416,9 @@ function buildStudio(piece, params) {
   });
   return el(
     "div",
-    {},
-    el(
-      "p",
-      { class: "muted small" },
-      "Cada bloque en su orientación de impresión, apoyado en la cama de la A1."
-    ),
+    { class: "print-action" },
     button,
+    el("p", { class: "muted small" }, "Con los valores del formulario de parámetros."),
     status
   );
 }
@@ -1458,20 +1451,27 @@ function buildPrintFacts(facts) {
     );
     return node;
   }
-  const rows = facts.blocks.map((b) => [
-    b.name,
-    b.size_mm.map(fmtNumber).join(" × "),
-    `${Math.round(b.first_layer_ratio * 100)} %`,
-    ["over_45", "over_60", "over_80"].map((key) => Math.round(b.overhang_mm2[key])).join(" / "),
-    b.smallest_hole_mm === null ? "—" : fmtNumber(b.smallest_hole_mm),
-    b.min_wall_sampled_mm === null ? "—" : fmtNumber(b.min_wall_sampled_mm),
-  ]);
-  node.append(
-    compactTable(
-      ["Bloque", "Tamaño (mm)", "Contacto con la cama", "Voladizos >45° / >60° / >80° (mm²)", "Agujero más pequeño (mm)", "Pared mínima muestreada (mm)"],
-      rows
-    )
-  );
+  // Un bloque = una lista etiqueta/valor en vertical: no depende del ancho de la columna.
+  const blocks = facts.blocks.map((b) => {
+    const rows = [
+      ["Tamaño (mm)", b.size_mm.map(fmtNumber).join(" × ")],
+      ["Contacto con la cama", `${Math.round(b.first_layer_ratio * 100)} %`],
+      ["Voladizos >45° / >60° / >80° (mm²)", ["over_45", "over_60", "over_80"].map((key) => Math.round(b.overhang_mm2[key])).join(" / ")],
+      ["Agujero más pequeño (mm)", b.smallest_hole_mm === null ? "—" : fmtNumber(b.smallest_hole_mm)],
+      ["Pared mínima muestreada (mm)", b.min_wall_sampled_mm === null ? "—" : fmtNumber(b.min_wall_sampled_mm)],
+    ];
+    return el(
+      "section",
+      { class: "print-block" },
+      el("h4", {}, b.name),
+      el(
+        "dl",
+        { class: "print-facts-list" },
+        rows.map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value)))
+      )
+    );
+  });
+  node.append(el("div", { class: "print-blocks" }, blocks));
   const warnings = facts.blocks.flatMap((b) => b.warnings.map((w) => `${b.name}: ${w}`));
   if (warnings.length) {
     node.append(
@@ -1538,37 +1538,61 @@ function plateSummary(plate) {
 }
 
 /**
- * Botón «Laminar»: el servidor local lamina la pieza con Bambu Studio (scripts/slice.py, con los
+ * Mensaje en español para un fallo al laminar: qué pasó y qué hacer. El texto técnico del servidor
+ * (la última línea del laminador) no es el titular: va aparte, en un <details>.
+ */
+function sliceFailure(status, detail) {
+  if (status === 0) {
+    return "No se pudo hablar con el servidor local. Comprueba que scripts/serve_catalog.py sigue en marcha y vuelve a intentarlo.";
+  }
+  if (status === 404 || status === 405 || status === 501) {
+    return "Este servidor no lamina. Abre el catálogo con scripts/serve_catalog.py.";
+  }
+  if (status === 429) return "Hay otra operación en curso. Espera a que termine y pulsa «Laminar» otra vez.";
+  if (status === 504) {
+    return "El laminado tardó demasiado y se cortó. Pulsa «Laminar» otra vez; si se repite, ábrela en Bambu Studio y lamina desde allí.";
+  }
+  if (/solo se lamina con los valores/.test(detail)) {
+    return "Solo se lamina con los valores del script. Usa «Valores por defecto» en los parámetros y vuelve a pulsar «Laminar».";
+  }
+  if (status >= 400 && status < 500 && status !== 422) {
+    return "El servidor rechazó la petición. Recarga la página y vuelve a intentarlo.";
+  }
+  return "Bambu Studio no pudo laminar la pieza. Pulsa «Laminar» otra vez; si se repite, usa «Abrir en Bambu Studio» y lamina desde allí.";
+}
+
+/**
+ * Acción «Laminar»: el servidor local lamina la pieza con Bambu Studio (scripts/slice.py, con los
  * ajustes de print.json si los hay) y devuelve lo que Bambu Studio informa por cama. Solo con los
- * valores del script: una variante regenerada no se lamina.
+ * valores del script: una variante regenerada no se lamina. Devuelve la acción y, aparte, el
+ * contenedor del resultado (ancho completo, debajo de la fila de acciones).
  */
 function buildSlice(piece) {
   const status = el("p", { class: "params-status muted", role: "status" });
-  const result = el("div", {});
+  const detail = el("div", {});
+  const result = el("div", { class: "slice-result" });
   const button = el("button", { class: "btn", type: "button" }, "Laminar");
   button.addEventListener("click", async () => {
     button.disabled = true;
     result.replaceChildren();
+    detail.replaceChildren();
     status.className = "params-status muted";
     status.textContent = "Laminando… (puede tardar un minuto)";
+    let httpStatus = 0;
     try {
       const response = await fetch("/api/slice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ piece: piece.id, params: {} }),
       });
+      httpStatus = response.status;
       let data = null;
       try {
         data = await response.json();
       } catch {
         /* respuesta que no es JSON: la cubre el mensaje de abajo */
       }
-      if (!response.ok) {
-        throw new Error(
-          data?.error ||
-            `${response.status}: este servidor no lamina; abre el catálogo con scripts/serve_catalog.py`
-        );
-      }
+      if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
       let count = 0;
       for (const report of data.reports) {
         const applied = Object.entries(report.overrides || {}).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`);
@@ -1598,35 +1622,56 @@ function buildSlice(piece) {
       status.textContent = `Laminado: ${count} ${count === 1 ? "cama" : "camas"}.`;
     } catch (error) {
       status.className = "params-status error";
-      status.textContent = `No se pudo laminar: ${error.message}`;
+      status.textContent = sliceFailure(httpStatus, error.message);
+      detail.append(
+        el(
+          "details",
+          { class: "error-detail" },
+          el("summary", {}, "Detalle técnico"),
+          el("pre", {}, httpStatus ? `HTTP ${httpStatus}: ${error.message}` : error.message)
+        )
+      );
     } finally {
       button.disabled = false;
     }
   });
-  return el(
-    "div",
-    {},
-    el("p", { class: "muted small" }, "Lamina con los valores del script y los ajustes de arriba; no abre Bambu Studio."),
-    button,
-    status,
-    result
-  );
+  return {
+    action: el(
+      "div",
+      { class: "print-action" },
+      button,
+      el("p", { class: "muted small" }, "Solo calcula; no abre nada."),
+      status,
+      detail
+    ),
+    result,
+  };
 }
 
-/** Panel de impresión de la pieza: geometría, ajustes del laminador, problemas y «Laminar». */
-function buildPrintPanel(piece) {
+/**
+ * Sección «Imprimir»: primero las dos acciones juntas (abrir en Bambu Studio / laminar) y su
+ * resultado; después la geometría, los ajustes del laminador y los problemas registrados.
+ */
+function buildPrintPanel(piece, params) {
   const print = piece.print || {};
+  const slice = buildSlice(piece);
   return el(
-    "div",
+    "section",
     { class: "print-panel" },
+    el("h2", {}, "Imprimir"),
+    el(
+      "p",
+      { class: "muted small" },
+      "«Abrir en Bambu Studio» pone cada bloque en su orientación de impresión sobre la cama de la A1 y lo abre para que elijas filamento y lamines tú. «Laminar» lo calcula aquí, con los ajustes de abajo, y solo da tiempo, filamento y avisos."
+    ),
+    el("div", { class: "print-actions" }, buildStudio(piece, params), slice.action),
+    slice.result,
     el("h3", {}, "Geometría para imprimir"),
     buildPrintFacts(print.facts),
     el("h3", {}, "Ajustes del laminador"),
     buildPrintSettings(print.settings),
     el("h3", {}, "Problemas de impresión"),
-    buildPrintIssues(print.issues),
-    el("h3", {}, "Laminar"),
-    buildSlice(piece)
+    buildPrintIssues(print.issues)
   );
 }
 
