@@ -172,14 +172,35 @@ for one part, with the values in the parameters form.
 Bambu Studio's command line, then prints the time, filament and warnings that Bambu Studio
 reports (`plate 1: 1 h 02 min · 12.3 g (4.10 m) · uses supports`). The sliced file and a
 `.report.json` go to `artifacts\slices\`; `--open` opens the sliced file to review it and press
-Print. It needs your three profiles exported once to `printer\bambu-studio\` (its README says
-how).
+Print. It needs your three profiles copied once to `printer\bambu-studio\` (its README says
+how); it completes them from Bambu Studio's own presets, because the command line would
+otherwise slice with defaults for everything they inherit. A part's own settings, in
+`projects\<part>\print.json`, go on top. `--bed-type` sets the plate (Textured PEI by default).
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\slice.py calibration-holes calibration-clearance calibration-walls --name calibration
 ```
 
 **3. Send to the printer.** Not built yet: see [docs/status.md](docs/status.md).
+
+### Claude proposes the print, and diagnoses what went wrong
+
+Two Claude Code commands, run in this repo:
+
+- **`/print-setup <part>`**: Claude reads the part's spec, `docs/printer.md` and the geometry
+  facts of each block as printed (`scripts\print_facts.py <part>`: bed contact, overhangs, holes,
+  thin walls, tip ratio) and proposes orientation, supports and slicer settings, each with its
+  reason. Nothing is written until you confirm; then they go to the README's "Slicer settings"
+  table and to `projects\<part>\print.json`, which `slice.py` applies.
+- **`/print-issue <part> <what happened>`**: report a problem with a printed part (it does not
+  fit, warped, strings, a hole came out small…), with a photo and your caliper numbers. Claude
+  separates the likely cause (design, orientation or slicer, material or printer, a tolerance
+  not yet calibrated), proposes one fix at a time and logs it in the part's "Print issues";
+  lessons that apply to other parts go to [docs/print-issues.md](docs/print-issues.md). It uses a
+  [troubleshooting guide](docs/references/fdm-troubleshooting/ATTRIBUTION.md) (CC BY 4.0).
+
+Other open-source projects that solve similar needs, and what we took from them:
+[docs/references.md](docs/references.md).
 
 Bambu Studio is looked for in `C:\Program Files\Bambu Studio\`. If yours is elsewhere, set
 `BAMBU_STUDIO` to the full path of `bambu-studio.exe` (see `.env.example`).
@@ -306,6 +327,8 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | Export STL and STEP | `.\.venv\Scripts\python.exe projects\<part>\part.py` |
 | Put parts on the A1 plate as a 3MF and open it in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [<part> ...] --open` |
 | Slice with Bambu Studio's command line and see time and grams | `.\.venv\Scripts\python.exe scripts\slice.py <part> [<part> ...]` |
+| Geometry facts for printing (overhangs, bed contact, holes, thin walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
+| Claude proposes how to print a part / diagnoses a printed part | `/print-setup <part>` · `/print-issue <part> <what happened>` (in Claude Code) |
 | Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 
@@ -318,7 +341,8 @@ common/              shared utilities
   parts.py           loads a part's build() from projects/ (load_part)
   measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and Claude
   plate.py           blocks in print orientation, laid out on the A1 bed, written as 3MF
-  bambu.py           finds and opens Bambu Studio, slices from its command line, reads its report
+  bambu.py           finds and opens Bambu Studio, flattens presets, slices, reads its report
+  printfacts.py      geometry facts of each block as printed, for /print-setup and /print-issue
 projects/            one folder per part
   _template/         template: spec README + part.py
   lotus11-rear-wheel/
@@ -335,6 +359,7 @@ scripts/
   serve_catalog.py   serves the catalog on 127.0.0.1:3940
   plate.py           parts → 3MF on the A1 plate (--open: in Bambu Studio)
   slice.py           parts → sliced with Bambu Studio's command line, with time and grams
+  print_facts.py     prints the geometry facts of a part
 printer/bambu-studio/ your exported Bambu Studio profiles, for slice.py
   probes/            harness for each probe
 web/                 catalog front-end source (three.js and marked vendored in web/vendor/)

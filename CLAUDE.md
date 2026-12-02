@@ -88,6 +88,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Empezar una pieza nueva | `projects/_template/` |
 | Explorar las piezas y docs en el navegador | `web/` (fuente) y `scripts/build_catalog.py` |
 | Encontrar un documento | `docs/README.md` |
+| Ver qué proyectos abiertos resuelven lo mismo antes de construirlo | `docs/references.md` |
 
 ## Comandos
 
@@ -99,6 +100,8 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Abrir el catálogo en el navegador | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (127.0.0.1:3940) |
 | Cama de la A1 en 3MF, y abrirla en Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <pieza> [...] --open` |
 | Laminar sin abrir Bambu Studio (tiempo, gramos, avisos) | `.\.venv\Scripts\python.exe scripts\slice.py <pieza> [...]` |
+| Datos de geometría para imprimir (voladizos, contacto, agujeros, paredes) | `.\.venv\Scripts\python.exe scripts\print_facts.py <pieza>` |
+| Proponer cómo imprimir / diagnosticar una pieza impresa | `/print-setup <pieza>` · `/print-issue <pieza> <qué pasó>` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 | Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |
