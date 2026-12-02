@@ -13,9 +13,9 @@ Status of each value: ✅ given by the user · ⚠️ the printer's factory defa
 | **Model** | Bambu Lab A1 | ✅ 2026-10-30 |
 | **Build volume** | 256 × 256 × 256 mm | ⚠️ manufacturer's figure |
 | **Nozzle** | 0.4 mm (the one the A1 ships with) | ⚠️ confirm it is the installed one |
-| **Build plate** | ❓ textured PEI (the plate the A1 ships with) or another | ❓ |
+| **Build plate** | Textured PEI Plate | ✅ 2026-12-02 (user) |
 | **Slicer** | Bambu Studio | ✅ 2026-11-04 (user; also used for the lamp) |
-| **Slicer version** | ❓ | ❓ |
+| **Slicer version** | 2.9.2.62 | ✅ 2026-12-02 (user) |
 
 ## Materials
 
