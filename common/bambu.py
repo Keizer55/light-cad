@@ -8,6 +8,10 @@ computer and reads the files it writes.
 - `open_in_studio(paths)`: opens 3MF/STL files in the app, without waiting for it to close.
 - `slice_plate(...)`: slices a 3MF with the profiles exported to `printer/bambu-studio/` and
   returns what Bambu Studio reports (time, filament, warnings), read from the sliced 3MF.
+- `flatten_preset(...)`: a user preset with its `inherits`/`include` chain resolved, because the
+  command line does not resolve them.
+- `load_overrides(path)` and `merged_process(...)`: per-part process settings from
+  `projects/<part>/print.json`, merged over the base process profile.
 """
 
 import json
@@ -25,7 +29,51 @@ from common.parts import ROOT
 ENV_VAR = "BAMBU_STUDIO"  # optional: full path to the Bambu Studio executable
 PROFILES = ROOT / "printer" / "bambu-studio"  # machine.json, process.json, filament.json
 PROFILE_FILES = ("machine.json", "process.json", "filament.json")
+KINDS = ("machine", "process", "filament")  # preset kinds; also the system profile folder names
+MAX_INHERIT_DEPTH = 16  # levels of inherits/include followed before giving up
+# The A1's factory plate; ⚠️ not confirmed in docs/printer.md (plate ❓). The command line uses
+# "Cool Plate" unless told otherwise and ignores the machine preset's default bed type.
+BED_TYPE = "Textured PEI Plate"
+# Values of Bambu Studio's `curr_bed_type` option (enum_values in src/libslic3r/PrintConfig.cpp).
+BED_TYPES = (
+    "Cool Plate",
+    "Engineering Plate",
+    "High Temp Plate",
+    "Textured PEI Plate",
+    "Supertack Plate",
+    "3D Effect Plate",
+)
 SLICE_TIMEOUT = 600  # s, one plate; Bambu Studio slices a calibration plate in seconds
+
+# Process preset keys a part's print.json may override. Names are Bambu Studio's own, checked
+# against resources/profiles/BBL/process/fdm_process_*.json and src/libslic3r/PrintConfig.cpp in
+# github.com/bambulab/BambuStudio (note its spelling "elefant_foot_compensation"). Anything else
+# is refused, so a typo or a machine/filament key cannot slip into a slice.
+PROCESS_KEYS = (
+    "layer_height",
+    "initial_layer_print_height",
+    "wall_loops",
+    "top_shell_layers",
+    "bottom_shell_layers",
+    "sparse_infill_density",
+    "sparse_infill_pattern",
+    "enable_support",
+    "support_type",
+    "support_threshold_angle",
+    "support_on_build_plate_only",
+    "brim_type",
+    "brim_width",
+    "elefant_foot_compensation",
+    "seam_position",
+    "ironing_type",
+    "only_one_wall_top",
+    "xy_hole_compensation",
+    "xy_contour_compensation",
+    "detect_thin_wall",
+    "outer_wall_speed",
+    "inner_wall_speed",
+    "initial_layer_speed",
+)
 
 
 def _candidates() -> list[Path]:
@@ -88,11 +136,16 @@ def profile_paths(folder: Path = PROFILES) -> list[Path]:
     return paths
 
 
-def slice_command(studio: Path, plate: Path, out: Path, profiles: list[Path]) -> list[str]:
+def slice_command(
+    studio: Path, plate: Path, out: Path, profiles: list[Path], bed_type: str = BED_TYPE
+) -> list[str]:
     """Bambu Studio command line that slices `plate` into `out` (a .gcode.3mf).
 
     `--arrange 0` and `--orient 0` keep the layout and orientation of `common/plate.py`.
+    `--curr-bed-type` is passed always: the command line would otherwise use "Cool Plate".
     """
+    if bed_type not in BED_TYPES:
+        raise ValueError(f"unknown bed type {bed_type!r}; one of: {', '.join(BED_TYPES)}")
     machine, process, filament = profiles
     return [
         str(studio),
@@ -101,6 +154,7 @@ def slice_command(studio: Path, plate: Path, out: Path, profiles: list[Path]) ->
         "--orient", "0",
         "--load-settings", f"{machine};{process}",
         "--load-filaments", str(filament),
+        "--curr-bed-type", bed_type,
         "--outputdir", str(out.parent),
         "--export-3mf", out.name,
         str(plate),
@@ -175,7 +229,11 @@ def read_slice_info(sliced: Path) -> list[PlateReport]:
 
 
 def slice_plate(
-    plate: Path, out: Path, profiles: list[Path] | None = None, studio: Path | None = None
+    plate: Path,
+    out: Path,
+    profiles: list[Path] | None = None,
+    studio: Path | None = None,
+    bed_type: str = BED_TYPE,
 ) -> list[PlateReport]:
     """Slice `plate` into `out` with Bambu Studio's command line and return its report.
 
@@ -187,7 +245,7 @@ def slice_plate(
     out.unlink(missing_ok=True)
     try:
         done = subprocess.run(  # no shell; fixed argument list of our own paths
-            slice_command(studio, plate, out, profiles),
+            slice_command(studio, plate, out, profiles, bed_type),
             capture_output=True,
             text=True,
             errors="replace",
@@ -213,3 +271,169 @@ def _failure(done: subprocess.CompletedProcess, out: Path) -> str:
             pass
     lines = (done.stderr or done.stdout or "").strip().splitlines()
     return f"exit code {done.returncode}" + (f", {lines[-1][:300]}" if lines else "")
+
+
+def load_overrides(path: Path) -> dict | None:
+    """The `print.json` of a part: its file data, or None when the file does not exist.
+
+    Example (`projects/<part>/print.json`):
+
+        {
+          "proposed": "2026-12-02",
+          "by": "Claude, /print-setup",
+          "material": "PLA",
+          "process": {"layer_height": "0.12", "wall_loops": "4", "brim_type": "outer_only"},
+          "notes": {"layer_height": "pins are 2 mm wide: finer layers keep their profile"}
+        }
+
+    `process` holds keys and values as Bambu Studio writes them in a process preset (strings, or
+    lists of strings for per-extruder values); only `PROCESS_KEYS` are accepted. Numbers are
+    converted to strings. `notes` is free text per key and is ignored when slicing. The returned
+    dict has `process` (validated, never missing), `material` and `notes`, plus the other fields.
+    Raises ValueError saying what is wrong and where.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{path}: not valid JSON ({error})") from error
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: the top level must be an object")
+    process = data.get("process")
+    if not isinstance(process, dict) or not process:
+        raise ValueError(f"{path}: 'process' must be a non-empty object")
+    unknown = sorted(set(process) - set(PROCESS_KEYS))
+    if unknown:
+        raise ValueError(
+            f"{path}: unknown process key(s): {', '.join(unknown)} "
+            "(allowed: see PROCESS_KEYS in common/bambu.py)"
+        )
+    clean = {}
+    for key, value in process.items():
+        if isinstance(value, bool):
+            raise ValueError(f"{path}: process.{key} must be a string or number, not a boolean")
+        if isinstance(value, int | float):
+            clean[key] = str(value)
+        elif isinstance(value, str):
+            clean[key] = value
+        elif isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+            clean[key] = list(value)
+        else:
+            raise ValueError(
+                f"{path}: process.{key} must be a string, a number or a list of strings"
+            )
+    material = data.get("material")
+    if material is not None and not isinstance(material, str):
+        raise ValueError(f"{path}: 'material' must be a string")
+    notes = data.get("notes", {})
+    if not isinstance(notes, dict):
+        raise ValueError(f"{path}: 'notes' must be an object")
+    return {**data, "process": clean, "notes": notes}
+
+
+def merged_process(base: Path, overrides: dict, out: Path, label: str = "print.json") -> Path:
+    """Write the base process preset with `overrides` on top to `out` and return `out`.
+
+    `overrides` is the `process` mapping of `load_overrides`. Keys of the base that are not
+    overridden, `inherits` and `from` included, stay as they are. `name` becomes
+    "<base name> + <label>" so the preset is recognisable in Bambu Studio. Only `out` is written.
+    """
+    data = json.loads(Path(base).read_text(encoding="utf-8"))
+    data.update(overrides)
+    data["name"] = f"{data.get('name', Path(base).stem)} + {label}"
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=4, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def system_profile_dirs(studio: Path, kind: str) -> list[Path]:
+    """Bambu Studio's own `<kind>` presets (BBL vendor), in the install that `studio` belongs to.
+
+    Windows/Linux: `<folder of the executable>/resources/profiles/BBL/<kind>`; macOS:
+    `<app>/Contents/Resources/profiles/BBL/<kind>`. Only folders that exist are returned.
+    """
+    if kind not in KINDS:
+        raise ValueError(f"unknown preset kind {kind!r}; one of: {', '.join(KINDS)}")
+    studio = Path(studio)
+    roots = [studio.parent / "resources"]
+    if len(studio.parents) > 1:
+        roots += [studio.parents[1] / "Resources", studio.parents[1] / "resources"]
+    found = []
+    for root in roots:
+        folder = root / "profiles" / "BBL" / kind
+        if folder.is_dir() and folder not in found:
+            found.append(folder)
+    return found
+
+
+def _index(folder: Path) -> dict[str, Path]:
+    """name -> file of every preset JSON under `folder` (first one wins on a repeated name)."""
+    names: dict[str, Path] = {}
+    for path in sorted(folder.rglob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("name"), str):
+            names.setdefault(data["name"], path)
+    return names
+
+
+def flatten_preset(path: Path, kind: str, search: list[Path]) -> dict:
+    """The preset at `path` with its `inherits` and `include` resolved into one flat dict.
+
+    Bambu Studio's command line does not follow `inherits`: a user preset would slice with only
+    its own keys and defaults for the rest. Parents are looked up by `name` in the preset's own
+    folder, then in each folder of `search` (see `system_profile_dirs`). Order, lowest to highest
+    priority: the `inherits` parent (itself flattened), each `include` in turn, the preset's own
+    keys. The result has no `inherits`/`include`, keeps `name` and has `from` set to "User".
+    ValueError on a cycle, more than `MAX_INHERIT_DEPTH` levels or a parent that is not found.
+    """
+    if kind not in KINDS:
+        raise ValueError(f"unknown preset kind {kind!r}; one of: {', '.join(KINDS)}")
+    path = Path(path)
+    folders = [path.parent, *search]
+    indexes: dict[Path, dict[str, Path]] = {}  # each folder is read once per call
+
+    def find(name: str, child: str) -> dict:
+        for folder in folders:
+            if folder not in indexes:
+                indexes[folder] = _index(folder) if folder.is_dir() else {}
+            if name in indexes[folder]:
+                return json.loads(indexes[folder][name].read_text(encoding="utf-8"))
+        where = ", ".join(str(folder) for folder in folders)
+        raise ValueError(f"{child!r} needs the {kind} preset {name!r}, not found in: {where}")
+
+    def resolve(data: dict, chain: list[str]) -> dict:
+        name = data.get("name", "?")
+        if name in chain:
+            raise ValueError(f"preset cycle: {' -> '.join([*chain, name])}")
+        if len(chain) >= MAX_INHERIT_DEPTH:
+            raise ValueError(
+                f"more than {MAX_INHERIT_DEPTH} levels of inherits/include at {name!r}"
+            )
+        chain = [*chain, name]
+        flat: dict = {}
+        parent = data.get("inherits")
+        if parent:
+            flat.update(resolve(find(parent, name), chain))
+        includes = data.get("include") or []
+        if isinstance(includes, str):
+            includes = [includes]
+        for included in includes:
+            flat.update(resolve(find(included, name), chain))
+        flat.update({k: v for k, v in data.items() if k not in ("inherits", "include")})
+        return flat
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: the top level must be an object")
+    flat = resolve(data, [])
+    flat.pop("inherits", None)
+    flat.pop("include", None)
+    flat.setdefault("type", kind)
+    flat["from"] = "User"
+    return flat
