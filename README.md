@@ -12,28 +12,87 @@
 
 ---
 
-## Quick start (PowerShell)
+## Setup
 
-**Requirements:** Python 3.11–3.14 (build123d 0.13 does not support 3.15 yet).
+The commands are for **Windows with PowerShell**, which is what the project is used on. Run them
+from the folder where you want the repo. (macOS/Linux at the end of this section.)
+
+### What you need first
+
+| Tool | Version | Check with |
+| --- | --- | --- |
+| Git | any recent | `git --version` |
+| Python, with the `py` launcher | **3.11 to 3.14**. 3.15 does not work yet: build123d 0.13 stops at 3.14 | `py --list` |
+
+### 1. Get the code
 
 ```powershell
-# 1. Clone
 git clone https://github.com/Keizer55/light-cad.git
 cd light-cad
+```
 
-# 2. Install
-py -3.14 -m venv .venv
+### 2. Create the virtual environment and install
+
+```powershell
+py -3.14 -m venv .venv                       # or -3.13 / -3.12 / -3.11, whichever you have
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\pre-commit.exe install
+```
 
-# 3. Check that every part builds
+`requirements.txt` is enough to build and view parts; `requirements-dev.txt` adds the tests,
+the linter and the secret scanner on top of it. Everything goes into `.venv\`, nothing is
+installed system-wide.
+
+You do not need to activate the venv: the Python commands in this README call
+`.\.venv\Scripts\python.exe` directly, so PowerShell's execution policy does not get in the way.
+
+### 3. Turn on the secret scan (only if you will commit)
+
+```powershell
+.\.venv\Scripts\pre-commit.exe install
+```
+
+From then on every `git commit` runs gitleaks and stops the commit if it finds a key or token.
+Once per clone.
+
+### 4. Check that it works
+
+```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-There are no environment variables yet (`.env.example` says so). If PowerShell blocks
-`Activate.ps1` because of the execution policy, use `.\.venv\Scripts\python.exe` instead of
-`python`.
+It builds every part and checks its critical measures, so it takes a few minutes. All green
+means the setup is done.
+
+There are no environment variables yet (`.env.example` says so).
+
+### 5. Optional: a desktop shortcut for the catalog
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install_shortcut.ps1
+```
+
+It creates **Light CAD** on your desktop, with the project's lamp icon. Double-clicking it
+starts the [web catalog](#web-catalog--browse-parts-renders-illustrations-and-docs) in a
+minimized console and opens `http://127.0.0.1:3940` in the browser as soon as it answers. The
+first time it builds the site first, so the browser can take a few minutes to open.
+
+- **To stop the catalog**, close that console (it is in the taskbar).
+- **If you move or rename the repo folder**, run the command again: the shortcut points to the
+  old path.
+- **To remove it**, delete `Light CAD` from the desktop; nothing else was installed.
+
+`-ExecutionPolicy Bypass` applies only to that one run, so it works even if your policy blocks
+scripts; the shortcut itself starts `scripts\catalog.ps1` the same way. Without a shortcut,
+`powershell -ExecutionPolicy Bypass -File .\scripts\catalog.ps1` does the same from a terminal
+(add `-Rebuild` to rebuild the site first).
+
+### macOS and Linux
+
+Not the main platform, but the Python side is the same. Use `python3.14 -m venv .venv` and
+`.venv/bin/python` instead of `.\.venv\Scripts\python.exe`, and `/` in paths. The `.ps1`
+scripts and the desktop shortcut are Windows-only; run `scripts/serve_catalog.py` instead.
+One test, `test_server_reports_port_in_use`, uses a Windows-only socket option and fails there.
 
 ## Seeing the parts
 
@@ -203,8 +262,8 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | --- | --- |
 | Browse everything in the web catalog | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` |
 | Rebuild the catalog, then serve | `.\.venv\Scripts\python.exe scripts\serve_catalog.py --rebuild` |
-| Serve the catalog and open the browser (what the desktop shortcut runs) | `.\scripts\catalog.ps1` |
-| Create the "Light CAD" desktop shortcut (once) | `.\scripts\install_shortcut.ps1` |
+| Serve the catalog and open the browser (what the desktop shortcut runs) | `powershell -ExecutionPolicy Bypass -File .\scripts\catalog.ps1` |
+| Create the "Light CAD" desktop shortcut (once; see [Setup, step 5](#5-optional-a-desktop-shortcut-for-the-catalog)) | `powershell -ExecutionPolicy Bypass -File .\scripts\install_shortcut.ps1` |
 | Rotate one part in 3D in the browser | `.\.venv\Scripts\python.exe scripts\view.py <part>` |
 | See a part's blocks apart (exploded view) | `.\.venv\Scripts\python.exe scripts\view.py <part> --explode` |
 | Stop the viewer | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
