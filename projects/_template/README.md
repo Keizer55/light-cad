@@ -44,11 +44,32 @@ for, not assumed.
 | **Supports** | no supports (preferable) · <where> |
 | **Maximum size** | <bed volume, from `docs/printer.md`> |
 
+#### Slicer settings
+
+Proposed with `/print-setup <part>` and confirmed by the user. A value that is a default or a
+guess says so in "why". [`print.json`](print.json) holds the same values for `scripts/slice.py`;
+keep both in step, and keep the orientation equal to `PRINT_ROTATIONS` in the script.
+
+| Setting | Value | Why | Source |
+| --- | --- | --- | --- |
+| | | | `/print-setup YYYY-MM-DD` · `user` |
+
 ## Prints
 
 | Date | Commit | Material | Measured | Result |
 | --- | --- | --- | --- | --- |
 | | | | | |
+
+## Print issues
+
+Problems found on the printed part. One row per symptom; the cause layer is **a** design,
+**b** orientation or slicer, **c** material or printer state, **d** tolerance not yet
+calibrated (see [`docs/print-issues.md`](../../docs/print-issues.md)). Filled with
+`/print-issue <part>`. Change one thing per reprint, and fill in the result after measuring.
+
+| Date | Print | Symptom | Measured | Cause (a–d) | Fix tried | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | pending |
 
 ## AI iterations
 
