@@ -981,7 +981,12 @@ function pageCatalog() {
   }
 
   app.replaceChildren(
-    el("h1", {}, "Piezas"),
+    el(
+      "div",
+      { class: "page-head" },
+      el("h1", {}, "Piezas"),
+      el("a", { class: "btn primary", href: "#/new" }, "Nueva pieza")
+    ),
     el(
       "p",
       { class: "lead" },
@@ -2367,6 +2372,500 @@ function pageMissing(message) {
   );
 }
 
+/* ---------- nueva pieza ---------- */
+
+// Mismas reglas que common/newpiece.py (el servidor es quien decide; esto solo avisa antes).
+const NEW_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const NEW_SLUG_MAX = 50;
+const NEW_RESERVED = new Set([
+  "con", "prn", "aux", "nul",
+  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
+  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
+]);
+const NEW_MAX_IMAGES = 10;
+const NEW_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const NEW_MAX_BODY_BYTES = 40 * 1024 * 1024;
+const NEW_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const NEW_MATERIALS = [
+  ["PLA", "PLA"],
+  ["PETG", "PETG"],
+  ["other", "Otro"],
+  ["unknown", "No lo sé"],
+];
+
+/** «Soporte para tubo Ø20» -> «soporte-para-tubo-20» (minúsculas, sin acentos, guiones simples). */
+function slugify(text) {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, NEW_SLUG_MAX)
+    .replace(/-+$/g, "");
+}
+
+/** Por qué este identificador no sirve como carpeta, o "" si sirve. */
+function slugProblem(slug) {
+  if (!slug) return "Escribe un identificador.";
+  if (slug.length > NEW_SLUG_MAX) return `Como mucho ${NEW_SLUG_MAX} caracteres.`;
+  if (!NEW_SLUG.test(slug)) return "Solo minúsculas, números y guiones simples entre ellos (sin espacios ni acentos).";
+  if (NEW_RESERVED.has(slug)) return "Ese nombre está reservado en Windows (con, nul, com1…). Elige otro.";
+  if (manifest.pieces.some((piece) => piece.id.toLowerCase() === slug)) return "Ya existe una pieza con ese identificador.";
+  return "";
+}
+
+/** Número de un campo de texto con coma o punto decimal; null si está vacío, NaN si no es un número. */
+function parseMeasure(text) {
+  const clean = text.trim().replace(",", ".");
+  if (!clean) return null;
+  return /^\d+(\.\d+)?$|^\.\d+$/.test(clean) ? Number(clean) : NaN;
+}
+
+function readBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error(`No se pudo leer ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Mensaje en español para un fallo al crear el borrador; el texto del servidor va en el detalle. */
+function newPieceFailure(status) {
+  if (status === 0) {
+    return location.protocol === "file:"
+      ? "Has abierto el catálogo como fichero, sin servidor, y así no se pueden crear piezas. Ábrelo con scripts/serve_catalog.py."
+      : "No se pudo hablar con el servidor local. Comprueba que scripts/serve_catalog.py sigue en marcha y vuelve a intentarlo; lo que has escrito sigue aquí.";
+  }
+  if (status === 404 || status === 405 || status === 501) {
+    return "Este servidor no crea piezas. Abre el catálogo con scripts/serve_catalog.py.";
+  }
+  if (status === 409) return "Ya hay una carpeta con ese identificador en projects/. Cambia el identificador; no se ha tocado nada.";
+  if (status === 413) return "Las imágenes pesan demasiado. Quita alguna o usa versiones más pequeñas.";
+  if (status === 415) return "Alguna imagen no es JPEG, PNG ni WebP. Quítala o conviértela.";
+  if (status === 429) return "Hay otra operación en curso. Espera a que termine y pulsa «Crear borrador» otra vez.";
+  if (status === 422) return "El servidor no acepta algún dato o alguna imagen. Mira el detalle técnico y corrígelo.";
+  if (status >= 400 && status < 500) return "El servidor rechazó la petición. Recarga la página y vuelve a intentarlo.";
+  return "No se pudo guardar el borrador. No se ha creado nada; vuelve a intentarlo.";
+}
+
+/** Copia `text` al portapapeles; false si el navegador no lo permite. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = el("textarea", { "aria-hidden": "true", tabindex: "-1" });
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    let done = false;
+    try {
+      done = document.execCommand("copy");
+    } catch {
+      done = false;
+    }
+    area.remove();
+    return done;
+  }
+}
+
+/**
+ * Formulario «Nueva pieza»: nombre, para qué sirve, material, medidas críticas e imágenes. El
+ * servidor local (POST /api/new-piece) escribe projects/<slug>/README.md con las imágenes limpias;
+ * Claude lo completa después con `/new-piece <slug>`. Si la petición falla, el formulario se queda
+ * como estaba.
+ */
+function pageNewPiece() {
+  setActiveNav("pieces");
+  document.title = "Nueva pieza — light-cad";
+  const images = []; // { id, file, url, caption }
+  let imageSeq = 0;
+  let measureSeq = 0;
+  let slugTouched = false;
+
+  const field = (id, label, control, hint) =>
+    el(
+      "div",
+      { class: "nm-field" },
+      el("label", { for: id }, label),
+      control,
+      hint ? el("p", { class: "muted small", id: `${id}-hint` }, hint) : null
+    );
+
+  /* nombre e identificador */
+  const name = el("input", { id: "nm-name", type: "text", maxlength: "80", autocomplete: "off", required: "", "aria-describedby": "nm-name-hint" });
+  const slug = el("input", { id: "nm-slug", type: "text", maxlength: String(NEW_SLUG_MAX), autocomplete: "off", spellcheck: "false", "aria-describedby": "nm-slug-hint nm-slug-error" });
+  const slugError = el("p", { class: "nm-error small", id: "nm-slug-error" });
+  const slugPath = el("code", {}, "projects/…/");
+  function showSlug() {
+    slugPath.textContent = `projects/${slug.value || "…"}/`;
+  }
+  name.addEventListener("input", () => {
+    if (!slugTouched) slug.value = slugify(name.value);
+    showSlug();
+    slugError.textContent = "";
+  });
+  slug.addEventListener("input", () => {
+    slugTouched = slug.value !== "" && slug.value !== slugify(name.value);
+    showSlug();
+    slugError.textContent = "";
+  });
+
+  const purpose = el("textarea", { id: "nm-purpose", rows: "4", maxlength: "4000", "aria-describedby": "nm-purpose-hint" });
+  const material = el(
+    "fieldset",
+    { class: "nm-fieldset" },
+    el("legend", {}, "Material"),
+    el(
+      "div",
+      { class: "nm-radios" },
+      NEW_MATERIALS.map(([value, text]) =>
+        el(
+          "label",
+          { class: "nm-radio" },
+          el("input", { type: "radio", name: "nm-material", value, ...(value === "unknown" ? { checked: "" } : {}) }),
+          text
+        )
+      )
+    )
+  );
+
+  /* medidas críticas */
+  const measureList = el("div", { class: "nm-measures" });
+  function renumberMeasures() {
+    [...measureList.children].forEach((row, index) => {
+      row.setAttribute("aria-label", `Medida ${index + 1}`);
+      row.querySelector("button").setAttribute("aria-label", `Quitar la medida ${index + 1}`);
+    });
+  }
+  function addMeasure(focus = false) {
+    const id = `nm-m${++measureSeq}`;
+    const input = (suffix, label, extra = {}) =>
+      el(
+        "div",
+        { class: "nm-field" },
+        el("label", { for: `${id}-${suffix}` }, label),
+        el("input", { id: `${id}-${suffix}`, type: "text", autocomplete: "off", "data-key": suffix, ...extra })
+      );
+    const row = el(
+      "div",
+      { class: "nm-measure", role: "group" },
+      input("what", "Qué se mide", { maxlength: "120", placeholder: "p. ej. diámetro interior" }),
+      input("value", "Valor (mm)", { inputmode: "decimal", placeholder: "20,4" }),
+      input("tolerance", "Tolerancia ± (mm)", { inputmode: "decimal", placeholder: "0,2" }),
+      input("why", "Por qué importa", { maxlength: "300", placeholder: "p. ej. encaja con un tubo" }),
+      el("button", { class: "btn", type: "button", onclick: () => { row.remove(); renumberMeasures(); } }, "Quitar")
+    );
+    measureList.append(row);
+    renumberMeasures();
+    if (focus) row.querySelector("input").focus();
+  }
+  addMeasure();
+
+  /* imágenes */
+  const fileInput = el("input", {
+    id: "nm-files",
+    type: "file",
+    multiple: "",
+    accept: NEW_IMAGE_TYPES.join(","),
+    class: "nm-file-input",
+    "aria-describedby": "nm-files-hint",
+  });
+  const imageStatus = el("p", { class: "muted small nm-status", role: "status" });
+  const imageList = el("ol", { class: "nm-images" });
+  const drop = el(
+    "div",
+    { class: "nm-drop" },
+    el("label", { class: "btn", for: "nm-files" }, "Elegir imágenes…"),
+    fileInput,
+    el(
+      "p",
+      { class: "muted small", id: "nm-files-hint" },
+      `O suelta aquí las imágenes, o pégalas con Ctrl+V. JPEG, PNG o WebP; hasta ${NEW_MAX_IMAGES}, de ${NEW_MAX_IMAGE_BYTES / 1024 / 1024} MB como máximo cada una. La primera es el boceto principal. Se guardan sin metadatos (ubicación incluida) y reducidas a 2400 px.`
+    )
+  );
+
+  function renderImages() {
+    imageList.replaceChildren(
+      ...images.map((image, index) => {
+        const label = index === 0 ? "Boceto principal" : `Referencia ${index + 1}`;
+        const captionId = `nm-cap-${image.id}`;
+        return el(
+          "li",
+          { class: "nm-image" },
+          el("img", { src: image.url, alt: `Vista previa: ${image.file.name || label}`, width: "96", height: "96" }),
+          el(
+            "div",
+            { class: "nm-image-body" },
+            el("p", { class: "nm-image-title" }, el("strong", {}, label), ` · ${fmtBytes(image.file.size)}`),
+            el("label", { for: captionId, class: "small" }, `Pie de la imagen ${index + 1} (opcional)`),
+            el("input", {
+              id: captionId,
+              type: "text",
+              maxlength: "200",
+              value: image.caption,
+              oninput: (event) => { image.caption = event.target.value; },
+            }),
+            el(
+              "div",
+              { class: "nm-image-actions" },
+              index > 0
+                ? el("button", { class: "btn", type: "button", onclick: () => makeMain(image) }, "Hacer principal")
+                : null,
+              el("button", { class: "btn", type: "button", "aria-label": `Quitar la imagen ${index + 1}`, onclick: () => removeImage(image) }, "Quitar")
+            )
+          )
+        );
+      })
+    );
+  }
+  function makeMain(image) {
+    images.splice(images.indexOf(image), 1);
+    images.unshift(image);
+    imageStatus.textContent = "Boceto principal cambiado.";
+    renderImages();
+  }
+  function removeImage(image) {
+    images.splice(images.indexOf(image), 1);
+    URL.revokeObjectURL(image.url);
+    imageStatus.textContent = `Imagen quitada. ${images.length} ${images.length === 1 ? "imagen" : "imágenes"}.`;
+    renderImages();
+  }
+  function addFiles(files) {
+    const problems = [];
+    let added = 0;
+    for (const file of files) {
+      if (!NEW_IMAGE_TYPES.includes(file.type)) {
+        problems.push(`${file.name || "Imagen"}: solo JPEG, PNG o WebP.`);
+      } else if (file.size > NEW_MAX_IMAGE_BYTES) {
+        problems.push(`${file.name || "Imagen"}: pesa ${fmtBytes(file.size)}; el máximo es 10 MB.`);
+      } else if (images.length >= NEW_MAX_IMAGES) {
+        problems.push(`Ya hay ${NEW_MAX_IMAGES} imágenes; la sobrante no se ha añadido.`);
+        break;
+      } else {
+        images.push({ id: ++imageSeq, file, url: URL.createObjectURL(file), caption: "" });
+        added += 1;
+      }
+    }
+    imageStatus.classList.toggle("nm-error", problems.length > 0);
+    imageStatus.textContent = [added ? `${added} ${added === 1 ? "imagen añadida" : "imágenes añadidas"}.` : "", ...problems].filter(Boolean).join(" ");
+    renderImages();
+  }
+  fileInput.addEventListener("change", () => {
+    addFiles([...fileInput.files]);
+    fileInput.value = "";
+  });
+  for (const type of ["dragenter", "dragover"]) {
+    drop.addEventListener(type, (event) => {
+      event.preventDefault();
+      drop.classList.add("over");
+    });
+  }
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    drop.classList.remove("over");
+    addFiles([...(event.dataTransfer?.files || [])]);
+  });
+  // Pegar una captura: solo cuando hay ficheros en el portapapeles (el texto pegado no se toca).
+  function onPaste(event) {
+    if (!form.isConnected) {
+      document.removeEventListener("paste", onPaste);
+      return;
+    }
+    const files = [...(event.clipboardData?.files || [])];
+    if (!files.length) return;
+    event.preventDefault();
+    addFiles(files);
+  }
+  document.addEventListener("paste", onPaste);
+
+  /* envío */
+  const status = el("p", { class: "params-status muted", role: "status" });
+  const detail = el("div", {});
+  const submit = el("button", { class: "btn primary", type: "submit" }, "Crear borrador");
+
+  function collect() {
+    if (!name.value.trim()) {
+      name.focus();
+      return { error: "Escribe un nombre para la pieza." };
+    }
+    const problem = slugProblem(slug.value);
+    if (problem) {
+      slugError.textContent = problem;
+      slug.focus();
+      return { error: problem };
+    }
+    const measures = [];
+    for (const [index, row] of [...measureList.children].entries()) {
+      const get = (key) => row.querySelector(`[data-key="${key}"]`);
+      const value = parseMeasure(get("value").value);
+      const tolerance = parseMeasure(get("tolerance").value);
+      if (Number.isNaN(value) || Number.isNaN(tolerance)) {
+        (Number.isNaN(value) ? get("value") : get("tolerance")).focus();
+        return { error: `Medida ${index + 1}: el valor y la tolerancia son números en mm (por ejemplo 20,4).` };
+      }
+      const what = get("what").value.trim();
+      const why = get("why").value.trim();
+      if (!what && !why && value === null && tolerance === null) continue;
+      measures.push({ what, value, tolerance, why });
+    }
+    if (images.reduce((sum, image) => sum + (image.file.size * 4) / 3, 0) > NEW_MAX_BODY_BYTES - 1024 * 1024) {
+      return { error: "Las imágenes pesan demasiado en total. Quita alguna o usa versiones más pequeñas." };
+    }
+    const checked = form.querySelector('input[name="nm-material"]:checked');
+    return {
+      body: {
+        name: name.value.trim(),
+        slug: slug.value,
+        purpose: purpose.value.trim(),
+        material: checked ? checked.value : "unknown",
+        measures,
+      },
+    };
+  }
+
+  const form = el(
+    "form",
+    { class: "nm-form", novalidate: "" },
+    field("nm-name", "Nombre de la pieza", name, "Cómo la llamas tú: «Soporte para el tubo del manillar»."),
+    el(
+      "div",
+      { class: "nm-field" },
+      el("label", { for: "nm-slug" }, "Identificador (nombre de la carpeta)"),
+      slug,
+      el("p", { class: "muted small", id: "nm-slug-hint" }, "Se deriva del nombre; puedes cambiarlo. Se guardará en ", slugPath, "."),
+      slugError
+    ),
+    field("nm-purpose", "Para qué sirve", purpose, "Qué tiene que hacer, con qué objeto encaja y dónde se usa. Cuanto más concreto, menos preguntas."),
+    material,
+    el(
+      "fieldset",
+      { class: "nm-fieldset" },
+      el("legend", {}, "Medidas críticas (opcional)"),
+      el("p", { class: "muted small" }, "Las que tienen que salir exactas porque encajan con otra cosa. Lo que no sepas, déjalo vacío: Claude te lo preguntará, no lo inventa."),
+      measureList,
+      el("button", { class: "btn", type: "button", onclick: () => addMeasure(true) }, "Añadir medida")
+    ),
+    el(
+      "fieldset",
+      { class: "nm-fieldset" },
+      el("legend", {}, "Imágenes (opcional)"),
+      drop,
+      imageStatus,
+      imageList
+    ),
+    el("div", { class: "params-actions" }, submit, el("a", { class: "btn", href: "#/" }, "Cancelar")),
+    status,
+    detail
+  );
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    detail.replaceChildren();
+    const { body, error } = collect();
+    if (error) {
+      status.className = "params-status error";
+      status.textContent = error;
+      return;
+    }
+    submit.disabled = true;
+    status.className = "params-status muted";
+    status.textContent = "Guardando el borrador…";
+    let httpStatus = 0;
+    try {
+      body.images = await Promise.all(
+        images.map(async (image) => ({ data: await readBase64(image.file), caption: image.caption.trim() }))
+      );
+      const response = await fetch("/api/new-piece", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      httpStatus = response.status;
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+      }
+      if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
+      images.forEach((image) => URL.revokeObjectURL(image.url));
+      document.removeEventListener("paste", onPaste);
+      showSaved(data);
+    } catch (failure) {
+      status.className = "params-status error";
+      status.textContent = newPieceFailure(httpStatus);
+      if (httpStatus === 409) {
+        slugError.textContent = "Ya existe una carpeta con ese identificador.";
+        slug.focus();
+      }
+      detail.append(
+        el(
+          "details",
+          { class: "error-detail" },
+          el("summary", {}, "Detalle técnico"),
+          el("pre", {}, httpStatus ? `HTTP ${httpStatus}: ${failure.message}` : failure.message)
+        )
+      );
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  function showSaved(data) {
+    const copyStatus = el("p", { class: "params-status muted", role: "status" });
+    const copy = el("button", { class: "btn primary", type: "button" }, "Copiar prompt");
+    copy.addEventListener("click", async () => {
+      const done = await copyText(data.prompt);
+      copyStatus.className = `params-status ${done ? "ok" : "error"}`;
+      copyStatus.textContent = done ? "Copiado. Pégalo en Claude Code." : "No se pudo copiar: selecciona el texto y cópialo a mano.";
+    });
+    const count = data.files.length - 1;
+    app.replaceChildren(
+      el("a", { class: "back", href: "#/" }, "← Piezas"),
+      el("h1", {}, "Borrador guardado"),
+      el(
+        "div",
+        { class: "nm-saved" },
+        el(
+          "p",
+          { role: "status" },
+          "Guardado en ",
+          el("code", {}, `${data.folder}/`),
+          `: README.md y ${count} ${count === 1 ? "imagen" : "imágenes"}. Todavía no es una pieza del catálogo: no tiene script.`
+        ),
+        el("p", {}, "Siguiente paso: pega esto en Claude Code, en este repositorio. Leerá el borrador, te preguntará lo que falte y esperará tu visto bueno antes de modelar."),
+        el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, data.prompt), copy),
+        copyStatus,
+        el(
+          "div",
+          { class: "params-actions" },
+          el("button", { class: "btn", type: "button", onclick: () => pageNewPiece() }, "Crear otra pieza"),
+          el("a", { class: "btn", href: "#/" }, "Volver a Piezas")
+        )
+      )
+    );
+  }
+
+  showSlug();
+  app.replaceChildren(
+    el("a", { class: "back", href: "#/" }, "← Piezas"),
+    el("h1", {}, "Nueva pieza"),
+    el(
+      "p",
+      { class: "lead" },
+      "Cuenta qué necesitas y adjunta un boceto o fotos. Se guarda un borrador en projects/ y Claude lo termina de especificar contigo antes de modelar."
+    ),
+    form
+  );
+  name.focus();
+}
+
 /* ---------- router ---------- */
 
 /** Ruta y consulta de un hash: `#/piece/x?A=1#ancla` -> [`/piece/x`, `A=1`]. El ancla queda fuera. */
@@ -2409,6 +2908,7 @@ function route() {
 
   if (!segments.length) return pageCatalog();
   if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
+  if (head === "new") return pageNewPiece();
   if (head === "illustrations") return pageIllustrations();
   if (head === "illustration") return pageIllustration(rest.join("/"));
   if (head === "docs") return pageDocs();

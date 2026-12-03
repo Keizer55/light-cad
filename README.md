@@ -259,7 +259,12 @@ drawing, the dimensions) is in git; whatever is *generated* from it (STL, render
 | Print tolerances and clearances | `common/tolerances.py` | yes |
 | Raw measurement output and probe logs | `artifacts/` | no |
 
-**Images.** For Claude to read one, just drag the drawing into the chat (or paste it) and say
+**Images.** The catalog's **New part** button (in Spanish, «Nueva pieza») does this for you: you
+fill in a form (name, what it is for, material, critical measures, and images by picking,
+dropping or pasting them) and it saves the draft in `projects/<part>/` with the images renamed
+(`boceto.jpg`, `referencia-2.jpg`...), re-encoded without metadata (GPS included) and shrunk to
+2400 px and about 2 MB. It then shows `/new-piece <part>` to paste into Claude Code. Or, by hand: for
+Claude to read one, just drag the drawing into the chat (or paste it) and say
 what it is. For it to also stay in the repo, copy it yourself into the part folder with that
 name (`boceto.jpg`) and give Claude the path: what you paste in the chat cannot always be
 written to a file. If it is larger than ~2 MB, shrink it first: images live in git and a part
@@ -285,7 +290,10 @@ Whatever the drawing is missing, Claude asks. It does not make up critical dimen
 
 #### 2. Claude drafts the spec and you confirm it
 
-Claude copies `projects/_template/` to `projects/<part>/` and fills in the `README.md` from the
+If you used the catalog form, `/new-piece <part>` starts from that draft: Claude reads the README
+and every image, asks for the critical measures that are missing (it does not estimate them),
+writes the specification and **waits for your OK** before it models anything. Otherwise Claude
+copies `projects/_template/` to `projects/<part>/` and fills in the `README.md` from the
 drawing: function, critical-dimensions table with tolerances, fits and how to print it.
 **Review it before modelling starts**: it is what gets measured with the calipers later, so
 anything not in it does not get checked. The drawing stays in the folder as a reference.
@@ -351,6 +359,7 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | Send a sliced file to the A1 (dry run; `--go` prints, `--status` only reads) | `.\.venv\Scripts\python.exe scripts\send.py <file>.gcode.3mf` |
 | Check the setup in one report | `.\.venv\Scripts\python.exe scripts\doctor.py [--printer]` |
 | Geometry facts for printing (overhangs, bed contact, holes, thin walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
+| Claude finishes the spec of a draft made with the catalog's New part form, then models it | `/new-piece <part>` (in Claude Code) |
 | Claude proposes how to print a part / diagnoses a printed part | `/print-setup <part>` · `/print-issue <part> <what happened>` (in Claude Code) |
 | Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |

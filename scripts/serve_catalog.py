@@ -28,6 +28,14 @@ Las tres ejecutan programas aquí, así que:
   artifacts/plates/catalog/, nunca en exports/ ni en un script de pieza; el ejecutable que se
   abre es el de `common.bambu.find_studio`, nunca uno que diga la petición.
 
+`POST /api/new-piece` (decisión 2026-12-02) escribe el borrador de una pieza nueva desde el
+formulario «Nueva pieza»: `projects/<slug>/README.md` y las imágenes, nada más (sin script), con
+`common/newpiece.py`. No ejecuta nada, pero escribe en projects/, así que pasa por las mismas
+comprobaciones de `Host`, `Origin`, `Sec-Fetch-Site` y `Content-Type`; solo cambia el tope del
+cuerpo (MAX_NEW_BODY, con las imágenes en base64, frente a los 4096 bytes de las otras rutas), y
+se comprueba con `Content-Length` antes de leer. El esquema es estricto, el slug no puede ser una
+ruta, el nombre de cada imagen lo genera el servidor, y nunca sobrescribe una carpeta existente.
+
 Si el sitio es más viejo que las piezas o los docs, lo avisa al arrancar; la
 reconstrucción es --rebuild, para que sirviendo no se pague el build de build123d.
 
@@ -54,6 +62,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common.bambu import SLICE_TIMEOUT
+from common.newpiece import NewPieceError, create_draft
 from common.parts import ROOT, RequestError, validate_request
 
 # Solo IPv4 de loopback: el servidor no escucha en IPv6, y aceptar "::1" aquí
@@ -66,7 +75,10 @@ SITE = ROOT / "artifacts" / "web"
 API_PATH = "/api/regenerate"
 STUDIO_PATH = "/api/open-in-studio"
 SLICE_PATH = "/api/slice"
+NEW_PIECE_PATH = "/api/new-piece"
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
+MAX_NEW_BODY = 40 * 1024 * 1024  # bytes; up to 10 images as base64 plus the form text
+PROJECTS = ROOT / "projects"
 REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
 WORKER = ROOT / "scripts" / "regenerate.py"
@@ -249,6 +261,17 @@ def run_slice(piece: str, slices_dir: Path = SLICES) -> dict:
     return {"reports": reports, "log": log}
 
 
+def run_new_piece(request: object, projects_dir: Path = PROJECTS) -> dict:
+    """Write the draft of a new piece (common/newpiece.py); returns where it was saved.
+
+    Raises RequestError with the status to answer with when the request is refused.
+    """
+    try:
+        return create_draft(request, projects_dir)
+    except NewPieceError as error:
+        raise RequestError(str(error), error.status) from error
+
+
 def _prune(regen_dir: Path) -> None:
     """Keep the newest REGEN_KEEP rebuilds."""
     folders = [
@@ -261,6 +284,9 @@ def _prune(regen_dir: Path) -> None:
     folders.sort(key=lambda path: path.stat().st_mtime, reverse=True)
     for old in folders[REGEN_KEEP:]:
         shutil.rmtree(old, ignore_errors=True)
+
+
+_REFUSED = object()  # CatalogHandler._read_json already answered
 
 
 class CatalogHandler(SimpleHTTPRequestHandler):
@@ -296,47 +322,85 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         self.end_headers()  # no Access-Control-* header: other origins get nothing
         self.wfile.write(body)
 
-    def _check_request(self) -> dict | None:
-        """Common checks of every POST route; answers and returns None when one fails.
-
-        Returns the parsed body (an object with "piece" and "params").
-        """
+    def _check_headers(self) -> bool:
+        """Checks common to every POST route; answers and returns False when one fails."""
         if self.headers.get("Host", "") not in self._own_hosts():
             self._reply_json(403, {"error": "host not allowed"})
-            return None
+            return False
         # A page in the same browser can send a POST here, so the request has to prove it comes
         # from this site: browsers always send Origin on a POST and a cross-site page cannot
         # forge it. Absent or foreign means refuse.
         origin = self.headers.get("Origin", "")
         if origin not in {f"http://{host}" for host in self._own_hosts()}:
             self._reply_json(403, {"error": "origin not allowed"})
-            return None
+            return False
         if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
             self._reply_json(403, {"error": "cross-site request"})
-            return None
+            return False
         content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if content_type != "application/json":
             self._reply_json(415, {"error": "send application/json"})
-            return None
+            return False
+        return True
+
+    def _read_json(self, limit: int, parse_constant=lambda name: None):
+        """The JSON body, read only when its Content-Length is 1 to `limit` bytes.
+
+        Answers and returns `_REFUSED` when it is not.
+        """
         try:
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             self._reply_json(411, {"error": "Content-Length required"})
-            return None
-        if not 0 < length <= MAX_BODY:
-            self._reply_json(413, {"error": f"body must be 1 to {MAX_BODY} bytes"})
-            return None
+            return _REFUSED
+        if not 0 < length <= limit:
+            self._reply_json(413, {"error": f"body must be 1 to {limit} bytes"})
+            return _REFUSED
         try:
-            request = json.loads(self.rfile.read(length), parse_constant=lambda name: None)
+            return json.loads(self.rfile.read(length), parse_constant=parse_constant)
         except ValueError:  # includes UnicodeDecodeError and json.JSONDecodeError
             self._reply_json(400, {"error": "invalid JSON"})
+            return _REFUSED
+
+    def _check_request(self) -> dict | None:
+        """Common checks of the piece routes; answers and returns None when one fails.
+
+        Returns the parsed body (an object with "piece" and "params").
+        """
+        if not self._check_headers():
+            return None
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
             return None
         if not isinstance(request, dict) or set(request) != {"piece", "params"}:
             self._reply_json(400, {"error": 'send {"piece": ..., "params": {...}}'})
             return None
         return request
 
+    def _new_piece(self) -> None:
+        if not self._check_headers():
+            return
+
+        def refuse_constant(name):  # NaN and Infinity are not form values
+            raise ValueError(name)
+
+        request = self._read_json(MAX_NEW_BODY, refuse_constant)
+        if request is _REFUSED:
+            return
+        lock = self.server.regen_lock  # one write or subprocess at a time, whichever route
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            result = self.server.new_piece(request)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def do_POST(self):
+        if self.path == NEW_PIECE_PATH:
+            return self._new_piece()
         if self.path not in (API_PATH, STUDIO_PATH, SLICE_PATH):
             return self._reply_json(404, {"error": "not found"})
         request = self._check_request()
@@ -373,12 +437,14 @@ def make_server(
     regenerate=run_regeneration,
     open_in_studio=run_open_in_studio,
     slice_piece=run_slice,
+    new_piece=run_new_piece,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
     `regenerate(piece, params, regen_dir)` atiende POST /api/regenerate y
     `open_in_studio(piece, params)` POST /api/open-in-studio, una vez validada la petición;
-    `slice_piece(piece)` POST /api/slice; los tests los sustituyen para no lanzar el subproceso.
+    `slice_piece(piece)` POST /api/slice, `new_piece(request)` POST /api/new-piece (recibe el JSON
+    sin validar: lo valida él); los tests los sustituyen para no lanzar el subproceso.
     """
     handler = partial(CatalogHandler, directory=str(directory))
     try:
@@ -395,6 +461,7 @@ def make_server(
     server.regenerate = regenerate
     server.open_in_studio = open_in_studio
     server.slice_piece = slice_piece
+    server.new_piece = new_piece
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

@@ -22,23 +22,30 @@ class Assembly:
     alphas: dict[str, float] = field(default_factory=dict)  # opcional, 1 = opaco
 
 
+def _build_scripts(folder: Path) -> list[Path]:
+    """The scripts of `folder` that define build(), sorted."""
+    return sorted(
+        path for path in folder.glob("*.py") if "def build(" in path.read_text(encoding="utf-8")
+    )
+
+
 def piece_ids() -> list[str]:
-    """The pieces of projects/ (folders not starting with an underscore), sorted."""
+    """The pieces of projects/, sorted: folders with at least one script that defines build().
+
+    Folders starting with an underscore or a dot (the template, a draft being written) and
+    drafts without a script (a README and images, see `common/newpiece.py`) are not pieces.
+    A folder with two scripts with build() is listed: `_script_path` fails loudly on it.
+    """
     return sorted(
         entry.name
         for entry in (ROOT / "projects").iterdir()
-        if entry.is_dir() and not entry.name.startswith("_")
+        if entry.is_dir() and not entry.name.startswith(("_", ".")) and _build_scripts(entry)
     )
 
 
 def _script_path(piece: str, script: str | None = None) -> Path:
     folder = ROOT / "projects" / piece
-    if script:
-        candidates = [folder / script]
-    else:
-        candidates = sorted(
-            path for path in folder.glob("*.py") if "def build(" in path.read_text(encoding="utf-8")
-        )
+    candidates = [folder / script] if script else _build_scripts(folder)
     if len(candidates) != 1 or not candidates[0].is_file():
         found = ", ".join(path.name for path in candidates) or "ninguno"
         raise SystemExit(f"Se esperaba un script con build() en {folder} (encontrados: {found})")

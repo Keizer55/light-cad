@@ -230,7 +230,8 @@ h3 { font-size: 1rem; margin: 1.4rem 0 0.5rem; }
   border: 1px solid var(--line);
 }
 
-button.btn {
+button.btn,
+a.btn {
   font: inherit;
   font-size: 0.85rem;
   padding: 0.25rem 0.7rem;
@@ -241,7 +242,8 @@ button.btn {
   cursor: pointer;
 }
 
-button.btn:hover { border-color: var(--accent); }
+button.btn:hover,
+a.btn:hover { border-color: var(--accent); text-decoration: none; }
 
 .side-panel { min-width: 0; }
 
@@ -428,6 +430,8 @@ button.btn:hover { border-color: var(--accent); }
 .filters select:focus-visible,
 .params-list input:focus-visible,
 button.btn:focus-visible,
+a.btn:focus-visible,
+label.btn:focus-within,
 summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -529,7 +533,8 @@ summary:focus-visible {
 .param input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
 .param .hint { grid-column: 1 / -1; color: var(--muted); font-size: 0.75rem; }
 .params-actions { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
-button.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.btn.primary,
+a.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.btn:disabled { opacity: 0.6; cursor: progress; }
 .params-status { margin: 0.6rem 0 0; font-size: 0.85rem; min-height: 1.3em; }
 .params-status.ok { color: var(--ok); }
@@ -629,3 +634,76 @@ button.dim-pick:focus-visible { outline: 2px solid var(--accent); outline-offset
 .print-facts-list dt { color: var(--muted); min-width: 0; }
 .print-facts-list dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; flex: none; max-width: 100%; overflow-wrap: anywhere; }
 .print-warnings { margin: 0.3rem 0; padding-left: 1.1rem; color: var(--warn); }
+
+/* ---------- nueva pieza ---------- */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; }
+a.btn, label.btn { display: inline-block; }
+label.btn { font: inherit; font-size: 0.85rem; padding: 0.25rem 0.7rem; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+label.btn:hover { border-color: var(--accent); }
+.nm-form { display: grid; gap: 1.1rem; max-width: 52rem; margin-top: 1rem; }
+.nm-field { display: grid; gap: 0.25rem; min-width: 0; }
+.nm-field label { font-weight: 600; font-size: 0.9rem; }
+.nm-field p { margin: 0; }
+.nm-form input[type="text"],
+.nm-form textarea {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+}
+.nm-form textarea { resize: vertical; }
+.nm-form input[type="text"]:focus-visible,
+.nm-form textarea:focus-visible,
+.nm-form input[type="radio"]:focus-visible,
+.nm-file-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.nm-fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.9rem 0.9rem; margin: 0; min-width: 0; display: grid; gap: 0.6rem; background: var(--panel); }
+.nm-fieldset legend { font-weight: 600; padding: 0 0.3rem; font-size: 0.9rem; }
+.nm-radios { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; }
+.nm-radio { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.nm-error { color: #dc2626; min-height: 0; margin: 0; }
+.nm-error:empty { display: none; }
+.nm-measures { display: grid; gap: 0.7rem; }
+.nm-measure {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+.nm-measure:last-child { border-bottom: none; padding-bottom: 0; }
+.nm-measure > button { margin-bottom: 0.1rem; }
+.nm-drop { position: relative; border: 2px dashed var(--line); border-radius: 10px; padding: 0.9rem; display: grid; gap: 0.5rem; justify-items: start; }
+.nm-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.nm-drop p { margin: 0; }
+/* The native input stays reachable by keyboard; the label above is its visible button. */
+.nm-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.nm-drop:focus-within { border-color: var(--accent); }
+.nm-images { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+.nm-image { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0.8rem; align-items: start; }
+.nm-image img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+.nm-image-body { display: grid; gap: 0.25rem; min-width: 0; }
+.nm-image-title { margin: 0; overflow-wrap: anywhere; }
+.nm-image-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.2rem; }
+.nm-saved { max-width: 44rem; display: grid; gap: 0.6rem; }
+.nm-saved p { margin: 0; }
+.nm-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.nm-prompt-text { user-select: all; padding: 0.4rem 0.7rem; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font-size: 0.95rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .nm-measure { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .nm-measure > .nm-field:first-child,
+  .nm-measure > .nm-field:nth-child(4) { grid-column: 1 / -1; }
+  .nm-measure > button { justify-self: start; grid-column: 1 / -1; }
+  .nm-image { grid-template-columns: 72px minmax(0, 1fr); }
+  .nm-image img { width: 72px; height: 72px; }
+}
+.nm-fieldset > button.btn { justify-self: start; }
+.nm-status { margin: 0; } .nm-status:empty { display: none; }

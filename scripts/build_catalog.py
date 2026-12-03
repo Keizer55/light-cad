@@ -52,16 +52,20 @@ def _readme_meta(readme: Path) -> dict:
     title = description = status = ""
     quote = []
     in_quote = False
+    quoted = False
     for line in lines:
         if not title and line.startswith("# "):
             title = line[2:].strip()
             continue
         if line.startswith(">"):
+            if quoted:
+                continue  # only the first block is the description (a draft keeps the request)
             quote.append(line.lstrip("> ").strip())
             in_quote = True
             continue
         if in_quote and line.strip() and not line.startswith(">"):
             in_quote = False
+            quoted = True
         match = re.match(r"\|\s*\*\*(?:Estado|Status)\*\*\s*\|\s*(.*?)\s*\|", line)
         if match:
             status = match.group(1)
