@@ -1,0 +1,11 @@
+{
+  "proposed": "2026-12-06",
+  "by": "/print-setup",
+  "material": "PLA",
+  "process": {
+    "enable_support": "0"
+  },
+  "notes": {
+    "enable_support": "Base process.json has enable_support=1; horizontal holes must bridge unsupported because droop is part of what the gauge measures."
+  }
+}

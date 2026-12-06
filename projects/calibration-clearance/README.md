@@ -59,6 +59,22 @@ Print the pins and the plate **in the same job**, so they share temperature, flo
 Keep Bambu Studio's elephant-foot compensation at the same value in all 3 prints and write it
 down (see the probe and [`docs/printer.md`](../../docs/printer.md)).
 
+#### Slicer settings
+
+Proposed on `2026-12-06` and confirmed by the user. [`print.json`](print.json) holds the
+override for `scripts/slice.py`; all other settings stay on the base profile in
+[`docs/printer.md`](../../docs/printer.md).
+
+| Setting | Value | Why | Source |
+| --- | --- | --- | --- |
+| `enable_support` | `0` | 45-degree cones under the pin heads are self-supporting; matches the shared calibration plate process | `/print-setup 2026-12-06`, user |
+| `brim_type` | `no_brim` | Base profile; keeps the 0.4 mm lead chamfers clean on the 9 pin tips and socket mouths (ensure clean Textured PEI plate) | `docs/printer.md` |
+| `layer_height` | `0.20` | Matches `LAYER_HEIGHT` in `common/tolerances.py` | `docs/printer.md` |
+| `wall_loops` | `4` | Calibrates with the real base profile (`slow - 0.20mm Standard @BBL A1`) | `docs/printer.md` |
+| `sparse_infill_density` / `pattern` | `15%` / `alignedrectilinear` | Unchanged base profile | `docs/printer.md` |
+| `elefant_foot_compensation` | `0.075` | Keep constant across all 3 calibration prints | `docs/printer.md` |
+| `xy_hole_compensation` / `xy_contour_compensation` | `0` / `0` | Stay 0 so the probe measures raw printer shrinkage | `docs/printer.md` |
+
 ## Geometry choices
 
 - **Shaft Ø6 mm, contact length 6 mm.** Big enough that 0.1 to 0.5 mm is a clear fraction of the

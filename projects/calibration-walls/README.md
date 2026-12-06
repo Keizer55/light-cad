@@ -54,6 +54,23 @@ Thicknesses: 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0 mm (asserted one by one
 | **Bed** | 87 × 36 mm in a 256 × 256 mm bed |
 | **Plastic** | model volume 4.4 cm³ (5.5 g of PLA if it were solid); less with sparse infill |
 
+#### Slicer settings
+
+Proposed on `2026-12-06` and confirmed by the user. [`print.json`](print.json) holds the
+override for `scripts/slice.py`; all other settings stay on the base profile in
+[`docs/printer.md`](../../docs/printer.md).
+
+| Setting | Value | Why | Source |
+| --- | --- | --- | --- |
+| `enable_support` | `0` | Zero overhangs; matches the shared calibration plate process | `/print-setup 2026-12-06`, user |
+| `brim_type` | `no_brim` | Base profile; keeps bed-side base edges clean | `docs/printer.md` |
+| `layer_height` | `0.20` | Matches `LAYER_HEIGHT` in `common/tolerances.py` | `docs/printer.md` |
+| `wall_loops` | `4` | Calibrates with the real base profile (`slow - 0.20mm Standard @BBL A1`) | `docs/printer.md` |
+| `sparse_infill_density` / `pattern` | `15%` / `alignedrectilinear` | Unchanged base profile | `docs/printer.md` |
+| `elefant_foot_compensation` | `0.075` | Keep constant across all 3 calibration prints | `docs/printer.md` |
+| `xy_hole_compensation` / `xy_contour_compensation` | `0` / `0` | Stay 0 so the probe measures raw printer shrinkage | `docs/printer.md` |
+| `detect_thin_wall` | `0` | Keep base profile so the gauge measures what normal prints produce | `docs/printer.md` |
+
 ### How to measure
 
 Calliper on each wall and rib at mid length, two readings 3 mm apart, and write the mean; note

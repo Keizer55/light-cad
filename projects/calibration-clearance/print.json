@@ -1,0 +1,11 @@
+{
+  "proposed": "2026-12-06",
+  "by": "/print-setup",
+  "material": "PLA",
+  "process": {
+    "enable_support": "0"
+  },
+  "notes": {
+    "enable_support": "45-degree cones under the pin heads are self-supporting; matches the shared calibration plate process."
+  }
+}
