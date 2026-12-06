@@ -1,6 +1,6 @@
 """Build the README header and the catalog favicon from the Nano Banana drafts in this folder.
 
-  docs/branding/light-cad-hero.jpg     README banner, 1600 px wide, 2.8:1: name, tagline and the drawing
+  docs/branding/light-cad-hero.jpg     README banner, 1600 px, 2.8:1: name, tagline and drawing
   docs/branding/light-cad-social.png   GitHub social preview, 1280x640, same content at 2:1
   docs/branding/light-cad-icon.png     the lamp icon, 1024 px
   web/favicon.png                      128 px, cropped tight on the lamp
@@ -89,7 +89,13 @@ def compose(src, size, out, margin_r, left, name_px):
 
     d.text((left - nb[0], y - nb[1]), NAME, font=f_name, fill=INK)
     y += nb[3] - nb[1] + gap1
-    d.multiline_text((left - tb[0], y - tb[1]), tagline, font=f_tag, fill=MUTED, spacing=round(f_tag.size * 0.35))
+    d.multiline_text(
+        (left - tb[0], y - tb[1]),
+        tagline,
+        font=f_tag,
+        fill=MUTED,
+        spacing=round(f_tag.size * 0.35),
+    )
     y += tb[3] - tb[1] + gap2
 
     # the stack, in mono, each tag after a small blue dot
@@ -128,7 +134,14 @@ def favicon(icon, out, ico, px=128):
 
 def main():
     hero = Image.open(HERE / "hero-draft.jpg").convert("RGB")
-    compose(hero, (1600, round(1600 / 2.8)), BRANDING / "light-cad-hero.jpg", margin_r=40, left=100, name_px=120)
+    compose(
+        hero,
+        (1600, round(1600 / 2.8)),
+        BRANDING / "light-cad-hero.jpg",
+        margin_r=40,
+        left=100,
+        name_px=120,
+    )
     compose(hero, (1280, 640), BRANDING / "light-cad-social.png", margin_r=48, left=72, name_px=112)
     icon = Image.open(HERE / "icon-draft.jpg").convert("RGB")
     icon.resize((1024, 1024), Image.LANCZOS).save(BRANDING / "light-cad-icon.png", optimize=True)

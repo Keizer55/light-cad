@@ -106,7 +106,7 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
 **Publication**
 
 16. ✅ 2026-12-02 · Repo prepared to go public (decision in [decisions.md](decisions.md)): MIT `LICENSE`, no private-repo names in tracked files, "private" wording that would become false removed, README status fixed. gitleaks over the whole history: 0 findings. The visibility does not change until phase 3 closes and the user asks.
-17. 👤 Before flipping: decide on the three listing images `projects/lamp-truncated-triangle/foto-casquillo-anuncio-*` (the seller's copyright): keep, delete from now on, or delete and rewrite history.
+17. ✅ 2026-12-06 · Deleted the three seller-copyright listing images (`projects/lamp-truncated-triangle/foto-casquillo-anuncio-*`) going forward and removed their links from the lamp README, without rewriting git history (decision in [decisions.md](decisions.md)). Also cleaned up outdated README notes, translated `.env.example` to English, fixed the table layout in `docs/decisions.md` and cleared 3 `E501` lint errors in `docs/branding/hero-wip/build_branding.py`.
 
 **Bambu Studio**
 

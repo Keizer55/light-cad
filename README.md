@@ -69,7 +69,7 @@ settings) in one go, run `.\.venv\Scripts\python.exe scripts\doctor.py` and past
 something is ❌. It only reads: it never starts Bambu Studio and never shows a secret. Add
 `--printer` to also check that the printer answers on its ports.
 
-There are no environment variables yet (`.env.example` says so).
+No environment variables are needed to build, view or slice with default paths. Optional settings (custom `BAMBU_STUDIO` path, and LAN credentials for `scripts/send.py`) are documented in [`.env.example`](.env.example).
 
 ### 5. Optional: a desktop shortcut for the catalog
 
@@ -156,8 +156,7 @@ extension "OCP CAD Viewer" still works for viewing a part inside the editor.
 
 ## Printing with Bambu Studio
 
-Three steps, each optional, all on your own PC: nothing here talks to the printer or the
-network.
+Three steps, each optional. Steps 1 and 2 stay on your own PC; only step 3 talks to the printer over your local network.
 
 **1. A ready-to-slice plate.** `scripts\plate.py` puts every block of the parts you name on the
 A1 bed, each in the print orientation its README gives, resting on the plate and spaced out,
@@ -372,6 +371,10 @@ common/              shared utilities
   tolerances.py      FDM print tolerances: clearances, holes, minimum walls
   parts.py           loads a part's build() from projects/ (load_part)
   measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and Claude
+  label.py           embossed labels for calibration pieces
+  spec.py            parses part READMEs (critical measures, print log, issues, reference images)
+  newpiece.py        validates and writes «Nueva pieza» drafts from the catalog
+  refmodel.py        reads and sanitizes STL/STEP reference models attached to drafts
   plate.py           blocks in print orientation, laid out on the A1 bed, written as 3MF
   bambu.py           finds and opens Bambu Studio, flattens presets, slices, reads its report
   printfacts.py      geometry facts of each block as printed, for /print-setup and /print-issue
@@ -386,17 +389,19 @@ projects/            one folder per part
   lamp-fit-sample/   the lamp's press-fit joint alone, printed first to check the clearance
 scripts/
   render.py          4 PNG views of a part, so Claude can see it
+  model_views.py     4 PNG views and dimensions of a reference STL/STEP model
   view.py            live browser 3D viewer for a part (ocp_viewer)
   viewer_server.py   the viewer server, restricted to its own origin and to localhost
   build_catalog.py   builds the static web catalog into artifacts/web/
   serve_catalog.py   serves the catalog on 127.0.0.1:3940
+  regenerate.py      rebuilds one part with overridden parameters for the catalog
   plate.py           parts → 3MF on the A1 plate (--open: in Bambu Studio)
   slice.py           parts → sliced with Bambu Studio's command line, with time and grams
   print_facts.py     prints the geometry facts of a part
   send.py            a sliced file → the A1 (dry run by default)
   doctor.py          one report of what the tooling needs on this PC
-printer/bambu-studio/ your exported Bambu Studio profiles, for slice.py
   probes/            harness for each probe
+printer/bambu-studio/ your exported Bambu Studio profiles, for slice.py
 web/                 catalog front-end source (three.js and marked vendored in web/vendor/)
 tests/               every part builds a valid solid; common/, render, viewer and catalog work
 docs/                status, roadmap, decisions, probes

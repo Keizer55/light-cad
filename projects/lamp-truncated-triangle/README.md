@@ -24,8 +24,9 @@ Photos of the real socket, which is what has to be held:
 - [`boceto-bombilla-casquillo-cotas.jpg`](boceto-bombilla-casquillo-cotas.jpg) (2026-10-26): your
   dimensions of that same piece: bulb 9 cm, socket 6 cm, nut 2 cm, socket 4 cm in diameter and
   the globe of the bulb with a vertical dimension that reads "6 cm".
-- [`foto-casquillo-anuncio-modelos.avif`](foto-casquillo-anuncio-modelos.avif), [`foto-casquillo-anuncio-cotas.avif`](foto-casquillo-anuncio-cotas.avif) and
-  [`foto-casquillo-anuncio-ficha.png`](foto-casquillo-anuncio-ficha.png): photos and data sheet from the listing (E27 without bulb, 180 cm cable).
+- Listing reference (E27 cord set without bulb, 180 cm cable): listing images were removed on
+  2026-12-06 ahead of making the repo public (seller copyright); the figures kept below come from
+  those notes and your own photos/sketch.
 
 Key to the status of each datum: ✅ you gave it, it is in the sketch or can be seen in your photos ·
 ⚠️ it comes from the listing, a photo or an estimate, and is not measured with calipers · ❓ missing.

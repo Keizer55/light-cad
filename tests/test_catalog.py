@@ -192,7 +192,7 @@ def test_manifest_lists_reference_images(site, manifest):
     """Las imágenes que el README enlaza salen en `references` y están en el sitio."""
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
     references = lamp["references"]
-    assert len(references) == 8
+    assert len(references) == 5
     names = [ref["name"] for ref in references]
     assert "boceto.jpg" in names
     assert len(names) == len(set(names)), "sin duplicados"
