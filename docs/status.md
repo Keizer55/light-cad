@@ -70,10 +70,12 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
 
 **Prepare phases 2 and 3**
 
-10. 🚧 2026-11-04 · `docs/printer.md`: Bambu Lab A1 with 256 mm, 0.4 nozzle (factory values) and,
-    given by the user on 2026-11-04, Bambu Studio and the materials PLA or PETG (PETG with its own
-    row). 👤 Missing: which one is loaded, brand and colour of the filament, plate, print profile,
-    slicer version and confirming the installed nozzle.
+10. 🚧 2026-12-06 · `docs/printer.md`: machine (Bambu Lab A1, 256 mm, confirmed 0.4 mm nozzle,
+    Textured PEI Plate, Bambu Studio 2.9.2.62), currently loaded regular PLA, and full print
+    profile filled from `printer/bambu-studio/` (`slow - 0.20mm Standard @BBL A1`, `Generic PLA
+    @BBL A1`, 0.20 mm layer height, 4 walls, 15 % `alignedrectilinear` infill, 0.075 mm
+    elephant-foot compensation). 👤 Still missing from the user: filament brand and colour (PLA,
+    PETG, translucent PLA).
 11. ✅ 2026-11-04 · Phase 2 test pieces modelled and with tests (measures with `common/measure.py`):
     `projects/calibration-holes/` (holes 2 to 10 mm, vertical and horizontal),
     `projects/calibration-clearance/` (9 pin-socket pairs, 0.10 to 0.50 mm per side) and
