@@ -29,12 +29,13 @@ Las tres ejecutan programas aquí, así que:
   abre es el de `common.bambu.find_studio`, nunca uno que diga la petición.
 
 `POST /api/new-piece` (decisión 2026-12-02) escribe el borrador de una pieza nueva desde el
-formulario «Nueva pieza»: `projects/<slug>/README.md` y las imágenes, nada más (sin script), con
-`common/newpiece.py`. No ejecuta nada, pero escribe en projects/, así que pasa por las mismas
-comprobaciones de `Host`, `Origin`, `Sec-Fetch-Site` y `Content-Type`; solo cambia el tope del
-cuerpo (MAX_NEW_BODY, con las imágenes en base64, frente a los 4096 bytes de las otras rutas), y
-se comprueba con `Content-Length` antes de leer. El esquema es estricto, el slug no puede ser una
-ruta, el nombre de cada imagen lo genera el servidor, y nunca sobrescribe una carpeta existente.
+formulario «Nueva pieza»: `projects/<slug>/README.md`, las imágenes y los modelos 3D de
+`modelos/` (2026-12-04), nada más (sin script), con `common/newpiece.py`. No ejecuta nada, pero
+escribe en projects/, así que pasa por las mismas comprobaciones de `Host`, `Origin`,
+`Sec-Fetch-Site` y `Content-Type`; solo cambia el tope del cuerpo (MAX_NEW_BODY, con las imágenes
+y los modelos en base64, frente a los 4096 bytes de las otras rutas), y se comprueba con
+`Content-Length` antes de leer. El esquema es estricto, el slug no puede ser una ruta, el nombre de
+cada fichero lo genera el servidor, y nunca sobrescribe una carpeta existente.
 
 Si el sitio es más viejo que las piezas o los docs, lo avisa al arrancar; la
 reconstrucción es --rebuild, para que sirviendo no se pague el build de build123d.
@@ -62,6 +63,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common.bambu import SLICE_TIMEOUT
+from common.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
 from common.newpiece import NewPieceError, create_draft
 from common.parts import ROOT, RequestError, validate_request
 
@@ -77,7 +79,7 @@ STUDIO_PATH = "/api/open-in-studio"
 SLICE_PATH = "/api/slice"
 NEW_PIECE_PATH = "/api/new-piece"
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
-MAX_NEW_BODY = 40 * 1024 * 1024  # bytes; up to 10 images as base64 plus the form text
+MAX_NEW_BODY = NEW_PIECE_MAX_BODY  # bytes; images and 3D models as base64 plus the form text
 PROJECTS = ROOT / "projects"
 REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)

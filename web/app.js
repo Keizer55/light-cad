@@ -2384,7 +2384,12 @@ const NEW_RESERVED = new Set([
 ]);
 const NEW_MAX_IMAGES = 10;
 const NEW_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const NEW_MAX_BODY_BYTES = 40 * 1024 * 1024;
+const NEW_MAX_MODELS = 3;
+const NEW_MAX_MODEL_BYTES = 25 * 1024 * 1024;
+const NEW_MODEL_EXTENSIONS = [".stl", ".step", ".stp"];
+// 40 MB de texto e imágenes, más lo que ocupan los modelos ya convertidos a base64, más holgura.
+const NEW_MAX_BODY_BYTES =
+  40 * 1024 * 1024 + Math.ceil((NEW_MAX_MODELS * NEW_MAX_MODEL_BYTES * 4) / 3) + 1024 * 1024;
 const NEW_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const NEW_MATERIALS = [
   ["PLA", "PLA"],
@@ -2431,6 +2436,17 @@ function readBase64(file) {
   });
 }
 
+/** Si `name` acaba en una extensión de modelo 3D, sin distinguir mayúsculas. */
+function isModelName(name) {
+  const lower = (name || "").toLowerCase();
+  return NEW_MODEL_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+
+/** Si el navegador dice que `file` es una imagen JPEG, PNG o WebP. */
+function isImageFile(file) {
+  return NEW_IMAGE_TYPES.includes(file.type);
+}
+
 /** Mensaje en español para un fallo al crear el borrador; el texto del servidor va en el detalle. */
 function newPieceFailure(status) {
   if (status === 0) {
@@ -2442,10 +2458,10 @@ function newPieceFailure(status) {
     return "Este servidor no crea piezas. Abre el catálogo con scripts/serve_catalog.py.";
   }
   if (status === 409) return "Ya hay una carpeta con ese identificador en projects/. Cambia el identificador; no se ha tocado nada.";
-  if (status === 413) return "Las imágenes pesan demasiado. Quita alguna o usa versiones más pequeñas.";
-  if (status === 415) return "Alguna imagen no es JPEG, PNG ni WebP. Quítala o conviértela.";
+  if (status === 413) return "Las imágenes o los modelos pesan demasiado. Quita alguno o usa versiones más pequeñas.";
+  if (status === 415) return "Algún fichero no es una imagen JPEG, PNG o WebP ni un modelo STL o STEP. Quítalo o conviértelo.";
   if (status === 429) return "Hay otra operación en curso. Espera a que termine y pulsa «Crear borrador» otra vez.";
-  if (status === 422) return "El servidor no acepta algún dato o alguna imagen. Mira el detalle técnico y corrígelo.";
+  if (status === 422) return "El servidor no acepta algún dato, alguna imagen o algún modelo. Mira el detalle técnico y corrígelo.";
   if (status >= 400 && status < 500) return "El servidor rechazó la petición. Recarga la página y vuelve a intentarlo.";
   return "No se pudo guardar el borrador. No se ha creado nada; vuelve a intentarlo.";
 }
@@ -2483,7 +2499,9 @@ function pageNewPiece() {
   setActiveNav("pieces");
   document.title = "Nueva pieza — light-cad";
   const images = []; // { id, file, url, caption }
+  const models = []; // { id, file, role, caption }
   let imageSeq = 0;
+  let modelSeq = 0;
   let measureSeq = 0;
   let slugTouched = false;
 
@@ -2635,7 +2653,18 @@ function pageNewPiece() {
     imageStatus.textContent = `Imagen quitada. ${images.length} ${images.length === 1 ? "imagen" : "imágenes"}.`;
     renderImages();
   }
+
+  /**
+   * Reparte los ficheros soltados o elegidos: una extensión de modelo va a la lista de modelos,
+   * el resto (imágenes y lo que no sirva) a la de imágenes, que es quien sabe avisar de esto.
+   */
   function addFiles(files) {
+    const modelFiles = files.filter((file) => isModelName(file.name));
+    const rest = files.filter((file) => !isModelName(file.name));
+    if (modelFiles.length) addModels(modelFiles);
+    addImages(rest);
+  }
+  function addImages(files) {
     const problems = [];
     let added = 0;
     for (const file of files) {
@@ -2684,6 +2713,110 @@ function pageNewPiece() {
   }
   document.addEventListener("paste", onPaste);
 
+  /* modelos 3D */
+  const modelInput = el("input", {
+    id: "nm-models",
+    type: "file",
+    multiple: "",
+    accept: NEW_MODEL_EXTENSIONS.join(","),
+    class: "nm-file-input",
+    "aria-describedby": "nm-models-hint",
+  });
+  const modelStatus = el("p", { class: "muted small nm-status", role: "status" });
+  const modelList = el("ol", { class: "nm-models" });
+  const modelDrop = el(
+    "div",
+    { class: "nm-drop" },
+    el("label", { class: "btn", for: "nm-models" }, "Elegir modelos…"),
+    modelInput,
+    el(
+      "p",
+      { class: "muted small", id: "nm-models-hint" },
+      `O suéltalos aquí. STL o STEP, hasta ${NEW_MAX_MODELS}, de ${NEW_MAX_MODEL_BYTES / 1024 / 1024} MB como máximo cada uno. Sobre todo el objeto que la pieza tiene que sostener o con el que encaja. Un STL no tiene unidades: se asume mm. Se guardan en projects/<id>/modelos/ y no se suben a git (licencia y tamaño).`
+    )
+  );
+
+  function renderModels() {
+    modelList.replaceChildren(
+      ...models.map((model, index) => {
+        const position = index + 1;
+        const roleId = `nm-role-${model.id}`;
+        const captionId = `nm-ncap-${model.id}`;
+        const option = (value, text) =>
+          el("option", { value, ...(model.role === value ? { selected: "" } : {}) }, text);
+        return el(
+          "li",
+          { class: "nm-model" },
+          el("p", { class: "nm-image-title" }, model.file.name || `Modelo ${position}`, ` · ${fmtBytes(model.file.size)}`),
+          el("label", { for: roleId, class: "small" }, "Qué es"),
+          el(
+            "select",
+            { id: roleId, onchange: (event) => { model.role = event.target.value; } },
+            option("fit", "Lo que la pieza sostiene o con lo que encaja"),
+            option("reference", "Diseño de referencia (ideas, no se copia)")
+          ),
+          el("label", { for: captionId, class: "small" }, `Nota sobre el modelo ${position} (opcional)`),
+          el("input", {
+            id: captionId,
+            type: "text",
+            maxlength: "200",
+            value: model.caption,
+            oninput: (event) => { model.caption = event.target.value; },
+          }),
+          el(
+            "div",
+            { class: "nm-image-actions" },
+            el("button", { class: "btn", type: "button", "aria-label": `Quitar el modelo ${position}`, onclick: () => removeModel(model) }, "Quitar")
+          )
+        );
+      })
+    );
+  }
+  function removeModel(model) {
+    models.splice(models.indexOf(model), 1);
+    modelStatus.classList.remove("nm-error");
+    modelStatus.textContent = `Modelo quitado. ${models.length} ${models.length === 1 ? "modelo" : "modelos"}.`;
+    renderModels();
+  }
+  function addModels(files) {
+    const imageFiles = files.filter((file) => isImageFile(file));
+    if (imageFiles.length) addImages(imageFiles);
+    const problems = [];
+    let added = 0;
+    for (const file of files.filter((file) => !isImageFile(file))) {
+      if (!isModelName(file.name)) {
+        problems.push(`${file.name || "Modelo"}: solo STL o STEP.`);
+      } else if (file.size > NEW_MAX_MODEL_BYTES) {
+        problems.push(`${file.name || "Modelo"}: pesa ${fmtBytes(file.size)}; el máximo es 25 MB.`);
+      } else if (models.length >= NEW_MAX_MODELS) {
+        problems.push(`Ya hay ${NEW_MAX_MODELS} modelos; el sobrante no se ha añadido.`);
+        break;
+      } else {
+        models.push({ id: ++modelSeq, file, role: "fit", caption: "" });
+        added += 1;
+      }
+    }
+    modelStatus.classList.toggle("nm-error", problems.length > 0);
+    modelStatus.textContent = [added ? `${added} ${added === 1 ? "modelo añadido" : "modelos añadidos"}.` : "", ...problems].filter(Boolean).join(" ");
+    renderModels();
+  }
+  modelInput.addEventListener("change", () => {
+    addModels([...modelInput.files]);
+    modelInput.value = "";
+  });
+  for (const type of ["dragenter", "dragover"]) {
+    modelDrop.addEventListener(type, (event) => {
+      event.preventDefault();
+      modelDrop.classList.add("over");
+    });
+  }
+  modelDrop.addEventListener("dragleave", () => modelDrop.classList.remove("over"));
+  modelDrop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    modelDrop.classList.remove("over");
+    addModels([...(event.dataTransfer?.files || [])]);
+  });
+
   /* envío */
   const status = el("p", { class: "params-status muted", role: "status" });
   const detail = el("div", {});
@@ -2714,8 +2847,9 @@ function pageNewPiece() {
       if (!what && !why && value === null && tolerance === null) continue;
       measures.push({ what, value, tolerance, why });
     }
-    if (images.reduce((sum, image) => sum + (image.file.size * 4) / 3, 0) > NEW_MAX_BODY_BYTES - 1024 * 1024) {
-      return { error: "Las imágenes pesan demasiado en total. Quita alguna o usa versiones más pequeñas." };
+    const weight = [...images, ...models].reduce((sum, item) => sum + (item.file.size * 4) / 3, 0);
+    if (weight > NEW_MAX_BODY_BYTES - 1024 * 1024) {
+      return { error: "Las imágenes y los modelos pesan demasiado en total. Quita alguno o usa versiones más pequeñas." };
     }
     const checked = form.querySelector('input[name="nm-material"]:checked');
     return {
@@ -2759,6 +2893,14 @@ function pageNewPiece() {
       imageStatus,
       imageList
     ),
+    el(
+      "fieldset",
+      { class: "nm-fieldset" },
+      el("legend", {}, "Modelos 3D (opcional)"),
+      modelDrop,
+      modelStatus,
+      modelList
+    ),
     el("div", { class: "params-actions" }, submit, el("a", { class: "btn", href: "#/" }, "Cancelar")),
     status,
     detail
@@ -2781,6 +2923,16 @@ function pageNewPiece() {
       body.images = await Promise.all(
         images.map(async (image) => ({ data: await readBase64(image.file), caption: image.caption.trim() }))
       );
+      if (models.length) {
+        body.models = await Promise.all(
+          models.map(async (model) => ({
+            data: await readBase64(model.file),
+            name: model.file.name,
+            role: model.role,
+            caption: model.caption.trim(),
+          }))
+        );
+      }
       const response = await fetch("/api/new-piece", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2825,7 +2977,13 @@ function pageNewPiece() {
       copyStatus.className = `params-status ${done ? "ok" : "error"}`;
       copyStatus.textContent = done ? "Copiado. Pégalo en Claude Code." : "No se pudo copiar: selecciona el texto y cópialo a mano.";
     });
-    const count = data.files.length - 1;
+    const written = data.files.filter((name) => name !== "README.md");
+    const writtenImages = written.filter((name) => !name.startsWith("modelos/")).length;
+    const writtenModels = written.filter((name) => name.startsWith("modelos/")).length;
+    const parts = ["README.md"];
+    if (writtenImages) parts.push(`${writtenImages} ${writtenImages === 1 ? "imagen" : "imágenes"}`);
+    if (writtenModels) parts.push(`${writtenModels} ${writtenModels === 1 ? "modelo 3D" : "modelos 3D"}`);
+    const summary = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}`;
     app.replaceChildren(
       el("a", { class: "back", href: "#/" }, "← Piezas"),
       el("h1", {}, "Borrador guardado"),
@@ -2837,7 +2995,7 @@ function pageNewPiece() {
           { role: "status" },
           "Guardado en ",
           el("code", {}, `${data.folder}/`),
-          `: README.md y ${count} ${count === 1 ? "imagen" : "imágenes"}. Todavía no es una pieza del catálogo: no tiene script.`
+          `: ${summary}. Todavía no es una pieza del catálogo: no tiene script.`
         ),
         el("p", {}, "Siguiente paso: pega esto en Claude Code, en este repositorio. Leerá el borrador, te preguntará lo que falte y esperará tu visto bueno antes de modelar."),
         el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, data.prompt), copy),

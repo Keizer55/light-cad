@@ -1,6 +1,7 @@
 # Rules for delegated agents
 
-Read `CLAUDE.md` first: its hard rules apply to you too. Then read your task in `docs/tasks/`.
+You are an implementer (OpenCode, or the Sonnet `implementer` subagent). The main session plans,
+wrote your task and will review it. Read `CLAUDE.md` first: its hard rules apply to you too. Then read your task in `docs/tasks/`.
 
 ## How you work
 
@@ -8,7 +9,9 @@ Read `CLAUDE.md` first: its hard rules apply to you too. Then read your task in 
 - Before finishing, from the repo root: `.\.venv\Scripts\python.exe -m pytest` and
   `.\.venv\Scripts\ruff.exe check .` must pass. If they do not, the task is not done.
 - When you finish, add a `## Result` section at the end of the task: files touched, what you
-  checked and what stays doubtful. **Do not commit, push or create branches.**
+  checked and what stays doubtful. Keep it short. **Do not commit, push or create branches.**
+- If the task has a `## Review` section, it is a second round: fix what it says, then replace
+  your `## Result`.
 - If something in the task is ambiguous or impossible, stop and explain it in `## Result`. Do not
   widen the scope.
 
@@ -17,9 +20,12 @@ Read `CLAUDE.md` first: its hard rules apply to you too. Then read your task in 
 - Reading `.env` or any `.env.*` other than `.env.example`.
 - Changing `common/tolerances.py`, a piece's geometry or parameters, or anything in `projects/`
   unless the task says so.
-- Inventing measures or recording anything as printed or measured.
+- Inventing data: measures, dates, facts, or recording anything as printed or measured. Leave a
+  `TODO data:` comment instead.
 - Adding dependencies, external calls or CDN resources.
-- Weakening a check in `scripts/serve_catalog.py` or `common/parts.py`.
+- Weakening a check in `scripts/serve_catalog.py`, `common/parts.py` or `common/newpiece.py`, a
+  validation or a test to make something pass.
+- Rewriting code that is not part of the task.
 
 ## Code
 

@@ -575,6 +575,7 @@ def hostile_readme(projects, text: str, slug: str) -> str:
             purpose=text,
             measures=[{"what": name, "value": 1, "why": name}],
             images=[{"data": b64(image_bytes()), "caption": name}],
+            models=[{"data": b64(stl_box()), "name": name, "caption": name}],
         ),
         projects,
         TODAY,
@@ -588,6 +589,7 @@ def test_hostile_text_does_not_change_the_structure(projects, index):
     headings = [line for line in markdown.splitlines() if line.startswith("#")]
     assert headings[1:] == [
         "## Sketch",
+        "## Reference models",
         "## Specification",
         "### Function",
         "### Critical measures",
@@ -618,8 +620,9 @@ def test_hostile_text_renders_as_text_with_marked():
         pytest.skip("node is not installed")
     for page in html:
         assert page.count("<h1") == 1
-        assert page.count("<h2") == 4 and page.count("<h3") == 4
-        assert page.count("<table") == 6  # status, measures, fits, printing, prints, iterations
+        assert page.count("<h2") == 5 and page.count("<h3") == 4
+        # status, models, measures, fits, printing, prints, iterations
+        assert page.count("<table") == 7
         for forbidden in ("<script", "<img src=x", "<a href=", "<blockquote><h", "<hr"):
             assert forbidden not in page, forbidden
         assert page.count("<img") == 1  # only the sketch the server wrote itself
@@ -826,8 +829,11 @@ def test_route_has_its_own_body_cap_checked_before_reading(api, monkeypatch):
     assert post(raw=other, path="/api/regenerate")[0] == 413
 
 
-def test_route_cap_is_40_mb():
-    assert load_serve().MAX_NEW_BODY == 40 * 1024 * 1024
+def test_route_cap_is_40_mb_plus_the_models():
+    models = -(-newpiece.MAX_MODELS * newpiece.MAX_MODEL_BYTES * 4 // 3)
+    assert load_serve().MAX_NEW_BODY == 40 * 1024 * 1024 + models + 1024 * 1024
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "NEW_MAX_MODELS = 3" in app and "NEW_MAX_MODEL_BYTES = 25 * 1024 * 1024" in app
 
 
 def test_route_only_answers_post(api):
@@ -907,3 +913,144 @@ def test_the_default_hook_writes_under_the_repo_projects_only(monkeypatch, tmp_p
     monkeypatch.setattr(serve, "create_draft", fake)
     assert serve.run_new_piece({}) == {"ok": True}
     assert seen["dir"] == ROOT / "projects"
+
+
+# ---------- 3D models ----------
+
+STEP_TEXT = (
+    b"ISO-10303-21;\nHEADER;\nFILE_NAME('secret-author.step');\nENDSEC;\nDATA;\nENDSEC;\n"
+    b"END-ISO-10303-21;\n"
+)
+
+
+def box_triangles(x=10.0, y=20.0, z=30.0):
+    import numpy as np
+
+    c = [(i * x, j * y, k * z) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+    faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tris = [(c[a], c[b], c[d]) for a, b, _, d in faces]
+    tris += [(c[b], c[e], c[d]) for _, b, e, d in faces]
+    return np.array(tris, dtype=float)
+
+
+def stl_box(header=b"exported by SecretCad for jane", **size) -> bytes:
+    from common.refmodel import binary_stl
+
+    raw = bytearray(binary_stl(box_triangles(**size)))
+    raw[:80] = header.ljust(80, b"\0")
+    return bytes(raw)
+
+
+def ascii_stl(triangles) -> bytes:
+    lines = [b"solid x"]
+    for tri in triangles:
+        lines += [b"facet normal 0 0 0", b"outer loop"]
+        lines += [b"vertex %g %g %g" % tuple(vertex) for vertex in tri]
+        lines += [b"endloop", b"endfacet"]
+    return b"\n".join([*lines, b"endsolid x", b""])
+
+
+def model(data: bytes, **extra) -> dict:
+    return {"data": b64(data), "name": "phone.stl", "role": "fit", **extra}
+
+
+def test_models_are_written_under_modelos_with_generated_names(projects):
+    result = create_draft(
+        request(
+            models=[
+                model(stl_box(), name="../../evil.step", caption="mi móvil"),
+                model(STEP_TEXT, name="ref.step", role="reference"),
+                model(ascii_stl(box_triangles(5, 5, 5)), name="cube.stl"),
+            ]
+        ),
+        projects,
+        TODAY,
+    )
+    folder = projects / "tube-holder"
+    assert result["files"] == [
+        "README.md",
+        "modelos/modelo-1.stl",
+        "modelos/modelo-2.step",
+        "modelos/modelo-3.stl",
+    ]
+    assert sorted(path.name for path in (folder / "modelos").iterdir()) == [
+        "modelo-1.stl",
+        "modelo-2.step",
+        "modelo-3.stl",
+    ]
+    stl = (folder / "modelos" / "modelo-1.stl").read_bytes()
+    assert b"SecretCad" not in stl
+    assert stl.startswith(b"light-cad reference model")
+    assert (folder / "modelos" / "modelo-2.step").read_bytes() == STEP_TEXT
+    # The ASCII STL is rewritten as binary.
+    assert len((folder / "modelos" / "modelo-3.stl").read_bytes()) == 84 + 50 * 12
+    readme = (folder / "README.md").read_text(encoding="utf-8")
+    assert "## Reference models" in readme
+    assert "not in git" in readme
+    assert "| `modelos/modelo-1.stl` | The object the part must hold or fit |" in readme
+    assert "10.0 × 20.0 × 30.0 (12 triangles)" in readme
+    assert "STEP: open it to measure" in readme
+    assert "A design reference" in readme
+    assert escape_markdown("../../evil.step") in readme  # the client's name is only text
+    assert "mi móvil" in readme
+    assert not list(projects.glob("**/evil*"))
+
+
+def test_readme_says_when_no_model_was_attached(projects):
+    create_draft(request(), projects, TODAY)
+    readme = (projects / "tube-holder" / "README.md").read_text(encoding="utf-8")
+    assert "No 3D model was attached to the form." in readme
+    assert not (projects / "tube-holder" / "modelos").exists()
+
+
+@pytest.mark.parametrize(
+    ("data", "status"),
+    [
+        (image_bytes(), 415),
+        (b"PK\x03\x04" + b"\0" * 200, 415),  # a 3MF or any ZIP
+        (b"hello", 415),
+        (b"x" + b"\0" * 140, 415),  # length not 84 + 50n and no "solid"
+        (b"solid x\nvertex 1 2 3\nendsolid\n", 422),  # not a whole triangle
+        (b"solid x\nvertex 1 2 nan\nvertex 1 2 3\nvertex 1 2 3\n", 422),
+        (b"ISO-10303-21;\nHEADER;\n", 422),  # no trailer
+        (b"ISO-10303-21;\n\0\nEND-ISO-10303-21;\n", 422),
+        (b"", 422),
+    ],
+)
+def test_bad_models_are_refused_and_nothing_is_written(projects, data, status):
+    with pytest.raises(NewPieceError) as caught:
+        create_draft(request(models=[model(data)]), projects, TODAY)
+    assert caught.value.status == status, str(caught.value)
+    assert list(projects.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("models", "status"),
+    [
+        ("x", 400),
+        ([{"data": "AAAA", "role": "fit", "path": "x"}], 400),
+        ([{"name": "a.stl"}], 400),
+        ([{"data": 3}], 400),
+        ([{"data": "AAAA", "role": "copy"}], 400),
+        ([{"data": "AAAA", "name": "x" * 500}], 422),
+        ([{"data": "AAAA"}] * 4, 422),
+        ([{"data": "@@@@"}], 400),
+    ],
+)
+def test_model_request_shape(projects, models, status):
+    with pytest.raises(NewPieceError) as caught:
+        create_draft(request(models=models), projects, TODAY)
+    assert caught.value.status == status, str(caught.value)
+    assert list(projects.iterdir()) == []
+
+
+def test_model_size_cap(projects, monkeypatch):
+    monkeypatch.setattr(newpiece, "MAX_MODEL_BYTES", 500)
+    with pytest.raises(NewPieceError) as caught:
+        create_draft(request(models=[model(stl_box())]), projects, TODAY)
+    assert caught.value.status == 413
+
+
+def test_modelos_is_ignored_by_git():
+    lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "projects/*/modelos/" in lines

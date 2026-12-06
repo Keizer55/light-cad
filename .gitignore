@@ -19,6 +19,9 @@ __pycache__/
 **/exports/*
 !**/exports/.gitkeep
 
+# --- Modelos 3D de referencia de un borrador «Nueva pieza»: pueden ser de terceros y pesar mucho ---
+projects/*/modelos/
+
 # --- Archivos binarios de otros CAD y del laminador ---
 *.f3d
 *.f3z

@@ -1,7 +1,8 @@
 """Draft of a new piece written from the catalog's «Nueva pieza» form.
 
 `create_draft(request, projects_dir)` validates a JSON request (strict schema, unknown keys
-refused), cleans every image and writes `projects/<slug>/README.md` plus the images. A draft has
+refused), cleans every image, checks every 3D model and writes `projects/<slug>/README.md` plus the
+images and `modelos/`. A draft has
 no script: `common.parts.piece_ids()` lists only folders with a `build()`, so a draft never
 reaches the catalog, the slicer or the tests until Claude (`/new-piece <slug>`) models it.
 
@@ -13,13 +14,19 @@ Nothing in the request is a path or code:
   the client; the format is detected from the bytes by Pillow (JPEG, PNG or WebP only), the image
   is re-encoded as a new JPEG so EXIF (GPS included), XMP, ICC and comments are gone, rotated
   according to its EXIF orientation, shrunk to `MAX_SIDE` and kept under `MAX_OUT_BYTES`;
+- 3D models (decision 2026-12-04) are named here too (`modelos/modelo-1.stl`...) and recognised
+  from their bytes, never from the client's file name: an STL (binary or ASCII) is parsed with
+  numpy by `common.refmodel` and rewritten as a new binary STL (the header and attributes are
+  dropped); a STEP only has its header and trailer checked, its text is kept as sent and no CAD
+  kernel reads it here. `modelos/` is in `.gitignore`: a third party's model may not be ours to
+  publish, and it can weigh tens of MB;
 - user text goes through `escape_markdown`, so it cannot add tables, headings, links, images or
   HTML to the README the catalog renders;
 - the folder is built under a hidden temporary name inside `projects_dir` and renamed in one
   step; any failure removes it. An existing folder (any letter case) is never touched (409).
 
-Only `projects_dir/<slug>/` is written, and only README.md and images. Pillow is the only
-dependency.
+Only `projects_dir/<slug>/` is written, and only README.md, images and `modelos/`. Pillow and
+numpy are the only dependencies.
 """
 
 import base64
@@ -36,6 +43,8 @@ from datetime import date
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from common import refmodel
 
 SLUG_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 MAX_SLUG = 50
@@ -67,9 +76,22 @@ MIN_SIDE = 600  # px, below this the image is refused instead of shrunk further
 JPEG_QUALITIES = (88, 82, 76, 70, 62, 55)
 ALLOWED_FORMATS = ["JPEG", "PNG", "WEBP"]
 PENDING = "❓ ask the user"
-KEYS = {"name", "slug", "purpose", "material", "measures", "images"}
+MAX_MODELS = 3
+MAX_MODEL_BYTES = 25 * 1024 * 1024  # decoded, as sent
+MAX_MODEL_NAME = 120
+MODELS_DIR = "modelos"  # in .gitignore
+MODEL_ROLES = {
+    "fit": "The object the part must hold or fit",
+    "reference": "A design reference: ideas only, its geometry is not copied",
+}
+# Largest request body the server reads for this route: 40 MB for the images as base64 and the
+# form text (as before the models), plus the models as base64 and 1 MB to spare. web/app.js
+# (NEW_MAX_BODY_BYTES) uses the same sum.
+MAX_BODY = 40 * 2**20 + -(-MAX_MODELS * MAX_MODEL_BYTES * 4 // 3) + 2**20
+KEYS = {"name", "slug", "purpose", "material", "measures", "images", "models"}
 MEASURE_KEYS = {"what", "value", "tolerance", "why"}
 IMAGE_KEYS = {"data", "caption"}
+MODEL_KEYS = {"data", "name", "role", "caption"}
 
 
 class NewPieceError(ValueError):
@@ -241,6 +263,35 @@ def validate_request(request: object) -> dict:
         caption = clean_text(item.get("caption", ""), f"{label}.caption", MAX_CAPTION)
         images.append({"data": item["data"], "caption": caption})
 
+    items = request.get("models", [])
+    if not isinstance(items, list):
+        raise NewPieceError("models must be a list")
+    if len(items) > MAX_MODELS:
+        raise NewPieceError(f"at most {MAX_MODELS} models", 422)
+    models = []
+    for index, item in enumerate(items, start=1):
+        label = f"models[{index}]"
+        if not isinstance(item, dict) or set(item) - MODEL_KEYS or "data" not in item:
+            raise NewPieceError(
+                f'{label} must be {{"data": base64, "name": text, "role": "fit" or "reference",'
+                ' "caption": text}'
+            )
+        if not isinstance(item["data"], str):
+            raise NewPieceError(f"{label}.data must be a base64 string")
+        if len(item["data"]) > MAX_MODEL_BYTES * 4 // 3 + 16:
+            raise NewPieceError(f"{label} is larger than {MAX_MODEL_BYTES // 2**20} MB", 413)
+        role = item.get("role", "fit")
+        if not isinstance(role, str) or role not in MODEL_ROLES:
+            raise NewPieceError(f"{label}.role must be one of {', '.join(MODEL_ROLES)}")
+        models.append(
+            {
+                "data": item["data"],
+                "name": clean_text(item.get("name", ""), f"{label}.name", MAX_MODEL_NAME),
+                "role": role,
+                "caption": clean_text(item.get("caption", ""), f"{label}.caption", MAX_CAPTION),
+            }
+        )
+
     return {
         "name": name,
         "slug": request["slug"],
@@ -248,6 +299,7 @@ def validate_request(request: object) -> dict:
         "material": material,
         "measures": measures,
         "images": images,
+        "models": models,
     }
 
 
@@ -347,6 +399,78 @@ def image_name(position: int) -> str:
     return "boceto.jpg" if position == 1 else f"referencia-{position}.jpg"
 
 
+# ---------- 3D models ----------
+
+
+def process_model(data: str, label: str = "model") -> tuple[str, bytes, dict]:
+    """Decode a base64 3D model; returns (extension, bytes to write, facts for the README).
+
+    STL comes back rewritten as a clean binary STL, with its triangle count and bounding box; STEP
+    comes back as sent, with no facts (nothing here reads its geometry). Raises NewPieceError: 400
+    for invalid base64, 413 over `MAX_MODEL_BYTES`, 415 for anything that is not STL or STEP, 422
+    for a damaged or oversized model.
+    """
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise NewPieceError(f"{label} is not valid base64") from error
+    if not raw:
+        raise NewPieceError(f"{label} is empty", 422)
+    if len(raw) > MAX_MODEL_BYTES:
+        raise NewPieceError(f"{label} is larger than {MAX_MODEL_BYTES // 2**20} MB", 413)
+    kind = refmodel.detect_format(raw)
+    if kind is None:
+        raise NewPieceError(f"{label} is not an STL or STEP model", 415)
+    try:
+        if kind == "step":
+            refmodel.check_step(raw)
+            return "step", raw, {}
+        triangles = refmodel.read_stl(raw)
+        low, high = refmodel.bounding_box(triangles)
+        out = refmodel.binary_stl(triangles)
+    except ValueError as error:
+        raise NewPieceError(f"{label}: {error}", 422) from error
+    except MemoryError as error:
+        raise NewPieceError(f"{label} is too large to read", 422) from error
+    size = tuple(b - a for a, b in zip(low, high, strict=True))
+    return "stl", out, {"triangles": len(triangles), "size": size}
+
+
+def model_name(position: int, extension: str) -> str:
+    """Generated path of a model inside the draft folder."""
+    return f"{MODELS_DIR}/modelo-{position}.{extension}"
+
+
+def _model_rows(clean: dict, models: list[tuple[str, dict]]) -> list[str]:
+    lines = [
+        "## Reference models",
+        "",
+    ]
+    if not models:
+        return [*lines, "No 3D model was attached to the form.", ""]
+    lines += [
+        f"Files in `{MODELS_DIR}/`, which is **not in git** (`.gitignore`): a third party's model "
+        "may not be ours to publish. If a file is missing, ask the user for it. Sizes are of the "
+        "file as stored: an STL has no unit and is read as mm, so check one size against the "
+        "real object with the calipers before trusting it. A model never replaces a critical "
+        "measure: those are measured on the object.",
+        "",
+        "| File | What it is | Original name | Size X × Y × Z (mm, as stored) | Note |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for (name, facts), item in zip(models, clean["models"], strict=True):
+        if facts:
+            size = " × ".join(f"{value:.1f}" for value in facts["size"])
+            size += f" ({facts['triangles']} triangles)"
+        else:
+            size = "STEP: open it to measure"
+        lines.append(
+            f"| `{name}` | {MODEL_ROLES[item['role']]} | {_cell(item['name'])} | {size} | "
+            f"{escape_markdown(item['caption']) if item['caption'] else ''} |"
+        )
+    return [*lines, ""]
+
+
 # ---------- README ----------
 
 
@@ -361,10 +485,16 @@ def _cell(text: str) -> str:
     return escape_markdown(text) if text else PENDING
 
 
-def render_readme(clean: dict, names: list[str], today: date) -> str:
+def render_readme(
+    clean: dict,
+    names: list[str],
+    today: date,
+    models: list[tuple[str, dict]] | None = None,
+) -> str:
     """README.md of the draft, from `projects/_template/README.md`.
 
-    `clean` is the output of `validate_request`; `names` are the written image file names.
+    `clean` is the output of `validate_request`; `names` are the written image file names and
+    `models` the written model paths with their facts (`process_model`).
     """
     iso = today.isoformat()
     lines = [
@@ -400,6 +530,7 @@ def render_readme(clean: dict, names: list[str], today: date) -> str:
             ]
     else:
         lines += ["No image was attached to the form.", ""]
+    lines += _model_rows(clean, models or [])
     lines += [
         "## Specification",
         "",
@@ -480,13 +611,23 @@ def create_draft(request: object, projects_dir: Path, today: date | None = None)
         for position, item in enumerate(clean["images"], start=1)
     ]
     names = [image_name(position) for position in range(1, len(jpegs) + 1)]
-    readme = render_readme(clean, names, today or date.today())
+    models = []
+    for position, item in enumerate(clean["models"], start=1):
+        extension, content, facts = process_model(item["data"], f"model {position}")
+        models.append((model_name(position, extension), content, facts))
+    readme = render_readme(
+        clean, names, today or date.today(), [(name, facts) for name, _, facts in models]
+    )
 
     temp = projects_dir / f".new-{slug}-{secrets.token_hex(4)}"
     try:
         temp.mkdir()
         for name, jpeg in zip(names, jpegs, strict=True):
             (temp / name).write_bytes(jpeg)
+        if models:
+            (temp / MODELS_DIR).mkdir()
+        for name, content, _ in models:
+            (temp / name).write_bytes(content)
         (temp / "README.md").write_text(readme, encoding="utf-8", newline="\n")
         try:
             os.rename(temp, projects_dir / slug)
@@ -500,6 +641,6 @@ def create_draft(request: object, projects_dir: Path, today: date | None = None)
     return {
         "slug": slug,
         "folder": f"projects/{slug}",
-        "files": ["README.md", *names],
+        "files": ["README.md", *names, *(name for name, _, _ in models)],
         "prompt": f"/new-piece {slug}",
     }

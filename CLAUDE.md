@@ -37,6 +37,11 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 - **`common/` crece por extracción**: algo entra en `common/` cuando se repite en dos piezas.
 - **Las tolerancias se cambian con evidencia**: tocar un valor de `common/tolerances.py` exige un
   probe de calibración que lo respalde, citado en el comentario del valor.
+- **Opus coordina, otros implementan** (`docs/tasks/README.md`). Si una tarea de desarrollo cabe
+  en una ficha (objetivo, ficheros permitidos, criterios comprobables), Claude escribe la ficha y
+  la delega sin preguntar: cerrada y mecánica → OpenCode Go con `opencode run` en segundo plano;
+  con criterio, depuración o navegador → subagente `implementer` (Sonnet). Decisiones,
+  seguridad, geometría y medidas de piezas, y arreglos de dos líneas los hace Claude.
 - **Secretos**: viven en `.env`, que Claude no lee (`.claude/settings.json`). Si hace falta un
   valor, se pide al usuario. `.env.example` documenta cada variable y se actualiza en el mismo
   commit que la añade.
@@ -91,6 +96,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Empezar una pieza nueva | `projects/_template/` |
 | Explorar las piezas y docs en el navegador | `web/` (fuente) y `scripts/build_catalog.py` |
 | Encontrar un documento | `docs/README.md` |
+| Delegar una tarea o ver las fichas | `docs/tasks/README.md` |
 | Ver qué proyectos abiertos resuelven lo mismo antes de construirlo | `docs/references.md` |
 
 ## Comandos
@@ -108,6 +114,8 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Comprobar la instalación en un informe | `.\.venv\Scripts\python.exe scripts\doctor.py` |
 | Terminar de especificar y modelar un borrador del formulario «Nueva pieza» del catálogo | `/new-piece <slug>` (el formulario lo da al guardar) |
 | Proponer cómo imprimir / diagnosticar una pieza impresa | `/print-setup <pieza>` · `/print-issue <pieza> <qué pasó>` |
+| Delegar una ficha en OpenCode (Bash, en segundo plano) | `mkdir -p artifacts/opencode && opencode run -m opencode-go/mimo-v2.6-flash --dir . "Read AGENTS.md and do docs/tasks/TNN-name.md" > artifacts/opencode/TNN.log 2>&1` |
+| Delegar una ficha en Sonnet | Agent con `subagent_type: "implementer"` y el prompt `Do docs/tasks/TNN-name.md` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 | Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |
