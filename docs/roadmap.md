@@ -163,7 +163,7 @@ Decided not to do now, with the reason, so as not to reopen it by accident.
 
 | Idea | Why not now | What would reopen it |
 | --- | --- | --- |
-| Publish (repo and portfolio) | User's decision (2026-10-23): not until there are parts to show. Since 2026-12-02 the repo is prepared (MIT licence) so publishing is only flipping the visibility | Phase 3 closed and the user asks for it |
+| Add to the portfolio | The repo itself is published without waiting for phase 3 (user's decision, 2026-12-08); the portfolio entry is a separate call | The user asks for it |
 | Web catalog with viewer and parameters | Without parts, there is no catalog. **Half reopened on 2026-10-26**: the exploration (3D viewer on localhost) is done, and on 2026-11-04 editable parameters (`POST /api/regenerate`), critical measures, print log and filters were added; only publishing is missing | Phase 5, more than 10 parts, or publishing outside this machine |
 | CAD MCP server for the agent | The agent already writes and runs Python; an MCP only adds a layer | Rendering or measuring from scripts falls short in phase 1 |
 | Assemblies with motion | Outside the scope of "small parts" | A real part from phase 3 needs it |
