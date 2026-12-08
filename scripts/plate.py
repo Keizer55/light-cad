@@ -24,7 +24,7 @@ from pathlib import Path
 # Allows importing common/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.bambu import open_in_studio
+from common.bambu import arrange_plates, open_in_studio
 from common.parts import ROOT, RequestError, load_module, piece_ids, validate_request
 from common.plate import plate_files, print_blocks
 
@@ -42,12 +42,12 @@ def make_plates(
     return plate_files(blocks, folder, name)
 
 
-def _from_request(out: Path) -> list[Path]:
+def _from_request(out: Path) -> tuple[str, list[Path]]:
     request = json.loads(sys.stdin.read(), parse_constant=lambda name: None)
     if not isinstance(request, dict):
         raise RequestError("request must be an object")
     piece, params = validate_request(request.get("piece"), request.get("params"))
-    return make_plates([piece], out, piece, params)
+    return piece, make_plates([piece], out, piece, params)
 
 
 def main() -> None:
@@ -63,7 +63,7 @@ def main() -> None:
         if args.pieces or not args.out:
             parser.error("--request takes no pieces and needs --out")
         try:
-            paths = _from_request(args.out.resolve())
+            name, paths = _from_request(args.out.resolve())
         except RequestError as error:
             raise SystemExit(f"refused: {error}") from error
     else:
@@ -80,7 +80,15 @@ def main() -> None:
     for path in paths:
         print(f"Plate: {path}")
     if args.open:
-        open_in_studio(paths)
+        if len(paths) > 1:
+            arranged = arrange_plates(paths, paths[0].parent / f"{name}.3mf")
+            for path in paths:
+                if path != arranged:
+                    path.unlink(missing_ok=True)
+            open_in_studio([arranged])
+            print(f"Arranged: {arranged}")
+        else:
+            open_in_studio(paths)
         print("Opened in Bambu Studio")
 
 

@@ -82,8 +82,14 @@ function pieceByReadmePath(path) {
  * convierten en rutas hash; los que no resuelven a nada se dejan como texto, para
  * no enseñar enlaces rotos.
  */
-function renderMarkdown(md, container, base) {
+function renderMarkdown(md, container, base, { stripTitle = false, stripLeadQuote = false } = {}) {
   container.innerHTML = DOMPurify.sanitize(marked.parse(md));
+  if (stripTitle && container.firstElementChild?.tagName === "H1") {
+    container.firstElementChild.remove();
+  }
+  if (stripLeadQuote && container.firstElementChild?.tagName === "BLOCKQUOTE") {
+    container.firstElementChild.remove();
+  }
   fixLinks(container, base);
 }
 
@@ -109,7 +115,7 @@ function fixLinks(container, base) {
     if (href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href)) continue;
     const [path, anchor] = href.split("#");
 
-    if (path.endsWith(".py")) {
+    if (/\.(?:py|mjs|js)$/i.test(path)) {
       // El script no se copia al catálogo: mejor texto plano que un enlace roto.
       link.replaceWith(document.createTextNode(link.textContent));
       continue;
@@ -651,6 +657,7 @@ function createViewer(canvas, piece) {
    */
   function loadBlocks(blocks, { compare = false } = {}) {
     const token = ++loadToken;
+    canvas.dispatchEvent(new CustomEvent("blocks-loading"));
     const pending = blocks.map(async (block) => {
       const gltf = await loader.loadAsync(block.glb);
       const root = gltf.scene;
@@ -808,7 +815,10 @@ function createViewer(canvas, piece) {
 
 function setActiveNav(name) {
   document.querySelectorAll("#nav a").forEach((link) => {
-    link.classList.toggle("active", link.dataset.nav === name);
+    const active = link.dataset.nav === name;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
   });
 }
 
@@ -846,10 +856,17 @@ function fold(text) {
     .toLowerCase();
 }
 
+/** Las piezas de calibración siguen el prefijo `calibration-` en projects/. */
+function isCalibration(piece) {
+  return piece.id.startsWith("calibration-");
+}
+
 // Filtros del catálogo: se conservan al ir a una pieza y volver.
-const catalogFilter = { query: "", stage: "", printed: "", kind: "" };
+const catalogFilter = { query: "", scope: "", stage: "", printed: "", kind: "" };
 
 function pieceMatches(piece, filter) {
+  if (filter.scope === "calibration" && !isCalibration(piece)) return false;
+  if (filter.scope === "parts" && isCalibration(piece)) return false;
   if (filter.stage && stageOf(piece) !== filter.stage) return false;
   if (filter.printed === "yes" && printCount(piece) === 0) return false;
   if (filter.printed === "no" && printCount(piece) > 0) return false;
@@ -882,7 +899,12 @@ function pieceCard(piece) {
       "div",
       { class: "card-body" },
       // La carpeta de la pieza: es el nombre de sus ficheros (projects/<id>, exports/<id>.stl).
-      el("div", { class: "card-id" }, piece.id),
+      el(
+        "div",
+        { class: "card-head" },
+        el("div", { class: "card-id" }, piece.id),
+        isCalibration(piece) ? el("span", { class: "badge calibration" }, "calibración") : null
+      ),
       el("div", { class: "card-title" }, piece.title),
       piece.description
         ? el("div", { class: "card-desc" }, plainInline(piece.description))
@@ -900,6 +922,112 @@ function pieceCard(piece) {
         )
       )
     )
+  );
+}
+
+/** Tarjeta de la cama combinada de fase 2 (calibration-holes, calibration-clearance y calibration-walls). */
+function buildCalibrationPlateCard() {
+  const status = el("p", { class: "params-status muted", role: "status" });
+  const result = el("div", { class: "slice-result" });
+  const openBtn = el("button", { class: "btn primary", type: "button" }, "Abrir cama combinada en Bambu Studio");
+  const sliceBtn = el("button", { class: "btn", type: "button" }, "Laminar cama combinada");
+
+  async function runPreset(action) {
+    openBtn.disabled = true;
+    sliceBtn.disabled = true;
+    result.replaceChildren();
+    status.className = "params-status muted";
+    status.textContent =
+      action === "open"
+        ? "Preparando la cama combinada… (unos segundos)"
+        : "Laminando la cama combinada… (puede tardar un minuto)";
+    let httpStatus = 0;
+    try {
+      const response = await fetch("/api/plate-preset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preset: "calibration", action }),
+      });
+      httpStatus = response.status;
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        /* respuesta no JSON: cubierta abajo */
+      }
+      if (httpStatus === 404 || httpStatus === 405) {
+        throw new Error(
+          "Reinicia scripts/serve_catalog.py para activar /api/plate-preset, o ejecuta: " +
+            ".\\.venv\\Scripts\\python.exe scripts\\plate.py calibration-holes calibration-clearance calibration-walls --name calibration --open"
+        );
+      }
+      if (!response.ok) throw new Error(data?.error || `HTTP ${httpStatus}`);
+      if (action === "open") {
+        const count = (data.files || []).length;
+        status.className = "params-status ok";
+        status.textContent =
+          `Abierta en Bambu Studio (${count} ${count === 1 ? "cama" : "camas"}). ` +
+          "Elige impresora, filamento y proceso sin soportes, y lamina.";
+      } else {
+        let count = 0;
+        for (const report of data.reports || []) {
+          const applied = Object.entries(report.overrides || {}).map(
+            ([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`
+          );
+          for (const plate of report.plates || []) {
+            count += 1;
+            result.append(
+              el("h4", {}, `${report.plate} · cama ${plate.index}`),
+              el(
+                "table",
+                { class: "meta-table" },
+                plateSummary(plate).map(([k, v]) => el("tr", {}, el("td", {}, k), el("td", {}, v)))
+              ),
+              plate.warnings.length
+                ? el("ul", { class: "print-warnings small" }, plate.warnings.map((w) => el("li", {}, w)))
+                : null
+            );
+          }
+          result.append(
+            el(
+              "p",
+              { class: "muted small" },
+              `Plancha: ${report.bed_type}. Ajustes aplicados: ${applied.length ? applied.join(", ") : "ninguno (perfil base)"}.`
+            )
+          );
+        }
+        status.className = "params-status ok";
+        status.textContent = `Laminado completado: ${count} ${count === 1 ? "cama" : "camas"}.`;
+      }
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent =
+        httpStatus === 404 || httpStatus === 405
+          ? error.message
+          : action === "slice"
+            ? sliceFailure(httpStatus, error.message)
+            : `No se pudo abrir la cama: ${error.message}`;
+    } finally {
+      openBtn.disabled = false;
+      sliceBtn.disabled = false;
+    }
+  }
+
+  openBtn.addEventListener("click", () => runPreset("open"));
+  sliceBtn.addEventListener("click", () => runPreset("slice"));
+
+  return el(
+    "section",
+    { class: "calibration-plate-card", hidden: "" },
+    el("h2", {}, "Cama combinada de calibración (Fase 2)"),
+    el(
+      "p",
+      { class: "muted small" },
+      "Las 3 probetas de fase 2 (calibration-holes, calibration-clearance y calibration-walls) se imprimen juntas en un mismo trabajo y sin soportes. calibration-fit va aparte."
+    ),
+    el("div", { class: "params-actions" }, openBtn, sliceBtn),
+    status,
+    result
   );
 }
 
@@ -937,7 +1065,9 @@ function pageCatalog() {
           renderGrid();
         },
       },
-      options.map(([value, text]) => el("option", { value }, text))
+      options.map(([value, text, disabled]) =>
+        el("option", { value, ...(disabled ? { disabled: "" } : {}) }, text)
+      )
     );
     control.value = catalogFilter[key];
     return control;
@@ -948,7 +1078,11 @@ function pageCatalog() {
   const selects = [
     select("stage", "Estado", [
       ["", "Todos los estados"],
-      ...STAGES.map(([emoji, name]) => [emoji, `${emoji} ${name} (${stageCounts[emoji]})`]),
+      ...STAGES.map(([emoji, name]) => [
+        emoji,
+        `${emoji} ${name} (${stageCounts[emoji]})`,
+        stageCounts[emoji] === 0 && catalogFilter.stage !== emoji,
+      ]),
     ]),
     select("printed", "Impresión", [
       ["", "Impresas y no"],
@@ -963,10 +1097,56 @@ function pageCatalog() {
     ]),
   ];
 
+  const calibrationCount = manifest.pieces.filter(isCalibration).length;
+  const partsCount = total - calibrationCount;
+  const scopeButtons = [];
+
+  const calibrationIds = ["calibration-holes", "calibration-clearance", "calibration-walls"];
+  const hasCalibrationPlate = calibrationIds.every((id) => manifest.pieces.some((p) => p.id === id));
+  const calibrationCard = hasCalibrationPlate ? buildCalibrationPlateCard() : null;
+
+  function syncScope() {
+    for (const [value, button] of scopeButtons) {
+      const active = catalogFilter.scope === value;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    if (calibrationCard) calibrationCard.hidden = catalogFilter.scope !== "calibration";
+  }
+
+  const scopeTabs = calibrationCount
+    ? el(
+        "div",
+        { class: "subtabs scope-tabs", role: "group", "aria-label": "Categoría" },
+        [
+          ["", `Todas (${total})`],
+          ["parts", `Piezas (${partsCount})`],
+          ["calibration", `Calibración (${calibrationCount})`],
+        ].map(([value, label]) => {
+          const button = el(
+            "button",
+            {
+              type: "button",
+              onclick: () => {
+                catalogFilter.scope = value;
+                syncScope();
+                renderGrid();
+              },
+            },
+            label
+          );
+          scopeButtons.push([value, button]);
+          return button;
+        })
+      )
+    : null;
+  if (scopeTabs) syncScope();
+
   function clearFilters() {
-    Object.assign(catalogFilter, { query: "", stage: "", printed: "", kind: "" });
+    Object.assign(catalogFilter, { query: "", scope: "", stage: "", printed: "", kind: "" });
     search.value = "";
     selects.forEach((control) => (control.value = ""));
+    syncScope();
     renderGrid();
   }
 
@@ -996,7 +1176,9 @@ function pageCatalog() {
       ? el(
           "div",
           {},
+          scopeTabs,
           el("div", { class: "filters" }, search, ...selects),
+          calibrationCard,
           summary,
           grid,
           none
@@ -1049,9 +1231,10 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
 
   // Modelo 3D: visor con sus controles y, al lado, la ficha y las descargas.
   const canvas = el("canvas", { id: "viewer-canvas" });
-  const status = el("p", { class: "muted" }, "Cargando el modelo…");
+  const loading = el("div", { class: "viewer-loading", role: "status" }, "Cargando modelo 3D…");
+  const status = el("p", { class: "muted viewer-status" }, "Cargando el modelo…");
   const blockControls = el("div", {});
-  const stage = el("div", { class: "viewer-stage" }, canvas); // la cota se dibuja encima
+  const stage = el("div", { class: "viewer-stage" }, canvas, loading); // la cota se dibuja encima
   const viewerPanel = el("div", { class: "viewer-panel" }, stage, blockControls, status);
   const readmeBase = piece.readme ? piece.readme.split("/").slice(0, -1).join("/") : "";
   const dimensions = buildDimensions(piece, readmeBase);
@@ -1179,10 +1362,14 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         // Al soltar, reencuadre para que los bloques separados sigan en pantalla.
         onchange: () => viewer.fitView(),
       });
-      blockControls.append(el("label", {}, "Exploded", slider));
+      blockControls.append(el("label", {}, "Separar", slider));
     }
     blockControls.before(buildViewControls(viewer, canvas));
+    canvas.addEventListener("blocks-loading", () => {
+      loading.hidden = false;
+    });
     canvas.addEventListener("blocks-ready", () => {
+      loading.hidden = true;
       const size = viewer.getSize();
       const mm = [size.x, size.y, size.z].map((value) => fmtNumber(value.toFixed(1))).join(" × ");
       status.textContent = `${piece.blocks.length} ${
@@ -1190,13 +1377,19 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
       } · ${mm} mm (X × Y × Z) · arrastra para girar, rueda para acercar`;
     });
     canvas.addEventListener("blocks-error", (event) => {
+      loading.hidden = true;
       status.textContent = `No se pudo cargar el GLB: ${event.detail}. Ejecuta scripts/build_catalog.py.`;
     });
   }
 
   if (piece.readme) {
     fetchText(piece.readme)
-      .then((md) => renderMarkdown(md, readme, readmeBase))
+      .then((md) =>
+        renderMarkdown(md, readme, readmeBase, {
+          stripTitle: true,
+          stripLeadQuote: Boolean(piece.description),
+        })
+      )
       .catch(() => readme.replaceChildren(el("p", { class: "muted" }, "No se pudo cargar el README.")));
   } else {
     readme.replaceChildren(el("p", { class: "muted" }, "Esta pieza no tiene README de especificación."));
@@ -1865,7 +2058,7 @@ function buildDimensions(piece) {
         note.className = "dim-note small";
         if (exploded) {
           note.textContent =
-            `La cota «${label}» se oculta con los bloques separados (Exploded): ` +
+            `La cota «${label}» se oculta con los bloques separados (Separar): ` +
             "sus puntos son del modelo montado. Júntalos para verla.";
           note.classList.add("warn");
         } else if (shown) {
@@ -2083,7 +2276,7 @@ function buildParams(piece) {
 
   const node = el(
     "details",
-    { class: "params-card", open: "" },
+    { class: "params-card", ...(list.length <= 6 ? { open: "" } : {}) },
     el("summary", {}, `Parámetros de diseño (${list.length})`),
     el(
       "p",
@@ -2115,6 +2308,7 @@ function buildParams(piece) {
      */
     fill(query) {
       filling = true;
+      let filled = false;
       try {
         for (const [name, raw] of new URLSearchParams(query)) {
           const input = inputs.get(name);
@@ -2123,10 +2317,12 @@ function buildParams(piece) {
           if (value === null) continue;
           input.value = String(value);
           input.dispatchEvent(new Event("input"));
+          filled = true;
         }
       } finally {
         filling = false;
       }
+      if (filled) node.open = true;
       setHashQuery(valuesQuery());
     },
   };
@@ -2319,7 +2515,7 @@ function pageDocs() {
   app.replaceChildren(
     el("h1", {}, "Documentos"),
     el("p", { class: "lead" }, "status, roadmap, decisions y probes, tal como están en docs/."),
-    groups
+    ...groups
       .filter(([, docs]) => docs.length)
       .map(([title, docs]) =>
         el(
@@ -2356,7 +2552,7 @@ async function pageDoc(id) {
   );
   try {
     const md = await fetchText(doc.path);
-    renderMarkdown(md, container, doc.path.split("/").slice(0, -1).join("/"));
+    renderMarkdown(md, container, doc.path.split("/").slice(0, -1).join("/"), { stripTitle: true });
     const anchor = location.hash.split("#")[2];
     if (anchor) document.getElementById(anchor)?.scrollIntoView();
   } catch {
@@ -2573,8 +2769,8 @@ function pageNewPiece() {
       "div",
       { class: "nm-measure", role: "group" },
       input("what", "Qué se mide", { maxlength: "120", placeholder: "p. ej. diámetro interior" }),
-      input("value", "Valor (mm)", { inputmode: "decimal", placeholder: "20,4" }),
-      input("tolerance", "Tolerancia ± (mm)", { inputmode: "decimal", placeholder: "0,2" }),
+      input("value", "Valor (mm)", { inputmode: "decimal", placeholder: "20.4" }),
+      input("tolerance", "Tol. ± (mm)", { inputmode: "decimal", placeholder: "0.2" }),
       input("why", "Por qué importa", { maxlength: "300", placeholder: "p. ej. encaja con un tubo" }),
       el("button", { class: "btn", type: "button", onclick: () => { row.remove(); renumberMeasures(); } }, "Quitar")
     );

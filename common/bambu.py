@@ -6,6 +6,7 @@ computer and reads the files it writes.
 - `find_studio()`: the executable, from `BAMBU_STUDIO` (optional, see .env.example) or the usual
   install paths.
 - `open_in_studio(paths)`: opens 3MF/STL files in the app, without waiting for it to close.
+- `arrange_plates(...)`: combines multiple 3MF files into one native Bambu Studio multi-plate 3MF.
 - `slice_plate(...)`: slices a 3MF with the profiles exported to `printer/bambu-studio/` and
   returns what Bambu Studio reports (time, filament, warnings), read from the sliced 3MF.
 - `flatten_preset(...)`: a preset with its `inherits`/`include` chain resolved, because the
@@ -19,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +46,7 @@ BED_TYPES = (
     "3D Effect Plate",
 )
 SLICE_TIMEOUT = 600  # s, one plate; Bambu Studio slices a calibration plate in seconds
+ARRANGE_TIMEOUT = 120  # s, packing multiple 3MFs into one multi-plate 3MF takes ~1-2 s
 
 # Process preset keys a part's print.json may override. Names are Bambu Studio's own, checked
 # against resources/profiles/BBL/process/fdm_process_*.json and src/libslic3r/PrintConfig.cpp in
@@ -122,6 +125,67 @@ def open_in_studio(paths: list[Path], studio: Path | None = None) -> None:
         close_fds=True,
         creationflags=flags,
     )
+
+
+def arrange_plates(
+    paths: list[Path],
+    out: Path,
+    studio: Path | None = None,
+    profiles_dir: Path = PROFILES,
+) -> Path:
+    """Combine `paths` into one Bambu Studio multi-plate 3MF (`--arrange 1 --orient 0`).
+
+    Keeps our `PRINT_ROTATIONS` (`--orient 0`), nests blocks that fit on the A1 bed, and splits
+    overflow onto separate plates. Loads flattened `machine.json` and `process.json` when
+    present so the bed size matches the A1; falls back without them if unavailable.
+    """
+    studio = studio or find_studio()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        settings_args: list[str] = []
+        machine_src = profiles_dir / "machine.json"
+        process_src = profiles_dir / "process.json"
+        if machine_src.is_file() and process_src.is_file():
+            try:
+                flat_paths = []
+                for kind, src in (("machine", machine_src), ("process", process_src)):
+                    data = flatten_preset(src, kind, system_profile_dirs(studio, kind))
+                    target = Path(tmp) / f"{kind}.json"
+                    target.write_text(json.dumps(data, indent=4), encoding="utf-8")
+                    flat_paths.append(str(target))
+                settings_args = ["--load-settings", ";".join(flat_paths)]
+            except (ValueError, OSError):
+                settings_args = []
+
+        command = [
+            str(studio),
+            "--arrange",
+            "1",
+            "--orient",
+            "0",
+            *settings_args,
+            "--outputdir",
+            str(out.parent),
+            "--export-3mf",
+            out.name,
+            *(str(path) for path in paths),
+        ]
+        try:
+            done = subprocess.run(  # no shell; fixed argument list of our own paths
+                command,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=ARRANGE_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(
+                f"Bambu Studio took more than {ARRANGE_TIMEOUT} s to arrange plates"
+            ) from error
+    if done.returncode != 0 or not out.is_file():
+        raise RuntimeError(f"Bambu Studio could not arrange plates: {_failure(done, out)}")
+    return out
 
 
 def profile_paths(folder: Path = PROFILES) -> list[Path]:

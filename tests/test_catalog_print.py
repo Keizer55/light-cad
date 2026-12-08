@@ -258,3 +258,113 @@ def test_run_slice_failure_and_missing_report(monkeypatch, tmp_path):
     with pytest.raises(RequestError) as error:
         serve.run_slice(PIECE, slices_dir=tmp_path)
     assert error.value.status == 504
+
+
+# ---------- POST /api/plate-preset ----------
+
+
+@pytest.fixture
+def preset_api(tmp_path):
+    serve = load_script("serve_catalog")
+    calls = []
+
+    def fake_preset(preset, action):
+        calls.append((preset, action))
+        if action == "open":
+            return {"files": [f"{preset}.3mf"]}
+        return {"reports": [{"plate": f"{preset}.3mf", "plates": []}], "log": ["done"]}
+
+    site = tmp_path / "site"
+    site.mkdir()
+    server = serve.make_server("127.0.0.1", 0, site, plate_preset=fake_preset)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def post(body, headers=None, raw=None):
+        payload = raw if raw is not None else json.dumps(body).encode()
+        sent = {
+            "Origin": f"http://127.0.0.1:{port}",
+            "Content-Type": "application/json",
+            "Content-Length": str(len(payload)),
+        }
+        sent.update(headers or {})
+        connection = HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            connection.request("POST", "/api/plate-preset", body=payload, headers=sent)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()
+
+    yield post, calls, server
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=10)
+
+
+def test_plate_preset_route_dispatches_open_and_slice(preset_api):
+    post, calls, _ = preset_api
+    status, body = post({"preset": "calibration", "action": "open"})
+    assert status == 200 and body == {"files": ["calibration.3mf"]}
+    status, body = post({"preset": "calibration", "action": "slice"})
+    assert status == 200 and body["log"] == ["done"]
+    assert calls == [("calibration", "open"), ("calibration", "slice")]
+
+
+def test_plate_preset_route_validates_headers_schema_and_lock(preset_api):
+    post, calls, server = preset_api
+    payload = {"preset": "calibration", "action": "open"}
+    assert post(payload, {"Origin": "http://evil.example"})[0] == 403
+    assert post(payload, {"Host": "evil.example"})[0] == 403
+    assert post(payload, {"Content-Type": "text/plain"})[0] == 415
+    assert post({"preset": "unknown", "action": "open"})[0] == 400
+    assert post({"preset": "calibration", "action": "delete"})[0] == 400
+    assert post({"preset": "calibration", "action": "open", "extra": 1})[0] == 400
+    assert calls == []
+
+    assert server.regen_lock.acquire(blocking=False)
+    try:
+        status, body = post({"preset": "calibration", "action": "open"})
+        assert status == 429 and "another rebuild" in body["error"]
+    finally:
+        server.regen_lock.release()
+
+
+def test_run_plate_preset_open_and_slice(monkeypatch, tmp_path):
+    serve = load_script("serve_catalog")
+    seen = {}
+
+    def fake_open(command, **kwargs):
+        seen["open_cmd"] = command
+        (tmp_path / "calibration.3mf").write_bytes(b"3mf")
+        return _completed(out="Plate: calibration.3mf\n")
+
+    monkeypatch.setattr(serve.subprocess, "run", fake_open)
+    result = serve.run_plate_preset("calibration", "open", plates_dir=tmp_path)
+    assert result == {"files": ["calibration.3mf"]}
+    assert seen["open_cmd"][-4:] == ["--name", "calibration", "--open", "--out"] or (
+        "--open" in seen["open_cmd"]
+        and "--name" in seen["open_cmd"]
+        and str(tmp_path) in seen["open_cmd"]
+    )
+
+    def fake_slice(command, **kwargs):
+        seen["slice_cmd"] = command
+        (tmp_path / "calibration.report.json").write_text(
+            json.dumps({"plate": "calibration.3mf", "plates": [{"index": 1}]}),
+            encoding="utf-8",
+        )
+        return _completed(out="Sliced: calibration.gcode.3mf\n")
+
+    monkeypatch.setattr(serve.subprocess, "run", fake_slice)
+    sliced = serve.run_plate_preset("calibration", "slice", slices_dir=tmp_path)
+    assert sliced["reports"] == [{"plate": "calibration.3mf", "plates": [{"index": 1}]}]
+    assert seen["slice_cmd"][-2:] == ["--name", "calibration"]
+
+    with pytest.raises(RequestError) as bad_preset:
+        serve.run_plate_preset("other", "open")
+    assert bad_preset.value.status == 400
+    with pytest.raises(RequestError) as bad_action:
+        serve.run_plate_preset("calibration", "bogus")
+    assert bad_action.value.status == 400

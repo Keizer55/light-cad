@@ -77,7 +77,11 @@ SITE = ROOT / "artifacts" / "web"
 API_PATH = "/api/regenerate"
 STUDIO_PATH = "/api/open-in-studio"
 SLICE_PATH = "/api/slice"
+PLATE_PRESET_PATH = "/api/plate-preset"
 NEW_PIECE_PATH = "/api/new-piece"
+PRESET_PLATES = {
+    "calibration": ("calibration-holes", "calibration-clearance", "calibration-walls"),
+}
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
 MAX_NEW_BODY = NEW_PIECE_MAX_BODY  # bytes; images and 3D models as base64 plus the form text
 PROJECTS = ROOT / "projects"
@@ -230,11 +234,19 @@ def run_slice(piece: str, slices_dir: Path = SLICES) -> dict:
     reports written during this run count: an older one of the same piece is not an answer.
     Raises RequestError (422) with the last meaningful line when the slice fails.
     """
+    return _run_slice_pieces([piece], piece, slices_dir)
+
+
+def _run_slice_pieces(pieces: list[str], name: str, slices_dir: Path = SLICES) -> dict:
+    """Run scripts/slice.py for `pieces` under `name` and return its new report.json files."""
     started = time.time() - 2  # file mtimes can be coarser than the clock
     env = {name: os.environ[name] for name in STUDIO_ENV if name in os.environ}
+    command = [sys.executable, "-I", str(SLICE_WORKER), *pieces]
+    if len(pieces) > 1 or name != pieces[0]:
+        command.extend(["--name", name])
     try:
-        done = subprocess.run(  # no shell; fixed argument list, the piece is from piece_ids()
-            [sys.executable, "-I", str(SLICE_WORKER), piece],
+        done = subprocess.run(  # no shell; fixed argument list, pieces are validated
+            command,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -248,10 +260,10 @@ def run_slice(piece: str, slices_dir: Path = SLICES) -> dict:
     if done.returncode != 0:
         last = (_tail(done.stderr or "", 1) or log[-1:] or ["no output"])[-1][:300]
         raise RequestError(last, 422)
-    plate = re.compile(rf"{re.escape(piece)}(-plate\d+)?\.report\.json")
+    plate = re.compile(rf"{re.escape(name)}(-plate\d+)?\.report\.json")
     paths = sorted(
         path
-        for path in slices_dir.glob(f"{piece}*.report.json")
+        for path in slices_dir.glob(f"{name}*.report.json")
         if plate.fullmatch(path.name) and path.stat().st_mtime >= started
     )
     try:
@@ -261,6 +273,57 @@ def run_slice(piece: str, slices_dir: Path = SLICES) -> dict:
     if not reports:
         raise RequestError("the slice finished but wrote no report", 422)
     return {"reports": reports, "log": log}
+
+
+def run_plate_preset(
+    preset: str,
+    action: str,
+    plates_dir: Path = ROOT / "artifacts" / "plates",
+    slices_dir: Path = SLICES,
+) -> dict:
+    """Open or slice a fixed multi-piece preset plate (only PRESET_PLATES keys are accepted)."""
+    pieces = PRESET_PLATES.get(preset)
+    if pieces is None:
+        raise RequestError(f"unknown plate preset: {preset}", 400)
+    if action not in ("open", "slice"):
+        raise RequestError("action must be 'open' or 'slice'", 400)
+    if action == "slice":
+        return _run_slice_pieces(list(pieces), preset, slices_dir)
+
+    started = time.time() - 2
+    env = {name: os.environ[name] for name in STUDIO_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list from PRESET_PLATES
+            [
+                sys.executable,
+                "-I",
+                str(PLATE_WORKER),
+                *pieces,
+                "--name",
+                preset,
+                "--open",
+                "--out",
+                str(plates_dir),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=REGEN_TIMEOUT,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(f"the plate took more than {REGEN_TIMEOUT} s to build", 504) from error
+    if done.returncode != 0:
+        last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+        raise RequestError(f"could not open it in Bambu Studio ({last})", 422)
+    plate_re = re.compile(rf"{re.escape(preset)}(-plate\d+)?\.3mf")
+    files = sorted(
+        path.name
+        for path in plates_dir.glob(f"{preset}*.3mf")
+        if plate_re.fullmatch(path.name) and path.stat().st_mtime >= started
+    )
+    return {"files": files or [f"{preset}.3mf"]}
 
 
 def run_new_piece(request: object, projects_dir: Path = PROJECTS) -> dict:
@@ -400,9 +463,38 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _plate_preset(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        if not isinstance(request, dict) or set(request) != {"preset", "action"}:
+            self._reply_json(400, {"error": 'send {"preset": ..., "action": ...}'})
+            return
+        preset, action = request.get("preset"), request.get("action")
+        if preset not in PRESET_PLATES:
+            self._reply_json(400, {"error": f"unknown plate preset: {preset}"})
+            return
+        if action not in ("open", "slice"):
+            self._reply_json(400, {"error": "action must be 'open' or 'slice'"})
+            return
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another rebuild is running; try again"})
+        try:
+            result = self.server.plate_preset(preset, action)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def do_POST(self):
         if self.path == NEW_PIECE_PATH:
             return self._new_piece()
+        if self.path == PLATE_PRESET_PATH:
+            return self._plate_preset()
         if self.path not in (API_PATH, STUDIO_PATH, SLICE_PATH):
             return self._reply_json(404, {"error": "not found"})
         request = self._check_request()
@@ -440,6 +532,7 @@ def make_server(
     open_in_studio=run_open_in_studio,
     slice_piece=run_slice,
     new_piece=run_new_piece,
+    plate_preset=run_plate_preset,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -464,6 +557,7 @@ def make_server(
     server.open_in_studio = open_in_studio
     server.slice_piece = slice_piece
     server.new_piece = new_piece
+    server.plate_preset = plate_preset
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

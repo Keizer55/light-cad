@@ -1,9 +1,10 @@
 # References: open-source repos for the same needs
 
-> Researched on 2026-12-02 (GitHub search API for stars, last push and licence; README and doc
-> files for what each one does). Nothing was cloned or run. Many are young, single-maintainer
-> repos: **read them, don't depend on them**. AGPL/GPL code is read and re-implemented, never
-> copied into this MIT repo. Check again before relying on any line here.
+> Researched on 2026-12-02 (addendum on 2026-12-08 for `build123d` part libraries and LLM CAD
+> skills; GitHub search API/docs for stars, last push and licence; README and doc files for what
+> each one does). Nothing was cloned or run. Many are young, single-maintainer repos: **read them,
+> don't depend on them**. AGPL/GPL code is read and re-implemented, never copied into this MIT
+> repo. Check again before relying on any line here.
 
 ## Read first
 
@@ -31,8 +32,16 @@
 | Fit calibration | — | | No open repo of fit or clearance coupons was found: ours (`projects/calibration-*`) is the work |
 | Compare LLM-CAD | [pzfreo/build123d-mcp](https://github.com/pzfreo/build123d-mcp), [jdilla1277/agentcad](https://github.com/jdilla1277/agentcad) | Apache | build123d tool loops for agents with self-reported benchmark gains: candidates for phase 4 |
 | Compare LLM-CAD | [Pan-Chera/Multi-Agent-CAD](https://github.com/Pan-Chera/Multi-Agent-CAD), [Adam-CAD/CADAM](https://github.com/Adam-CAD/CADAM), [jmwright/cadquery-llm-skill](https://github.com/jmwright/cadquery-llm-skill) | MIT · GPL · Apache | A visual judge, an OpenSCAD baseline, CadQuery prompt content |
+| Compare LLM-CAD | [CAD-bench/cad-bench](https://github.com/CAD-bench/cad-bench), [zalo/Fusion360GalleryDataset-build123d](https://github.com/zalo/Fusion360GalleryDataset-build123d) | — | Benchmark suite for `build123d` agents (methodology reference for phase 4 `ai-cad-workflow`) and Fusion 360 models translated to `build123d` scripts |
 | Parts | [build123d/bd_warehouse](https://github.com/build123d/bd_warehouse) | Apache | Fasteners, threads, gears: before modelling one in `common/` |
+| Parts (FDM) | [x0pherl/b3dkit](https://github.com/x0pherl/b3dkit) | MIT | Dovetails/snugtails, click-fits, twist-snaps, ball-and-socket joints, bolt/nut traps, heat-set insert recesses, hexwall venting, and sliding-lid boxes for `build123d`. Read or adapt patterns into `common/` before hand-modelling joints |
+| Parts (FDM) | [kevmasajedi/123DScrew](https://github.com/kevmasajedi/123DScrew) | MIT | 3D-printable trapezoidal/ACME screws, nuts and inserts with configurable clearance in `build123d` (more reliable on a 0.4 mm nozzle than fine ISO threads) |
+| Parts | [GarryBGoode/py_gearworks](https://github.com/GarryBGoode/py_gearworks) | Apache-2.0 | Involute spur and helical gear generator with backlash returning `build123d` solids |
+| Parts | [Ruudjhuu/gridfinity_build123d](https://github.com/Ruudjhuu/gridfinity_build123d) | MIT | Native Gridfinity baseplates and bins in `build123d` |
+| LLM skills & docs | [gumyr/build123d (llms.txt)](https://build123d.readthedocs.io/llms.txt) | Apache-2.0 | Official `llms.txt` and `llms-full.txt` maintained per `build123d` release; source of truth alongside our local `scripts/sync_build123d_skill.py` |
+| LLM skills & docs | [earthtojake/text-to-cad](https://github.com/earthtojake/text-to-cad), [cyberchitta/cad-khana](https://github.com/cyberchitta/cad-khana), [rawwerks/VibeCAD](https://github.com/rawwerks/VibeCAD) | MIT · Apache-2.0 · MIT | `build123d` agent skills, assembly/printability checks and CAD recipes. Tied to their own CLIs/servers (`cadgen`, custom DSL), so do not install raw over `CLAUDE.md`; read periodically for patterns to adopt into our own skills |
 | List | [hypery11/awesome-bambu-lab](https://github.com/hypery11/awesome-bambu-lab) | CC0 | ~290 Bambu tools; where to look for new ones |
+| List | [phillipthelen/awesome-build123d](https://github.com/phillipthelen/awesome-build123d) | — | Curated index of `build123d` libraries, viewers and tools |
 
 ## Findings that change our design
 
@@ -54,3 +63,23 @@ verified on an A1 mini). Third-party statements; to confirm on our printer.
   `bblp`, password the LAN access code; FTPS with implicit TLS on 990. Upload the sliced
   `.gcode.3mf`, then send `project_file` with `param: Metadata/plate_1.gcode`. On current
   firmware, third-party print commands need **LAN Only and Developer Mode**.
+
+## Periodic upstream skill review
+
+Review external skills and `build123d` docs every **3–4 months**, or whenever bumping `build123d` in
+`requirements.txt`:
+
+- **Last reviewed**: `2026-12-08`
+- **Next review**: `2027-03-08`
+
+What to check:
+
+1. `gumyr/build123d` release notes & `llms.txt` (new primitives or deprecations; run
+   `scripts/sync_build123d_skill.py` after bumping `requirements.txt`).
+2. Upstream CAD skills (`pzfreo/build123d-mcp` `llms.md`/skills, `earthtojake/text-to-cad`
+   `skills/cad/SKILL.md`, `cyberchitta/cad-khana` `SKILL.md`, `rawwerks/VibeCAD`) for better
+   geometric selection, repair, or DFM recipes to selectively port into `.claude/skills/build123d/`
+   or `.claude/skills/fdm-part-design/`.
+3. FDM component repos (`x0pherl/b3dkit`, `build123d/bd_warehouse`, `kevmasajedi/123DScrew`) for
+   reusable joint patterns.
+4. Run `/security-review` before adopting any external dependency or script.

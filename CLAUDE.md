@@ -118,6 +118,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 | Delegar una ficha en Sonnet | Agent con `subagent_type: "implementer"` y el prompt `Do docs/tasks/TNN-name.md` |
 | Tests | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
+| Sincronizar la referencia API de la skill build123d tras subir versión | `.\.venv\Scripts\python.exe scripts\sync_build123d_skill.py` |
 | Instalar el escaneo de secretos (una vez por clon) | `pip install -r requirements-dev.txt && pre-commit install` |
 | Escanear el historial completo | `gitleaks git -v` |
 

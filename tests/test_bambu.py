@@ -7,6 +7,7 @@ points BAMBU_STUDIO at a path that does not exist. Everything is written to tmp_
 import importlib.util
 import json
 import subprocess
+import sys
 import threading
 import zipfile
 from http.client import HTTPConnection
@@ -593,3 +594,108 @@ def test_system_profile_dirs_follows_each_install_layout(tmp_path):
     ]
     with pytest.raises(ValueError, match="unknown preset kind"):
         bambu.system_profile_dirs(exe, "printer")
+
+
+# ---------- arranging multi-plate 3MF ----------
+
+
+def test_arrange_plates_runs_bambu_cli_with_arrange_and_orient_zero(tmp_path, monkeypatch):
+    p1 = tmp_path / "a-plate1.3mf"
+    p2 = tmp_path / "a-plate2.3mf"
+    p1.write_bytes(b"1")
+    p2.write_bytes(b"2")
+    out = tmp_path / "out" / "a.3mf"
+    studio = tmp_path / "bambu-studio.exe"
+    studio.write_text("")
+    empty_profiles = tmp_path / "no-profiles"
+    seen = {}
+
+    def ok(command, **kw):
+        seen["cmd"] = command
+        seen["kw"] = kw
+        out.write_bytes(b"arranged")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(bambu.subprocess, "run", ok)
+    got = bambu.arrange_plates([p1, p2], out, studio=studio, profiles_dir=empty_profiles)
+    assert got == out
+    assert seen["cmd"][:5] == [str(studio), "--arrange", "1", "--orient", "0"]
+    assert "--load-settings" not in seen["cmd"]
+    assert seen["cmd"][-2:] == [str(p1), str(p2)]
+    assert seen["kw"]["timeout"] == bambu.ARRANGE_TIMEOUT
+
+    def fail(command, **kw):
+        out.unlink(missing_ok=True)
+        return subprocess.CompletedProcess(command, 2, "", "boom")
+
+    monkeypatch.setattr(bambu.subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match="boom"):
+        bambu.arrange_plates([p1, p2], out, studio=studio, profiles_dir=empty_profiles)
+
+    def timeout(command, **kw):
+        raise subprocess.TimeoutExpired(command, kw["timeout"])
+
+    monkeypatch.setattr(bambu.subprocess, "run", timeout)
+    with pytest.raises(RuntimeError, match="took more than"):
+        bambu.arrange_plates([p1, p2], out, studio=studio, profiles_dir=empty_profiles)
+
+
+def test_arrange_plates_loads_flattened_machine_and_process_when_present(tmp_path, monkeypatch):
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    (profiles / "machine.json").write_text(
+        json.dumps({"name": "A1", "from": "system", "type": "machine"}), encoding="utf-8"
+    )
+    (profiles / "process.json").write_text(
+        json.dumps({"name": "0.20", "from": "system", "type": "process"}), encoding="utf-8"
+    )
+    p1 = tmp_path / "p1.3mf"
+    p1.write_bytes(b"1")
+    out = tmp_path / "arranged.3mf"
+    studio = tmp_path / "bambu-studio.exe"
+    studio.write_text("")
+    seen = {}
+
+    def ok(command, **kw):
+        seen["cmd"] = command
+        idx = command.index("--load-settings")
+        machine_p, process_p = command[idx + 1].split(";")
+        seen["machine"] = json.loads(Path(machine_p).read_text(encoding="utf-8"))
+        seen["process"] = json.loads(Path(process_p).read_text(encoding="utf-8"))
+        out.write_bytes(b"arranged")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(bambu.subprocess, "run", ok)
+    bambu.arrange_plates([p1], out, studio=studio, profiles_dir=profiles)
+    assert seen["machine"]["from"] == "system"
+    assert seen["process"]["from"] == "system"
+    assert "--arrange" in seen["cmd"] and "--orient" in seen["cmd"]
+
+
+def test_plate_script_arranges_multi_plate_before_opening(tmp_path, monkeypatch):
+    path = ROOT / "scripts" / "plate.py"
+    spec = importlib.util.spec_from_file_location("lc_plate", path)
+    plate_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plate_mod)
+
+    p1 = tmp_path / "p-plate1.3mf"
+    p2 = tmp_path / "p-plate2.3mf"
+    arranged = tmp_path / "p.3mf"
+    p1.write_bytes(b"1")
+    p2.write_bytes(b"2")
+    opened = []
+
+    monkeypatch.setattr(plate_mod, "make_plates", lambda pieces, folder, name: [p1, p2])
+    monkeypatch.setattr(
+        plate_mod,
+        "arrange_plates",
+        lambda paths, out: arranged.write_bytes(b"ok") and arranged or arranged,
+    )
+    monkeypatch.setattr(plate_mod, "open_in_studio", lambda paths: opened.append(paths))
+    argv = ["plate.py", "calibration-fit", "--name", "p", "--out", str(tmp_path), "--open"]
+    monkeypatch.setattr(sys, "argv", argv)
+    plate_mod.main()
+
+    assert opened == [[arranged]]
+    assert arranged.is_file()
+    assert not p1.exists() and not p2.exists()
