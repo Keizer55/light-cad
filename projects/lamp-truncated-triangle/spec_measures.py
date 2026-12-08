@@ -1,8 +1,8 @@
 """Modelled values for the README's critical-measures table (read by common/spec.py).
 
-The bottom and top blocks carry a lip that nests into their neighbour, so the README's block
-height is the block's height minus the lip. The heights are drawn along the wall of a long face,
-away from the cable gate and the vent slots, so both ends of each height sit on material.
+The middle tube is inset from the footprint and goes inside both neighbours, so its height is
+its whole printed length. The heights are drawn along the wall of a long face, away from the
+cable notch and the vent slots, so both ends of each height sit on material.
 """
 
 from build123d import GeomType
@@ -31,31 +31,28 @@ def modelled(part, lamp):
     reach = part.face_normal_offset()
     wall = (0.4 * part.LONG_SIDE, -reach + part.WALL / 2, 0)
     z_mid = part.BOTTOM_HEIGHT + part.MIDDLE_HEIGHT / 2
+    tube_y = -reach + part.tube_inset() + part.WALL / 2
+    tube = (wall[0], tube_y, 0)
     plate_z = part.PLATE_TOP - part.PLATE / 2
-    back_y = blocks["middle"].bounding_box().max.Y
+    back_y = blocks["top"].bounding_box().max.Y
     return {
-        # El reborde del inferior sobresale por arriba y el del superior por abajo.
-        "Bottom block height": lambda: measure.extent(blocks["bottom"], "Z", at=wall).trimmed(
-            end=part.LIP_HEIGHT
-        ),
-        "Middle block height": lambda: measure.extent(blocks["middle"], "Z", at=wall),
-        "Top block height": lambda: measure.extent(blocks["top"], "Z", at=wall).trimmed(
-            start=part.LIP_HEIGHT
-        ),
+        "Bottom block height": lambda: measure.extent(blocks["bottom"], "Z", at=wall),
+        "Middle block height": lambda: measure.extent(blocks["middle"], "Z", at=tube),
+        "Top block height": lambda: measure.extent(blocks["top"], "Z", at=wall),
         "Total height": lambda: measure.extent(lamp, "Z", at=wall),
         "Long side of the footprint (×3)": lambda: _horizontal_edge_at_y(
-            blocks["middle"], -reach
+            blocks["top"], -reach
         ),
         "Side of each corner cut (×3)": lambda: _horizontal_edge_at_y(
-            blocks["middle"], back_y
+            blocks["top"], back_y
         ),
         "Wall of the blocks": lambda: measure.thickness_segment(
-            blocks["middle"], (0, -reach + part.WALL / 2, z_mid), (0, 1, 0)
+            blocks["middle"], (0, tube_y, z_mid), (0, 1, 0)
         ),
         "Plate thickness": lambda: measure.thickness_segment(
-            blocks["bottom"], (part.LONG_SIDE / 4, 0, plate_z), (0, 0, 1)
+            blocks["plate"], (part.LONG_SIDE / 4, 0, plate_z), (0, 0, 1)
         ),
         "Socket thread, the one that goes through the plate": lambda: measure.hole_at(
-            blocks["bottom"], (0, 0, plate_z), (0, 0, 1)
+            blocks["plate"], (0, 0, plate_z), (0, 0, 1)
         ).diameter_segment((1, 0, 0)),
     }

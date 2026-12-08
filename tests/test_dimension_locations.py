@@ -27,7 +27,7 @@ NO_LOCATION = {
         "Lead chamfer",
     },
     "calibration-fit": {"Hole pitch"},
-    "lamp-fit-sample": {"Clearance per side = (socket inner − lip outer) / 2"},
+    "lamp-fit-sample": {"Clearance per side = (socket inner − tube outer) / 2"},
 }
 
 
@@ -143,7 +143,11 @@ def test_every_located_row_has_its_ends_at_the_reported_distance(piece):
     for row in located:
         for end in row["ends"]:
             point = measure.Vector(*end)
-            assert any(solid.is_inside(point, 1e-3) for solid in solids), (row["label"], end)
+            # OCCT may call a point on a sharp corner outside: the distance settles it.
+            assert any(
+                solid.is_inside(point, 1e-3) or solid.distance_to(point) <= 1e-3
+                for solid in solids
+            ), (row["label"], end)
     # A row never has a location without a value.
     assert all(row["modelled"] is not None for row in located)
     # The ones that are a constant or come from several places are not drawn.
@@ -163,7 +167,7 @@ def test_ends_lie_on_the_solid_of_the_assembly():
     top = rows["Top block height"]["ends"]
     box = blocks["top"].bounding_box()
     assert top[1][2] == pytest.approx(box.max.Z, abs=1e-3)
-    assert box.min.Z < top[0][2] <= box.max.Z
+    assert box.min.Z <= top[0][2] < box.max.Z
     total = rows["Total height"]["ends"]
     assert total[0][2] == pytest.approx(0, abs=1e-3)
     assert total[1][2] == pytest.approx(rows["Total height"]["modelled"], abs=1e-3)

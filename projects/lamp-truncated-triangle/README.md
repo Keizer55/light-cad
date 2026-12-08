@@ -35,7 +35,8 @@ Key to the status of each datum: ✅ you gave it, it is in the sketch or can be 
 
 ### Function
 
-Three blocks that stack. The **bottom** one holds the E27 socket and lets the cable out. The
+Three blocks that stack, plus a loose **plate** inside the bottom one. The plate holds the E27
+socket; the **bottom** block carries the plate and lets the cable out. The
 **middle** one surrounds the bulb and is translucent. The **top** one closes the lamp and lets the
 heat out through slots. It is switched on with the switch on the cable.
 
@@ -44,9 +45,9 @@ heat out through slots. It is switched on with the switch on the cable.
 | Measure | Value (mm) | Tolerance (mm) | Why it is critical | Status |
 | --- | --- | --- | --- | --- |
 | Bottom block height | 50 (same as the top block) | ± 0.5 (proposal) | Proportion of the lamp; the plate stays at 38, so 12 mm of the socket are hidden | ✅ you (2026-12-08), ✅ sketch |
-| Middle block height | 150 (socket above the bottom block 48 + bulb 90 + 12 of air) | ± 0.5 (proposal) | The whole bulb sits inside the translucent block; the top of the socket too | ❓ follows from the others (the sketch said 100) |
+| Middle block height | 166 (150 in view + 8 inside each neighbour; in view: socket 48 + bulb 90 + 12 of air) | ± 0.5 (proposal) | Printed length of the tube; the whole bulb sits in the part in view | ❓ follows from the others (the sketch said 100) |
 | Top block height | 50 | ± 0.5 (proposal) | Closes the lamp and carries the slots | ✅ sketch |
-| Total height | 250 | | Sum of the three blocks | ⚠️ depends on the bulb and the socket |
+| Total height | 250 | | Bottom 50 + tube in view 150 + top 50 | ⚠️ depends on the bulb and the socket |
 | Long side of the footprint (×3) | 110 (the sketch said 90; v1, 100) | ± 0.5 (proposal) | More separation between the bulb and the wall | ✅ you ("wider"), ❓ value my proposal |
 | Side of each corner cut (×3) | 30 | ± 0.5 (proposal) | Shape of the footprint | ✅ you |
 | Wall of the blocks | 2 | | Holds up the wall and lets light through in the translucent block | ✅ you |
@@ -54,7 +55,8 @@ heat out through slots. It is switched on with the switch on the cable.
 | Knurled nut, outside diameter | 14 | | Space under the plate and the cable slot | ✅ you, ✅ photo |
 | Knurled nut, length | 20 | | How much space has to be left under the plate | ✅ you |
 | Free thread above the body | ≈ 15 | | Maximum plate thickness plus what the nut bites | ⚠️ photo |
-| Plate thickness | 4 | ± 0.2 (proposal) | Less than the free thread, and holds the socket and the bulb | ❓ my proposal |
+| Skirt of the bottom and top blocks around the tube | 1.2 (`MIN_WALL`), 8 deep | | Hides the joint and holds the tube | ❓ my proposal |
+| Plate thickness | 4 | (proposal) | Less than the free thread, and holds the socket and the bulb | ❓ my proposal |
 | Socket length (from the mouth to the dome) | 60 | | Height it takes up inside the lamp | ✅ sketch 2026-10-26; the old photo gave 70 and the new one 62–66 |
 | Socket body diameter | 40 | | Space where it sits | ✅ sketch 2026-10-26; the listing said 38 |
 | Bulb outside the socket | 90 | | Height of the middle block | ✅ you, confirmed on 2026-10-26 (the photo with a ruler made it look longer) |
@@ -63,8 +65,8 @@ heat out through slots. It is switched on with the switch on the cable.
 
 The footprint is a hexagon with alternating sides of 110 and 30 mm. It is equivalent to a triangle
 of 170 mm side with the corners cut by 30 mm. The largest circle that fits inside measures about
-98.1 mm; with 2 mm walls, about 94.1 mm are usable, that is, about 17 mm of air on each side of a
-60 mm globe.
+98.1 mm; the tube sits 1.3 mm inside the footprint and has a 2 mm wall, so about 91.5 mm are usable,
+that is, about 16 mm of air on each side of a 60 mm globe.
 
 ### Bulb screwed into the socket (2026-10-26)
 
@@ -86,22 +88,25 @@ larger because the bulb is closer to the camera than the ruler.
 
 ### Proposed layout (to be confirmed)
 
-- The bottom block is a **shell open on both sides**, with a **plate** inside, 38 mm from the
-  floor. The socket rests on the plate by its dome, with its Ø 10 thread going down through it, and
-  the knurled nut is tightened from below. The shell continues above the plate and hides the whole
-  socket. No thread has to be printed.
+- The bottom block is a **shell open on both sides** with a **ledge** inside, and a **loose plate**
+  rests on it, with its top face 38 mm from the floor (two pieces since 2026-12-08). The socket
+  rests on the plate by its dome, with its Ø 10 thread going down through it, and the knurled nut is
+  tightened from below. No thread has to be printed.
 - The nut is already on the cable: it is unscrewed and slid, so the plug does not have to go
   through any hole. It is 20 mm long and Ø 14.
 - **Socket sunk into the bottom block**: the plate goes down only as far as needed to house the nut
   (20) and let the cable turn towards the cut (14 below the nut), plus the 4 mm of plate: it ends
   up at 38 mm. The bottom block is as tall as the top one (50, asked on 2026-12-08), so only
   12 mm of the socket are inside it (`SOCKET_SINK`) and 48 mm show through the translucent block.
-- **Cable entry**: a cut 8 mm wide in the long face at the front, from the bottom edge up to 8 mm
-  above the plate, which continues through the plate to the hole. The cable enters from the side,
-  before the socket is lowered (the plug does not fit through the Ø10.3 hole), and rests in the
-  bottom 12 mm.
-- **150 mm middle block**: it spans the 48 mm of socket above the bottom block, the bulb (90) and
-  12 mm of air above the tip.
+- **Assembly** (the moulded plug does not fit through the plate hole): slide the cable into the
+  slit of the plate, seat the socket and tighten the nut with everything outside the lamp; drop the
+  plug through the shell from above; lower the plate onto the ledge; push the cable up into the
+  notch of the bottom edge.
+- **Cable exit**: a notch 8 mm wide and 12 mm tall in the bottom edge of the front face. The plate
+  has an 8 mm slit from its front edge to the hole.
+- **Middle block, a plain tube** (since 2026-12-08): inset 1.3 mm from the footprint, it goes 8 mm
+  into the bottom and top blocks, behind their skirt, and rests on a seat with a 45° side. Nothing
+  opaque reaches behind the 150 mm in view, which span 48 mm of socket, the bulb (90) and 12 of air.
 - **Ventilation**: vertical slots in the faces of the top block, in the upper part. Starting
   proposal: 3 mm wide, number and length to be decided when seeing the render.
 
@@ -109,15 +114,16 @@ larger because the bulb is closer to the camera than the ruler.
 
 | With what | Type | Clearance (`common/tolerances.py`) |
 | --- | --- | --- |
-| Bottom block with the middle one | Press (first version): lip that goes into the other block | `CLEARANCE_PRESS` (0.1 per side) |
-| Middle block with the top one | Press (first version) | `CLEARANCE_PRESS` (0.1 per side) |
+| Tube inside the skirt of the bottom block | Press (first version) | `CLEARANCE_PRESS` (0.1 per side) |
+| Tube inside the skirt of the top block | Press (first version) | `CLEARANCE_PRESS` (0.1 per side) |
+| Loose plate with the tube seat it passes through | Loose: the plate goes down by hand | `CLEARANCE_LOOSE` (0.4 per side) |
 | Ø 10 thread of the socket with the plate | Through hole, the nut tightens | `hole_diameter(10)` |
-| Cable, with the plug already moulded | Vertical cut in the front wall and channel through the plate to the hole | ❓ width = cable diameter + clearance |
+| Cable, with the plug already moulded | Notch in the bottom edge and slit in the plate | ❓ width = cable diameter + clearance |
 
 **Before printing the lamp, print the fit sample**
 [`../lamp-fit-sample/`](../lamp-fit-sample/README.md) (2026-10-30): two short rings with the same
-footprint, wall and lip, built with the functions of this `part.py`. It tells whether the lip goes
-in by hand with `CLEARANCE_PRESS` and how much clearance the printer really leaves, in a fraction
+footprint, skirt, seat and tube, built with the functions of this `part.py`. It tells whether the
+tube goes in by hand with `CLEARANCE_PRESS` and how much clearance the printer really leaves, in a fraction
 of the time it takes to print a block.
 
 ### Printing
@@ -126,32 +132,33 @@ of the time it takes to print a block.
 | --- | --- |
 | **Printer** | Bambu Lab A1, volume 256 × 256 × 256 mm, 0.4 mm nozzle, Bambu Studio |
 | **Material** | PLA. The middle block, translucent PLA |
-| **Orientation** | Middle: standing, as in the assembly. Top: upside down (the roof on the bed), with the lip upwards. Bottom: see "Printing risk" |
-| **Supports** | None on the middle or the top. The bottom, see "Printing risk" |
-| **Maximum size** | It fits: the 140 × 121 mm footprint and the tallest block (the middle, 150 mm) are within 256 mm |
+| **Orientation** | Middle: standing, as in the assembly. Top: upside down (the roof on the bed), with the skirt upwards. Bottom: standing. Plate: flat |
+| **Supports** | None expected: the ledges and seats have a 45° side (not printed yet) |
+| **Maximum size** | It fits: the 140 × 121 mm footprint and the tallest block (the middle, 166 mm) are within 256 mm |
 
 ### Constraints and notes
 
 - **LED bulb only.** The slots of the top block let the heat out.
 - **Space for the bulb.** The socket rests on the plate, at 38 mm, and its mouth is at 98, 48 mm
   above the top edge of the bottom block. The bulb sticks out 90, so the tip reaches 188; with 12 mm of
-  air the middle block ends at 200 and the lamp measures **250 mm**. These are the dimensions of your sketch: they are replaced by measuring with
-  calipers. The 60 mm globe fits in the footprint with about 17 mm of air on each side.
+  air the part in view ends at 200 and the lamp measures **250 mm**. These are the dimensions of your sketch: they are replaced by measuring with
+  calipers. The 60 mm globe fits in the footprint with about 16 mm of air on each side.
 - **Heat.** I do not know the power of the real bulb (the listing said 15 W, for an A70): in a
   closed box it is the most delicate part of the design, because PLA softens at around 55–60 °C.
   There are slots and air at the sides, but a lower-power bulb (about 9 W or less) or PETG is
   advisable. It has to be tried switched on and the lamp body touched after 15–20 minutes before
   leaving it alone.
 - Mains current is carried by the commercial socket; the blocks only hold it. The cable must not
-  end up pulling on the socket: the slot of the block holds it.
+  end up pulling on the socket: the notch of the block guides it.
 
 ## Model v2
 
-`part.py` generates the three blocks separately (STL and STEP in `exports/`, which does not go to
+`part.py` generates the three blocks and the plate separately (STL and STEP in `exports/`, which does not go to
 git) and the assembled set. Heights: 50 + 150 + 50 = 250 mm, footprint with long side 110 and cut
 30. The heights come from the measures of the socket and the bulb (`SOCKET_LENGTH`, `BULB_OUT`,
 `NUT_LENGTH`...), and `tests/test_lamp_truncated_triangle.py` checks that the tip stays inside the
-translucent block, that the nut fits under the plate without blocking the slot, that the globe has
+translucent block, that the nut fits under the plate above the notch, that the plate drops in from above and rests on
+the ledge, that the globe has
 at least 15 mm of air and that the shell leaves room for the socket.
 
 Details that I decided myself to have a first model, and that are changed with a number in
@@ -159,29 +166,29 @@ Details that I decided myself to have a first model, and that are changed with a
 
 | Detail | Value (mm) | Parameter |
 | --- | --- | --- |
-| Press joint lip | 1.2 thick, sticks out 8, clearance 0.1 per side | `LIP_WALL`, `LIP_HEIGHT`, `CLEARANCE_PRESS` |
+| Press joint | Skirt 1.2 thick, tube goes 8 in, clearance 0.1 per side | `SKIRT`, `JOINT_DEPTH`, `CLEARANCE_PRESS` |
 | Plate thickness | 4 | `PLATE` |
 | Air above the tip of the bulb | 12 | `AIR_ABOVE_BULB` |
 | Space under the nut for the cable to turn | 14 | `CABLE_DROP` |
-| Cable entry | Cut 8 wide in the long face at the front, up to 8 above the plate, and through the plate to the hole; the cable rests in the bottom 12 | `CABLE_SLOT_WIDTH`, `GATE_ABOVE_PLATE`, `CABLE_SLOT_HEIGHT` |
+| Cable exit | Notch 8 wide and 12 tall in the bottom edge of the front face; 8 wide slit in the plate | `CABLE_SLOT_WIDTH`, `CABLE_SLOT_HEIGHT` |
+| Ledge under the plate | 5 from the wall, 1 flat edge, 45° underside | `LEDGE_WIDTH`, `LEDGE_FLAT` |
 | Socket hidden in the bottom block | 12 of 60 (follows from the block height) | `SOCKET_SINK` |
 | Ventilation slots | 5 per long face (15 in total), 3 × 30, 14 mm from the edge of the top block | `SLOT_*` |
 | Roof of the top block | 3 | `ROOF` |
 
-The joint between blocks is the same at both joints: a thin lip that goes into the neighbouring
-block. The middle block is a smooth tube without lips.
+Both joints are the same: the plain tube goes inside the skirt of the opaque block and rests on a
+seat. The step of 1.3 mm between the tube and the opaque blocks is visible, on purpose.
 
-### Printing risk
+### Things to check on the print
 
-The plate of the bottom block covers the whole section (about 94 to 120 mm) and is left in the air
-in both orientations: with the shell, the plate is no longer on the top face, so printing the block
-upside down does not help either. There are three ways out, to be decided when slicing: tree
-supports under the plate (they do not touch the model, but leave rough the face where the nut
-tightens), support ribs under the plate, or a loose plate resting on a ledge of the shell (the
-block is then printed standing and without supports, at the cost of one more piece and one more
-fit). I have not decided: it is better to take it with the piece in front of you.
+- The plate only rests on the ledge: it is not clipped. See that it does not rock or rotate with the
+  socket and the bulb on it.
+- Ledges and seats are meant to print without supports (45°). Not printed yet.
+- Lit, against the light: that no frame shows behind the tube and how the 1.3 mm step looks.
 
 ## Assembly illustration
+
+**Outdated since 2026-12-08**: both drawings still show the fixed plate and the old assembly steps.
 
 [`ilustracion/compuerta.mjs`](ilustracion/compuerta.mjs) draws the before and after of the cable entry (`artifacts/anatomy/lamp-truncated-triangle/antes-despues.html`).
 
@@ -192,7 +199,8 @@ fit). I have not decided: it is better to take it with the piece in front of you
 1. **Review the renders** (`python scripts\render.py lamp-truncated-triangle`, or the viewer with
    `scripts\view.py lamp-truncated-triangle`): shape of the footprint, the slots and the cable
    slot.
-2. **Real width of the cable** with calipers: the slot is 8 mm and it is an assumption.
+2. **Real width of the cable and size of the plug** with calipers: slit and notch are 8 mm, an
+   assumption; the plug has to pass through the ledge opening (about 84 mm across).
 3. ✅ **Bulb outside the socket and width of the globe**: confirmed on 2026-10-26, 90 and 60 mm.
    The photo with a ruler gave a little more because the bulb was closer to the camera.
 4. **5 W bulb**: will you buy it? It reduces the heat and stops being a problem for PLA.
@@ -203,6 +211,10 @@ fit). I have not decided: it is better to take it with the piece in front of you
 9. **Fit sample** (2026-10-30): print and measure `../lamp-fit-sample/` before the blocks.
    If the real clearance does not give a press fit, `CLEARANCE_PRESS` is changed with the probe
    `fit-calibration` and the three blocks come out corrected on their own.
+
+10. ✅ **The one-piece bottom block could not be assembled** (found on 2026-12-08 on your question): the
+   wall closed above the cable cut since #10, so the cable could not get in. Solved with the loose
+   plate; it replaces items 5 and 8 where they talk about the cut.
 
 ## Prints
 
@@ -228,3 +240,5 @@ corrected.
 | 9 | Cable entry from the side (option 1): vertical cut in the front wall, channel through the plate to the hole and a gap in the lip | The v1 and the initial v2 required passing the plug through a Ø10.3 hole: it was not seen until the assembly was drawn | |
 | 10 | The socket, hidden in the bottom block: the shell goes up to the mouth of the socket and the joint with the translucent block goes up with it (98 + 102 + 50) | The bulb was high relative to the translucent block and the black socket could be seen inside; now the bottom block hides it and the bulb sits centred | |
 | 11 | Bottom block as tall as the top one (50), for proportion | Nothing failed: change of taste. It undoes part of #10: 48 mm of the socket are again inside the translucent block | |
+| 12 | How does the socket go in? Bottom block split into shell and loose plate | Since #10 the assembly was impossible: closed wall above the cable cut. No test checked the assembly; found by the user looking at the slicer | |
+| 13 | Frames visible behind the translucent block: joint turned inside out (plain inset tube inside the skirts of the opaque blocks) | The lips of the opaque blocks reached 8 mm behind the translucent wall and would have shown when lit; seen by the user in the viewer | |

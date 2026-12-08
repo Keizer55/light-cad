@@ -96,7 +96,7 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     the markdown goes through DOMPurify and the site has a favicon (no 404 on every load).
 14. 👤 **Lamp fit sample** (`projects/lamp-fit-sample/`, modelled on 2026-10-30):
     print the two rings (the receiving one, in translucent PLA) and measure with calipers what its
-    README says: whether the lip goes in by hand, whether it holds and the real clearance per side.
+    README says: whether the tube goes in by hand, whether it holds and the real clearance per side.
     The result goes into the sample's README, the lamp's and the probe `fit-calibration`.
 15. ✅ 2026-10-30 · Catalog: the explode moves each block away in proportion to its distance from
     the centre of the set (before, the middle and top ones moved at the same time and did not

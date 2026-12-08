@@ -1,8 +1,8 @@
 """Muestra de encaje de la lámpara: un trozo corto de cada lado de la junta a presión.
 
-Se imprime antes que la lámpara entera para comprobar con la impresora real que el reborde
-entra en el bloque vecino con la holgura prevista (CLEARANCE_PRESS). La geometría es la de la
-lámpara: usa outline(), ring() y lip() de su part.py, así que lo que se mide aquí es lo que se
+Se imprime antes que la lámpara entera para comprobar con la impresora real que el tubo
+entra en el bloque opaco con la holgura prevista (CLEARANCE_PRESS). La geometría es la de la
+lámpara: usa prism(), ring() y tube_seat() de su part.py, así que lo que se mide aquí es lo que se
 imprimirá allí, con la planta completa (el alabeo de un anillo de 110 mm de lado es parte de lo
 que se prueba).
 
@@ -23,41 +23,45 @@ from build123d import Compound, Pos
 from common.export import export_all
 from common.parts import load_module
 
-# La lámpara de la que se copia la junta: planta, pared, reborde y holgura salen de ahí.
+# La lámpara de la que se copia la junta: planta, pared, falda y holgura salen de ahí.
 lamp = load_module("lamp-truncated-triangle")
 
 # --- Parámetros de diseño (mm) ---
 # Solo las alturas son propias de la muestra; el resto es de la lámpara y no se repite aquí.
-# Las dos superan LIP_ANCHOR y LIP_HEIGHT (8): el reborde se funde entero y entra entero.
-PLUG_HEIGHT = 15.0  # mm, pared del trozo con reborde, sin contar el reborde
-SOCKET_HEIGHT = 15.0  # mm, pared del trozo que recibe el reborde
+# Las dos superan JOINT_DEPTH (8) y dejan sitio al asiento.
+PLUG_HEIGHT = 15.0  # mm, trozo de tubo
+SOCKET_HEIGHT = 15.0  # mm, borde del bloque opaco que recibe el tubo
 
 NAME = "lamp-fit-sample"  # nombre base de los archivos exportados
 
-# Cómo se ve cada trozo en el visor: el que recibe es el del bloque central, PLA translúcido.
-VIEW_COLORS = {"plug": "#a9b1b8", "socket": "#ffd166"}
-VIEW_ALPHAS = {"plug": 1.0, "socket": 0.45}
+# Cómo se ve cada trozo en el visor: el que entra es el tubo central, PLA translúcido.
+VIEW_COLORS = {"plug": "#ffd166", "socket": "#a9b1b8"}
+VIEW_ALPHAS = {"plug": 0.45, "socket": 1.0}
 
 
 def build_plug():
-    """El borde de arriba del bloque inferior: anillo de pared con el reborde hacia arriba."""
-    return lamp.ring(0, lamp.WALL, 0, PLUG_HEIGHT) + lamp.lip(PLUG_HEIGHT, +1)
+    """El extremo del tubo central: un anillo liso."""
+    return lamp.ring(lamp.tube_inset(), lamp.tube_inset() + lamp.WALL, 0, PLUG_HEIGHT)
 
 
 def build_socket():
-    """El borde de abajo del bloque central: un anillo liso donde entra el reborde."""
-    return lamp.ring(0, lamp.WALL, 0, SOCKET_HEIGHT)
+    """El borde de arriba del bloque inferior: pared, falda y asiento del tubo."""
+    seat = SOCKET_HEIGHT - lamp.JOINT_DEPTH
+    block = lamp.ring(0, lamp.WALL, 0, SOCKET_HEIGHT)
+    block -= lamp.prism(lamp.SKIRT, seat, SOCKET_HEIGHT + 1)
+    return block + lamp.tube_seat(seat)
 
 
 def blocks():
-    """Los dos trozos tal como se imprimen: apoyados en z = 0, reborde hacia arriba."""
+    """Los dos trozos tal como se imprimen: apoyados en z = 0."""
     return {"plug": build_plug(), "socket": build_socket()}
 
 
 def assembly():
-    """Los dos trozos encajados: el anillo liso sobre el reborde, como en la lámpara."""
+    """Los dos trozos encajados: el tubo dentro de la falda, apoyado en el asiento."""
     parts = blocks()
-    return {"plug": parts["plug"], "socket": Pos(0, 0, PLUG_HEIGHT) * parts["socket"]}
+    seat = SOCKET_HEIGHT - lamp.JOINT_DEPTH
+    return {"plug": Pos(0, 0, seat) * parts["plug"], "socket": parts["socket"]}
 
 
 def build():

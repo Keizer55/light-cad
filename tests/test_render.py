@@ -80,5 +80,5 @@ def test_render_cli_dimensioned_and_blocks(monkeypatch, tmp_path):
 
     assert not (out / "front.png").exists()
     assert (out / "dimensioned" / "front.png").is_file()
-    for block in ("bottom", "middle", "top"):
+    for block in ("bottom", "plate", "middle", "top"):
         assert (out / "blocks" / block / "front.png").is_file()

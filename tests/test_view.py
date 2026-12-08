@@ -82,8 +82,8 @@ def test_stop_does_not_kill_a_reused_pid(tmp_path, monkeypatch, capsys):
 
 def test_scene_of_a_multi_block_piece_has_one_named_object_per_block():
     scene = load_view().make_scene("lamp-truncated-triangle", None, explode=True)
-    assert scene.names == ["bottom", "middle", "top"]
-    assert len(scene.objects) == 3
+    assert scene.names == ["bottom", "plate", "middle", "top"]
+    assert len(scene.objects) == 4
     assert scene.explode
     assert scene.alphas[scene.names.index("middle")] < 1.0  # el central es translúcido
 

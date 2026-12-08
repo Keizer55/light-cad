@@ -62,12 +62,17 @@ def test_manifest_piece_entry(manifest):
     assert lamp["description"]
     assert lamp["readme"]
     names = [block["name"] for block in lamp["blocks"]]
-    assert names == ["bottom", "middle", "top"]
-    assert [block["color"] for block in lamp["blocks"]][1] == "#ffd166"
-    assert [block["alpha"] for block in lamp["blocks"]][1] == pytest.approx(0.45)
+    assert names == ["bottom", "plate", "middle", "top"]
+    assert [block["color"] for block in lamp["blocks"]][2] == "#ffd166"
+    assert [block["alpha"] for block in lamp["blocks"]][2] == pytest.approx(0.45)
     assert len(lamp["renders"]) == 4
     assert len(lamp["renders_dimensioned"]) == 4
-    assert [block["name"] for block in lamp["block_renders"]] == ["bottom", "middle", "top"]
+    assert [block["name"] for block in lamp["block_renders"]] == [
+        "bottom",
+        "plate",
+        "middle",
+        "top",
+    ]
     for block in lamp["block_renders"]:
         assert len(block["size_mm"]) == 3
         assert len(block["renders"]) == 4

@@ -66,6 +66,14 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 
 ## Cómo diseñar una pieza con Claude
 
+**Antes de diseñar o tocar geometría se cargan las dos skills del repo** (pedido por el usuario,
+2026-12-08), también para cambiar una pieza que ya existe:
+
+| Skill | Para qué |
+| --- | --- |
+| `build123d` (`.claude/skills/build123d/`: `SKILL.md` y `references/api.md`, autogenerada de la versión instalada) | Escribir y depurar código build123d sin alucinar APIs ni romper OCCT, en `projects/`, `common/` o `scripts/` |
+| `fdm-part-design` (`.claude/skills/fdm-part-design/SKILL.md`) | Diseñar, estructurar y verificar piezas imprimibles en `projects/`: reglas FDM para la A1, `common/tolerances.py`, `common/measure.py`, `spec_measures.py`, renders y `print_facts.py` |
+
 1. Copiar `projects/_template/` a `projects/<pieza>/` y rellenar la especificación con el usuario.
    Si el usuario manda un boceto o una foto, la especificación sale de ahí: se copian las cotas
    que tenga, se preguntan las críticas que falten (nunca se estiman a ojo) y la imagen se guarda
