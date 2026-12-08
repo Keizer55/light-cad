@@ -25,7 +25,7 @@ const CORNER_CUT = 30; // mm, lado de cada esquina cortada
 const WALL = 2; // mm, pared de los tres bloques
 const PLATE_TOP = 38; // mm, cara de arriba de la placa (placa 4 + tuerca 20 + 14 para el cable)
 const GATE_ABOVE = 8; // mm, cuánto sube el corte del cable sobre la placa
-const MIDDLE_H = 102; // mm, bloque central translúcido (bombilla 90 + 12 de aire)
+const MIDDLE_H = 150; // mm, bloque central translúcido (casquillo 48 + bombilla 90 + 12 de aire)
 const TOP_H = 50; // mm, bloque superior
 const ROOF = 3; // mm, techo del bloque superior
 const PLATE = 4; // mm, placa del bloque inferior
@@ -42,8 +42,8 @@ const VENT_PITCH = 12; // mm, separación entre ranuras
 
 // --- Del boceto del 2026-10-26 (medidas con regla; la foto da algo más) ---
 const SOCKET_LEN = 60; // mm, cuerpo del casquillo, de la boca a la cúpula
-const SOCKET_SINK = SOCKET_LEN; // mm, cuánto del casquillo queda dentro del bloque inferior
-const BASE_H = PLATE_TOP + SOCKET_SINK; // mm, bloque inferior: carcasa que esconde el casquillo
+const SOCKET_SINK = 12; // mm, cuánto del casquillo queda dentro del bloque inferior
+const BASE_H = PLATE_TOP + SOCKET_SINK; // mm, bloque inferior, igual de alto que el superior
 const BODY_R = 20; // mm, cuerpo del casquillo Ø40
 const DOME_H = 14; // mm, altura de la cúpula (estimada de la foto)
 const SOCKET_TOP = PLATE_TOP + SOCKET_LEN; // mm, boca del casquillo sobre el suelo de la lámpara
@@ -116,7 +116,7 @@ function bottomBlock() {
   return out.join("");
 }
 
-// La carcasa que sigue por encima de la placa y esconde el casquillo. Delante lleva el corte del
+// La carcasa que sigue por encima de la placa y rodea el pie del casquillo. Delante lleva el corte del
 // cable hasta GATE_ABOVE sobre la placa, y la tira de pared que lo cierra por arriba.
 const pocket = (side) =>
   side === "back"
@@ -245,7 +245,7 @@ const STEPS = [
     id: "Montada",
     part: "Bu",
     title: "La lámpara montada",
-    text: "Tres bloques apilados. El inferior esconde el casquillo E27, el central es de PLA translúcido y deja ver la bombilla entera, y el superior tiene ranuras para sacar el calor.",
+    text: "Tres bloques apilados. El inferior sujeta el casquillo E27, el central es de PLA translúcido y deja ver la bombilla entera, y el superior tiene ranuras para sacar el calor.",
     dims: [
       ["Altura total", "250 mm", "est"],
       ["Planta", "lados 110 y 30 mm", "prop"],
@@ -260,7 +260,7 @@ const STEPS = [
     dims: [
       ["Entrada del cable", "corte de 8 mm, hasta 8 sobre la placa", "prop"],
       ["Agujero de la placa", "Ø10,3 (para la rosca Ø10)", "ok"],
-      ["Casquillo", "60 mm de largo, Ø40, escondido", "ok"],
+      ["Casquillo", "60 mm de largo, Ø40", "ok"],
     ],
   },
   {
@@ -280,7 +280,7 @@ const STEPS = [
     title: "Bloque central",
     text: "Baja el bloque translúcido sobre el reborde del inferior. Encaja a presión: debe quedar a ras, sin holgura visible.",
     dims: [
-      ["Altura del bloque central", "102 mm", "prop"],
+      ["Altura del bloque central", "150 mm", "prop"],
       ["Reborde de unión", "1,2 mm de grosor, 8 de alto", "prop"],
       ["Holgura a presión", "0,1 mm por lado", "ok"],
     ],
@@ -311,9 +311,9 @@ const STEPS = [
 ];
 
 const MEDIDAS = [
-  ["Altura bloque inferior", "98 (placa a 38)", "prop"],
-  ["Altura bloque central", "102", "prop"],
-  ["Casquillo escondido en el bloque inferior", "60", "prop"],
+  ["Altura bloque inferior", "50 (placa a 38)", "ok"],
+  ["Altura bloque central", "150", "prop"],
+  ["Casquillo dentro del bloque inferior", "12", "prop"],
   ["Altura bloque superior", "50", "ok"],
   ["Altura total", "250", "est"],
   ["Lado largo de la planta (×3)", "110", "prop"],

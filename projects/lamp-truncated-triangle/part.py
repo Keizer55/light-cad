@@ -35,16 +35,16 @@ AIR_ABOVE_BULB = 12.0  # mm, aire entre la punta de la bombilla y la tapa
 CABLE_DROP = 14.0  # mm, hueco bajo la tuerca para que el cable gire hacia la ranura
 
 # Alturas de los tres bloques (el conjunto mide la suma). La placa baja hasta lo justo para
-# alojar la tuerca y el giro del cable. El bloque inferior sigue por encima de la placa como una
-# carcasa que esconde SOCKET_SINK mm del casquillo, y el bloque central, translúcido, abarca lo
+# alojar la tuerca y el giro del cable. El bloque inferior mide lo mismo que el superior (por
+# proporción); esconde SOCKET_SINK mm del casquillo, y el bloque central, translúcido, abarca lo
 # que queda del casquillo y la bombilla.
 PLATE = 4.0  # mm, grosor de la placa del bloque inferior (rosca libre ≈ 15)
-SOCKET_SINK = SOCKET_LENGTH  # mm, cuánto del cuerpo del casquillo queda dentro del bloque inferior
 GATE_ABOVE_PLATE = 8.0  # mm, cuánto sube el corte del cable sobre la placa (cable Ø6 + holgura)
 PLATE_TOP = PLATE + NUT_LENGTH + CABLE_DROP  # mm, cara de arriba de la placa
-BOTTOM_HEIGHT = PLATE_TOP + SOCKET_SINK  # mm, bloque inferior (carcasa con la placa dentro)
+TOP_HEIGHT = 50.0  # mm, bloque superior (tapa con ranuras); el inferior mide lo mismo
+BOTTOM_HEIGHT = TOP_HEIGHT  # mm, bloque inferior (carcasa con la placa dentro)
+SOCKET_SINK = BOTTOM_HEIGHT - PLATE_TOP  # mm, cuánto del casquillo queda dentro del inferior
 MIDDLE_HEIGHT = SOCKET_LENGTH - SOCKET_SINK + BULB_OUT + AIR_ABOVE_BULB  # mm, central translúcido
-TOP_HEIGHT = 50.0  # mm, bloque superior (tapa con ranuras)
 
 WALL = 2.0  # mm, pared de los tres bloques
 ROOF = 3.0  # mm, techo del bloque superior

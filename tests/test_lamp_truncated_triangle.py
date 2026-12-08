@@ -44,6 +44,11 @@ def test_assembled_height_is_the_sum_of_the_blocks(lamp):
     assert size.Z == pytest.approx(expected)
 
 
+def test_bottom_block_is_as_tall_as_the_top_one(lamp):
+    assert lamp.BOTTOM_HEIGHT == pytest.approx(50)
+    assert lamp.TOP_HEIGHT == pytest.approx(50)
+
+
 def test_plan_matches_the_truncated_triangle(lamp):
     size = lamp.build().bounding_box().size
     # Lados alternos largo y corte, ángulos de 120°.
