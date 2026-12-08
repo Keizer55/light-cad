@@ -188,11 +188,9 @@ seat. The step of 1.3 mm between the tube and the opaque blocks is visible, on p
 
 ## Assembly illustration
 
-**Outdated since 2026-12-08**: both drawings still show the fixed plate and the old assembly steps.
+[`ilustracion/compuerta.mjs`](ilustracion/compuerta.mjs) draws the before and after of the bottom block (one piece that could not be assembled, then shell and loose plate) (`artifacts/anatomy/lamp-truncated-triangle/antes-despues.html`).
 
-[`ilustracion/compuerta.mjs`](ilustracion/compuerta.mjs) draws the before and after of the cable entry (`artifacts/anatomy/lamp-truncated-triangle/antes-despues.html`).
-
-[`ilustracion/build.mjs`](ilustracion/build.mjs) generates an interactive page (`artifacts/anatomy/lamp-truncated-triangle/lamp.html`, not in git) with the assembled lamp and the five assembly steps, on dark and light backgrounds, to show it to colleagues. It is drawn from the measures of this specification, not from the CAD, and what is estimated (⚠️) or proposed (❓) is marked as provisional on the page itself. It is regenerated with `node projects/lamp-truncated-triangle/ilustracion/build.mjs` (needs the `anatomy` skill: `npx skills experimental_install`).
+[`ilustracion/build.mjs`](ilustracion/build.mjs) generates an interactive page (`artifacts/anatomy/lamp-truncated-triangle/lamp.html`, not in git) with the assembled lamp and the eight assembly steps, on dark and light backgrounds, to show it to colleagues. It is drawn from the measures of this specification, not from the CAD, and what is estimated (⚠️) or proposed (❓) is marked as provisional on the page itself. It is regenerated with `node projects/lamp-truncated-triangle/ilustracion/build.mjs` (needs the `anatomy` skill: `npx skills experimental_install`).
 
 ## Open questions
 
@@ -204,7 +202,7 @@ seat. The step of 1.3 mm between the tube and the opaque blocks is visible, on p
 3. ✅ **Bulb outside the socket and width of the globe**: confirmed on 2026-10-26, 90 and 60 mm.
    The photo with a ruler gave a little more because the bulb was closer to the camera.
 4. **5 W bulb**: will you buy it? It reduces the heat and stops being a problem for PLA.
-5. ✅ **The plug did not fit through the hole in the plate** (detected on 2026-10-26 when drawing the assembly): the socket is lowered from above and its cable runs right next to the thread, so the moulded plug would have had to go through the Ø10.3 hole before the thread. The v2 opens an 8 mm cut from the front wall to the hole: the cable enters from the side and the socket is lowered afterwards (drawing in `antes-despues.html`).
+5. ✅ **The plug did not fit through the hole in the plate** (detected on 2026-10-26 when drawing the assembly): the socket is lowered from above and its cable runs right next to the thread, so the moulded plug would have had to go through the Ø10.3 hole before the thread. The v2 opens an 8 mm cut from the front wall to the hole: the cable enters from the side and the socket is lowered afterwards (that cut is gone since 2026-12-08, see item 10).
 6. ✅ **The tip of the bulb was in the opaque block** (detected on 2026-10-26): with the A70 bulb the globe fell straddling the translucent block and the top one. The v2 solves it with the measures of your sketch: the tip reaches 188 and the middle block ends at 200.
 7. **The socket rests by its dome** (seen in the photo with a ruler): the body ends in a dome, not in a flat base, so on the plate only the neck of the thread touches and the nut tightens it against it. The model does not make a seat for the dome. If when printing the socket wobbles or tilts, the plate will get a conical seat, which would also lower it another 10–12 mm.
 8. **Cable turn under the nut**: I leave 14 mm between the bottom of the nut and the floor of the block so that the cable (Ø6, an assumption) turns towards the slot. Try it with the real cable: if it does not turn well, `CABLE_DROP` goes up and the bottom block grows by the same amount.

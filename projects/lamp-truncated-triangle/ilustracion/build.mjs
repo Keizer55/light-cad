@@ -22,18 +22,21 @@ const OUT_DIR = join(HERE, "..", "..", "..", "artifacts", "anatomy", "lamp-trunc
 // --- Medidas de part.py, modelo v2 (mm) ---
 const LONG_SIDE = 110; // mm, lado largo de la planta
 const CORNER_CUT = 30; // mm, lado de cada esquina cortada
-const WALL = 2; // mm, pared de los tres bloques
+const WALL = 2; // mm, pared
 const PLATE_TOP = 38; // mm, cara de arriba de la placa (placa 4 + tuerca 20 + 14 para el cable)
-const GATE_ABOVE = 8; // mm, cuánto sube el corte del cable sobre la placa
-const MIDDLE_H = 150; // mm, bloque central translúcido (casquillo 48 + bombilla 90 + 12 de aire)
+const MIDDLE_H = 150; // mm, parte del tubo a la vista (casquillo 48 + bombilla 90 + 12 de aire)
 const TOP_H = 50; // mm, bloque superior
 const ROOF = 3; // mm, techo del bloque superior
 const PLATE = 4; // mm, placa del bloque inferior
 const HOLE_D = 10.3; // mm, agujero del casquillo (rosca Ø10 + 0,3)
-const SLOT_W = 8; // mm, ancho de la ranura del cable (sin medir)
-const LIP_WALL = 1.2; // mm, grosor del reborde de unión
-const LIP_H = 8; // mm, cuánto sobresale el reborde
+const SLOT_W = 8; // mm, ancho de la muesca y de la ranura del cable (sin medir)
+const NOTCH_H = 12; // mm, alto de la muesca
+const SKIRT = 1.2; // mm, falda que abraza el tubo
+const JOINT = 8; // mm, cuánto entra el tubo en cada bloque
 const PRESS = 0.1; // mm, holgura a presión por lado
+const LEDGE = 5; // mm, apoyo de la placa
+const TUBE_INSET = SKIRT + PRESS; // mm, cara exterior del tubo respecto a la planta
+const PLATE_INSET = TUBE_INSET + WALL + 0.4; // mm, canto de la placa respecto a la planta
 const VENT_W = 3; // mm, ancho de cada ranura de ventilación
 const VENT_LEN = 30; // mm, largo vertical de cada ranura
 const VENT_FROM = 14; // mm, altura del extremo inferior sobre el borde del bloque
@@ -61,17 +64,18 @@ const BULB_FROM = SOCKET_TOP - BULB_CAP; // mm, base de la bombilla dentro del c
 const BULB_GLASS = BULB_OUT - BULB_NECK; // mm, vidrio visible
 
 const LIFT = 100; // mm, la figura flota sobre su sombra para ver la tuerca por debajo
-const HOVER = { S: 70, N: -95, M: 90, Bu: 150, T: 70 }; // mm, cuánto se separa cada pieza
+const HOVER = { P: 110, S: 60, N: -40, M: 90, Bu: 150, T: 70 }; // mm, cuánto se separa cada pieza
 
 const WIDTH = 520;
 const HEIGHT = 640;
 
-// Planta hexagonal de lados alternos, girada 180° para que el corte del cable mire al visor.
+// Planta hexagonal de lados alternos, girada 180° para que la muesca del cable mire al visor.
 const outline = (inset = 0) => hexOutline(LONG_SIDE, CORNER_CUT, inset);
 const OUTER = outline(0);
-const INNER = outline(WALL);
-const LIP_OUT = outline(WALL + PRESS);
-const LIP_IN = outline(WALL + PRESS + LIP_WALL);
+const SKIRT_IN = outline(SKIRT);
+const TUBE_OUT = outline(TUBE_INSET);
+const TUBE_IN = outline(TUBE_INSET + WALL);
+const PLATE_OUT = outline(PLATE_INSET);
 const REACH = (LONG_SIDE + 2 * CORNER_CUT) / (2 * Math.sqrt(3)); // mm, centro a cara larga
 const TOP_Z = BASE_H + MIDDLE_H; // mm, base del bloque superior
 
@@ -96,36 +100,29 @@ const dark = (d) => `<path class="slot" d="${d}"/>`;
 
 // --- Piezas, dibujadas en su sitio de montaje y movidas luego con translateAlong ---
 
-// La parte de abajo del bloque inferior: el hueco de la tuerca, la placa y la entrada del cable.
-function bottomBlock() {
-  const out = [`<path class="iso-halo" d="${k.extrude(OUTER, -LIFT, 0.1, P).fill}"/>`];
-  const seam = L(k.ringSeam(OUTER, PLATE_TOP - PLATE, P), { tone: "faint" });
-  out.push(S(k.extrude(OUTER, 0, PLATE_TOP, P, { bevel: 0.6 }), { tone: "mid", inner: seam }));
-  out.push(L(k.onTop(outline(7), PLATE_TOP, P, true), { tone: "faint" }));
-  // entrada del cable: un corte en la cara larga delantera, y un canal por la placa hasta el
-  // agujero (el agujero se pinta después y tapa el final de los dos bordes)
-  const gate = faceRect(0, OUTER, 0, SLOT_W, 0, PLATE_TOP);
-  const half = SLOT_W / 2;
-  out.push(dark(k.onTop([[-half, 0], [half, 0], [half, REACH], [-half, REACH]], PLATE_TOP, P, true)));
-  out.push(L(k.onTop([[-half, REACH], [-half, 0]], PLATE_TOP, P) + k.onTop([[half, REACH], [half, 0]], PLATE_TOP, P), { tone: "lo" }));
-  out.push(dark(gate));
-  out.push(L(gate, { tone: "lo" }));
-  // agujero del casquillo en la placa
-  out.push(dark(k.ring(0, 0, HOLE_D / 2, PLATE_TOP, P, 28)));
-  out.push(L(k.ring(0, 0, HOLE_D / 2, PLATE_TOP, P, 28), { tone: "lo" }));
-  return out.join("");
+// La carcasa, abierta por arriba y por abajo: el fondo con sus dos apoyos y el frente con la muesca.
+const halo = () => `<path class="iso-halo" d="${k.extrude(OUTER, -LIFT, 0.1, P).fill}"/>`;
+const shellBack = () =>
+  S(walls(OUTER, SKIRT_IN, 0, BASE_H, "back"), { tone: "mid", crease: "none" }) +
+  S(walls(outline(WALL), outline(WALL + LEDGE), PLATE_TOP - PLATE - 1, 1, "back"), { tone: "lo", crease: "none" }) +
+  S(walls(outline(WALL), TUBE_IN, BASE_H - JOINT - 1, 1, "back"), { tone: "lo", crease: "none" });
+function shellFront() {
+  const notch = faceRect(0, OUTER, 0, SLOT_W, 0, NOTCH_H);
+  return S(walls(OUTER, SKIRT_IN, 0, BASE_H, "front"), { tone: "mid", crease: "none" }) + dark(notch) + L(notch, { tone: "lo" });
 }
 
-// La carcasa que sigue por encima de la placa y rodea el pie del casquillo. Delante lleva el corte del
-// cable hasta GATE_ABOVE sobre la placa, y la tira de pared que lo cierra por arriba.
-const pocket = (side) =>
-  side === "back"
-    ? S(walls(OUTER, INNER, PLATE_TOP, SOCKET_SINK, "back"), { tone: "mid", crease: "none" })
-    : S(walls(OUTER, INNER, PLATE_TOP, SOCKET_SINK, "front", "cut"), { tone: "mid", crease: "none" }) +
-      S(walls(OUTER, INNER, PLATE_TOP + GATE_ABOVE, SOCKET_SINK - GATE_ABOVE, "front", "strip"), { tone: "mid", crease: "none" });
-
-const lipBottom = (side) => S(walls(LIP_OUT, LIP_IN, BASE_H, LIP_H, side), { tone: "mid", crease: "none" });
-const lipTop = (side) => S(walls(LIP_OUT, LIP_IN, TOP_Z - LIP_H, LIP_H, side), { tone: "mid", crease: "none" });
+// La placa suelta, con la ranura del cable desde el canto del frente hasta el agujero.
+function plate() {
+  const front = REACH - PLATE_INSET;
+  const half = SLOT_W / 2;
+  const z = PLATE_TOP;
+  const out = [S(k.extrude(PLATE_OUT, PLATE_TOP - PLATE, PLATE, P, { bevel: 0.4 }), { tone: "mid" })];
+  out.push(dark(k.onTop([[-half, 0], [half, 0], [half, front], [-half, front]], z, P, true)));
+  out.push(L(k.onTop([[-half, front], [-half, 0]], z, P) + k.onTop([[half, front], [half, 0]], z, P), { tone: "lo" }));
+  out.push(dark(k.ring(0, 0, HOLE_D / 2, z, P, 28)));
+  out.push(L(k.ring(0, 0, HOLE_D / 2, z, P, 28), { tone: "lo" }));
+  return out.join("");
+}
 
 function nipple() {
   const out = [S(k.cylinder(0, 0, NIPPLE_R, NIPPLE_FROM, PLATE_TOP - NIPPLE_FROM, P, 20), { tone: "mid" })];
@@ -177,7 +174,7 @@ function plug() {
   return out.join("");
 }
 
-const middle = (side) => S(walls(OUTER, INNER, BASE_H, MIDDLE_H, side), { tone: "mid", crease: "none" });
+const middle = (side) => S(walls(TUBE_OUT, TUBE_IN, BASE_H - JOINT, MIDDLE_H + 2 * JOINT, side), { tone: "mid", crease: "none" });
 
 // Bombilla de globo Ø60: el vidrio sale de una esfera con un cuello que se abre hasta ella.
 const GLASS_FROM = SOCKET_TOP + BULB_NECK;
@@ -243,22 +240,22 @@ const ESTADO = { ok: "dato tuyo", est: "estimada, sin calibre", prop: "propuesta
 const STEPS = [
   {
     id: "Montada",
-    part: "Bu",
+    part: "",
     title: "La lámpara montada",
-    text: "Tres bloques apilados. El inferior sujeta el casquillo E27, el central es de PLA translúcido y deja ver la bombilla entera, y el superior tiene ranuras para sacar el calor.",
+    text: "Una carcasa con una placa suelta dentro, un tubo de PLA translúcido que entra en la carcasa y en la tapa, y la tapa con ranuras para sacar el calor.",
     dims: [
       ["Altura total", "250 mm", "est"],
       ["Planta", "lados 110 y 30 mm", "prop"],
-      ["Bombilla", "Ø60, 90 fuera del casquillo", "ok"],
+      ["Base y tapa", "50 mm cada una", "ok"],
     ],
   },
   {
     id: "1",
     part: "S",
-    title: "Casquillo sobre la placa",
-    text: "Mete el cable de lado por el corte del frente hasta el agujero, y baja el casquillo dentro del bloque inferior hasta que apoye en la placa por la cúpula. La rosca queda asomando por debajo.",
+    title: "Casquillo en la placa",
+    text: "Fuera de la lámpara: mete el cable por la ranura de la placa hasta el agujero y apoya el casquillo encima. La rosca asoma por debajo.",
     dims: [
-      ["Entrada del cable", "corte de 8 mm, hasta 8 sobre la placa", "prop"],
+      ["Ranura de la placa", "8 mm de ancho", "prop"],
       ["Agujero de la placa", "Ø10,3 (para la rosca Ø10)", "ok"],
       ["Casquillo", "60 mm de largo, Ø40", "ok"],
     ],
@@ -267,29 +264,52 @@ const STEPS = [
     id: "2",
     part: "N",
     title: "Tuerca desde abajo",
-    text: "Por el hueco abierto del bloque, enrosca la tuerca moleteada en la rosca hasta apretar la placa. Después deja el cable abajo, en el corte.",
+    text: "Todavía fuera: enrosca la tuerca moleteada hasta apretar la placa.",
     dims: [
       ["Tuerca", "Ø14 × 20 mm", "ok"],
-      ["Corte del cable", "8 mm de ancho", "prop"],
-      ["Cara de arriba de la placa", "38 mm", "prop"],
+      ["Grosor de la placa", "4 mm", "prop"],
     ],
   },
   {
     id: "3",
-    part: "M",
-    title: "Bloque central",
-    text: "Baja el bloque translúcido sobre el reborde del inferior. Encaja a presión: debe quedar a ras, sin holgura visible.",
+    part: "",
+    title: "Enchufe por dentro de la carcasa",
+    text: "Pasa el enchufe por la carcasa de arriba abajo, antes de bajar la placa.",
+    dims: [["Hueco del apoyo", "unos 84 mm", "prop"]],
+  },
+  {
+    id: "4",
+    part: "P",
+    title: "Placa a su apoyo",
+    text: "Baja la placa, con la ranura hacia el frente, hasta que descanse en el apoyo. No lleva clips.",
     dims: [
-      ["Altura del bloque central", "150 mm", "prop"],
-      ["Reborde de unión", "1,2 mm de grosor, 8 de alto", "prop"],
+      ["Cara de arriba de la placa", "38 mm", "prop"],
+      ["Apoyo", "5 mm, inclinado 45° por debajo", "prop"],
+    ],
+  },
+  {
+    id: "5",
+    part: "",
+    title: "Cable a la muesca",
+    text: "Mete el cable desde abajo en la muesca del borde de la carcasa.",
+    dims: [["Muesca", "8 × 12 mm", "prop"]],
+  },
+  {
+    id: "6",
+    part: "M",
+    title: "Tubo translúcido",
+    text: "Mete el tubo dentro de la falda de la carcasa hasta que apoye en su asiento. Entra a presión.",
+    dims: [
+      ["Tubo", "166 mm, 150 a la vista", "prop"],
+      ["Falda", "1,2 mm, 8 de fondo", "prop"],
       ["Holgura a presión", "0,1 mm por lado", "ok"],
     ],
   },
   {
-    id: "4",
+    id: "7",
     part: "Bu",
     title: "Bombilla",
-    text: "Por la boca abierta del bloque central, enrosca la bombilla en el casquillo hasta el tope.",
+    text: "Por la boca abierta del tubo, enrosca la bombilla en el casquillo hasta el tope.",
     dims: [
       ["Bombilla fuera del casquillo", "90 mm", "ok"],
       ["Ancho del globo", "60 mm", "ok"],
@@ -297,12 +317,12 @@ const STEPS = [
     ],
   },
   {
-    id: "5",
+    id: "8",
     part: "T",
-    title: "Bloque superior",
-    text: "Cierra con el bloque superior: su reborde entra a presión en el central. Las ranuras sacan el calor.",
+    title: "Tapa",
+    text: "Baja la tapa: su falda abraza el tubo. Las ranuras sacan el calor.",
     dims: [
-      ["Altura del bloque superior", "50 mm", "ok"],
+      ["Altura de la tapa", "50 mm", "ok"],
       ["Ventilación", "5 ranuras de 3 × 30 por cara", "prop"],
       ["Altura total", "250 mm", "est"],
     ],
@@ -311,19 +331,19 @@ const STEPS = [
 ];
 
 const MEDIDAS = [
-  ["Altura bloque inferior", "50 (placa a 38)", "ok"],
-  ["Altura bloque central", "150", "prop"],
-  ["Casquillo dentro del bloque inferior", "12", "prop"],
-  ["Altura bloque superior", "50", "ok"],
+  ["Altura de la carcasa", "50", "ok"],
+  ["Tubo (150 a la vista)", "166", "prop"],
+  ["Altura de la tapa", "50", "ok"],
   ["Altura total", "250", "est"],
   ["Lado largo de la planta (×3)", "110", "prop"],
   ["Lado del corte de cada esquina (×3)", "30", "ok"],
-  ["Pared de los bloques", "2", "ok"],
+  ["Pared", "2", "ok"],
+  ["Falda de unión (8 de fondo)", "1,2", "prop"],
   ["Rosca del casquillo / agujero", "Ø10 / Ø10,3", "ok"],
   ["Tuerca moleteada", "Ø14 × 20", "ok"],
   ["Rosca libre sobre el cuerpo", "≈ 15", "est"],
   ["Grosor de la placa", "4", "prop"],
-  ["Entrada del cable (ancho del corte)", "8", "prop"],
+  ["Muesca y ranura del cable (ancho)", "8", "prop"],
   ["Longitud del casquillo (boca a cúpula)", "60", "ok"],
   ["Diámetro del cuerpo del casquillo", "40", "ok"],
   ["Bombilla fuera del casquillo", "90", "ok"],
@@ -334,31 +354,31 @@ const figure = k.figureSvg({
   width: WIDTH,
   height: HEIGHT,
   label:
-    "Lámpara de sobremesa en tres bloques hexagonales apilados sobre un casquillo E27: el inferior sujeta el casquillo y deja salir el cable, el central es translúcido y rodea la bombilla, el superior la cierra con ranuras de ventilación. Se monta en cinco pasos: casquillo, tuerca, bloque central, bombilla y bloque superior.",
+    "Lámpara de sobremesa: carcasa con una placa suelta que sujeta un casquillo E27, tubo translúcido que entra en la carcasa y en la tapa, y tapa con ranuras de ventilación. Se monta en ocho pasos.",
   body: [
-    `<g id="L-cable-below" class="cab"></g>`,
-    `<g data-pose="N">${nut()}</g>`,
-    `<g id="L-cable-above" class="cab"></g>`,
-    `<g id="L-nip-before"></g>`,
-    `<g id="L-guide-low" class="guides"></g>`,
-    bottomBlock(),
-    `<g id="L-cable-outer" class="cab"></g>`,
-    `<g data-part="N-plug">${plug()}</g>`,
-    `<g id="L-nip-after"></g>`,
-    `<g id="L-cable-roof" class="cab"></g>`,
-    pocket("back"),
+    halo(),
+    `<g id="L-cable-under" class="cab"></g>`,
+    shellBack(),
     `<g data-pose="M" data-base="0.42">${middle("back")}</g>`,
-    `<g data-pose="T" data-lip="back">${lipTop("back")}</g>`,
-    lipBottom("back"),
-    `<g id="L-cap-before"></g>`,
-    `<g data-pose="S" data-part="S"><g data-nip>${nipple()}</g>${socketBody()}</g>`,
+    `<g id="L-cable-inside" class="cab"></g>`,
+    `<g id="L-carriage-inside">
+      <g data-pose="P" id="carriage">
+        <g data-pose="N">${nut()}</g>
+        <g id="L-nip-before"></g>
+        <g data-part="plate">${plate()}</g>
+        <g id="L-nip-after"></g>
+        <g id="L-cap-before"></g>
+        <g data-pose="S"><g data-nip>${nipple()}</g>${socketBody()}</g>
+      </g>
+    </g>`,
     `<g id="L-cap-after"></g>`,
     `<g data-pose="Bu" data-part="Bu"><g data-cap>${bulbCap()}</g>${bulbGlass()}</g>`,
-    lipBottom("front"),
-    pocket("front"),
-    `<g data-pose="T" data-lip="front">${lipTop("front")}</g>`,
-    `<g id="L-guide-high" class="guides"></g>`,
     `<g data-pose="M" data-base="0.42" data-part="M">${middle("front")}</g>`,
+    shellFront(),
+    `<g id="L-guide" class="guides"></g>`,
+    `<g id="L-cable-over" class="cab"></g>`,
+    `<g data-part="plug">${plug()}</g>`,
+    `<g id="L-carriage-above"></g>`,
     `<g data-pose="T" data-part="T">${topBlock()}</g>`,
   ],
 });
@@ -368,12 +388,12 @@ const figure = k.figureSvg({
 const live = `
 const P = ${JSON.stringify(P)};
 const HOVER = ${JSON.stringify(HOVER)};
-const LIFT = ${LIFT}, REACH = ${REACH.toFixed(2)}, ROOF_Z = ${PLATE_TOP}, CABLE_R = ${CABLE_R};
+const LIFT = ${LIFT}, REACH = ${REACH.toFixed(2)}, CABLE_R = ${CABLE_R};
 const NUT_FROM = ${NUT_FROM}, NUT_LEN = ${NUT_LEN}, NIPPLE_FROM = ${NIPPLE_FROM}, BULB_FROM = ${BULB_FROM}, MOUTH = ${SOCKET_TOP};
 const EDGES = ${JSON.stringify(EDGES)};
 const STEPS = ${JSON.stringify(STEPS)};
 const ESTADO = ${JSON.stringify(ESTADO)};
-const BOTTOM_Z = ${BASE_H}, TOP_Z = ${TOP_Z};
+const BASE_H = ${BASE_H}, TUBE_FROM = ${BASE_H - JOINT}, TOP_Z = ${TOP_Z}, PLATE_Z = ${PLATE_TOP - PLATE};
 const stage = document.querySelector(".iso-stage");
 const svg = stage.querySelector("svg");
 const $ = (selector) => svg.querySelector(selector);
@@ -381,33 +401,41 @@ const readout = document.querySelector("[data-readout]");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const nip = $("[data-nip]"), cap = $("[data-cap]");
 const layers = { nipBefore: $("#L-nip-before"), nipAfter: $("#L-nip-after"), capBefore: $("#L-cap-before"), capAfter: $("#L-cap-after") };
-const cables = { below: $("#L-cable-below"), above: $("#L-cable-above"), outer: $("#L-cable-outer"), roof: $("#L-cable-roof") };
-const guideLow = $("#L-guide-low"), guideHigh = $("#L-guide-high");
+const carriage = $("#carriage"), carriageInside = $("#L-carriage-inside"), carriageAbove = $("#L-carriage-above");
+const cables = { under: $("#L-cable-under"), inside: $("#L-cable-inside"), over: $("#L-cable-over") };
+const guideLayer = $("#L-guide");
 const scale = P.scale * Math.sqrt(1.6);
 for (const group of Object.values(cables)) group.innerHTML = '<path class="cab-edge"/><path class="cab-body"/><path class="cab-shine"/>';
 const edge = (g) => g.querySelector(".cab-edge"), body = (g) => g.querySelector(".cab-body"), shine = (g) => g.querySelector(".cab-shine");
 const width = 2 * CABLE_R * scale * 0.86;
 for (const g of Object.values(cables)) { edge(g).style.strokeWidth = width + 1.3; body(g).style.strokeWidth = width; shine(g).style.strokeWidth = width * 0.3; }
 
-const pose = { S: { h: 0, a: 1 }, N: { h: 0, a: 1 }, M: { h: 0, a: 1 }, Bu: { h: 0, a: 1 }, T: { h: 0, a: 1 }, hang: { h: 0 } };
+const keys = ["P", "S", "N", "M", "Bu", "T", "through", "notch"];
+const pose = Object.fromEntries(keys.map((key) => [key, { h: 0, a: 1 }]));
 const targetFor = (step) => ({
+  P: { h: step >= 1 && step <= 3 ? 1 : 0, a: 1 },
   S: { h: step === 1 ? 1 : 0, a: 1 },
   N: { h: step === 1 || step === 2 ? 1 : 0, a: 1 },
-  M: { h: step === 3 ? 1 : 0, a: step === 0 || step >= 3 ? 1 : 0 },
-  Bu: { h: step === 4 ? 1 : 0, a: step === 0 || step >= 4 ? 1 : 0 },
-  T: { h: step === 5 ? 1 : 0, a: step === 0 || step === 5 ? 1 : 0 },
-  hang: { h: step === 1 || step === 2 ? 1 : 0 },
+  M: { h: step === 6 ? 1 : 0, a: step === 0 || step >= 6 ? 1 : 0 },
+  Bu: { h: step === 7 ? 1 : 0, a: step === 0 || step >= 7 ? 1 : 0 },
+  T: { h: step === 8 ? 1 : 0, a: step === 0 || step === 8 ? 1 : 0 },
+  through: { h: step >= 3 ? 1 : 0, a: 1 },
+  notch: { h: step === 0 || step >= 5 ? 1 : 0, a: 1 },
 });
 let step = 0, target = targetFor(step), frame = 0, last = 0, visible = false;
 Object.assign(pose, JSON.parse(JSON.stringify(target)));
 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+// El cable, de la punta de la rosca al enchufe, en tres recorridos que se mezclan: suelto fuera de
+// la carcasa, pasado por dentro de arriba abajo, y metido en la muesca.
 function route() {
-  const N = [0, 0, NIPPLE_FROM + HOVER.S * pose.S.h];
+  const z = NIPPLE_FROM + HOVER.P * pose.P.h + HOVER.S * pose.S.h;
+  const N = [0, 0, z];
   const zf = 3 - LIFT;
-  const hang = [N, [0, 0, zf - 8], [0, 6, zf], [0, 30, zf], [0, 70, zf], [0, 110, zf], [0, 140, zf]];
-  const slot = [N, [0, 0, 10], [0, 16, 6], [0, REACH, 6], [0, REACH + 18, 2], [0, 96, zf + 5], [0, 140, zf]];
-  const points = hang.map((p, i) => mix(slot[i], p, pose.hang.h));
+  const free = [N, [0, 0, z - 55], [0, 25, z - 72], [0, REACH + 25, z - 95], [0, REACH + 40, 0], [0, 110, zf + 8], [0, 140, zf]];
+  const through = [N, [0, 0, Math.min(55, z - 8)], [0, 3, Math.min(20, z - 14)], [0, 8, -35], [0, 45, zf], [0, 100, zf], [0, 140, zf]];
+  const notch = [N, [0, 0, 10], [0, 16, 6], [0, REACH, 6], [0, REACH + 18, 2], [0, 96, zf + 5], [0, 140, zf]];
+  const points = free.map((p, i) => mix(mix(p, through[i], pose.through.h), notch[i], pose.notch.h));
   const samples = [];
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[Math.max(0, i - 1)], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(points.length - 1, i + 2)];
@@ -424,12 +452,12 @@ function setCable(group, runs) {
   edge(group).setAttribute("d", d); body(group).setAttribute("d", d); shine(group).setAttribute("d", d);
 }
 function drawCable() {
-  const nutBottom = NUT_FROM + HOVER.N * pose.N.h, nutTop = nutBottom + NUT_LEN;
-  const kinds = { below: [], above: [], outer: [], roof: [] };
+  const nutBottom = NUT_FROM + HOVER.P * pose.P.h + HOVER.N * pose.N.h, nutTop = nutBottom + NUT_LEN;
+  const kinds = { under: [], inside: [], over: [] };
   let kind = null, run = null;
   for (const p of route()) {
-    const inside = Math.abs(p[0]) < 0.6 && Math.abs(p[1]) < 0.6 && p[2] > nutBottom - 0.01 && p[2] < nutTop + 0.01;
-    const name = inside ? null : p[1] > REACH + 0.3 ? "outer" : p[2] > ROOF_Z + 0.3 ? "roof" : p[2] >= nutTop ? "above" : "below";
+    const hidden = Math.abs(p[0]) < 0.6 && Math.abs(p[1]) < 0.6 && p[2] > nutBottom - 0.01 && p[2] < nutTop + 0.01;
+    const name = hidden ? null : p[1] > REACH + 0.3 || p[2] > BASE_H ? "over" : p[2] < 0 ? "under" : "inside";
     if (name !== kind) { run = name ? [] : null; if (run) kinds[name].push(run); kind = name; }
     if (run) run.push(iso(p, P));
   }
@@ -437,12 +465,13 @@ function drawCable() {
 }
 const guide = (parts) => parts.map(([a, b]) => { const [x1, y1] = iso(a, P), [x2, y2] = iso(b, P); return '<path class="iso-line" data-tone="hi" data-dotted d="M' + x1.toFixed(1) + " " + y1.toFixed(1) + "L" + x2.toFixed(1) + " " + y2.toFixed(1) + '"/><circle class="iso-wire-end" r="1.2" cx="' + x1.toFixed(1) + '" cy="' + y1.toFixed(1) + '"/><circle class="iso-wire-end" r="1.2" cx="' + x2.toFixed(1) + '" cy="' + y2.toFixed(1) + '"/>'; }).join("");
 function drawGuides() {
-  const low = [], high = [];
-  if (pose.M.h > 0.02 && pose.M.a > 0.5) for (const [x, y] of EDGES) low.push([[x, y, BOTTOM_Z + HOVER.M * pose.M.h], [x, y, BOTTOM_Z]]);
-  if (pose.T.h > 0.02 && pose.T.a > 0.5) for (const [x, y] of EDGES) low.push([[x, y, TOP_Z + HOVER.T * pose.T.h], [x, y, TOP_Z]]);
-  if (pose.Bu.h > 0.02 && pose.Bu.a > 0.5) high.push([[0, 0, BULB_FROM + HOVER.Bu * pose.Bu.h], [0, 0, MOUTH]]);
-  guideLow.innerHTML = guide(low); guideHigh.innerHTML = guide(high);
-  guideLow.style.opacity = 0.9; guideHigh.style.opacity = 0.9;
+  const lines = [];
+  const along = (key, from, to) => { if (pose[key].h > 0.02 && pose[key].a > 0.5) for (const [x, y] of EDGES) lines.push([[x, y, from + HOVER[key] * pose[key].h], [x, y, to]]); };
+  if (step === 4) along("P", PLATE_Z, BASE_H);
+  along("M", TUBE_FROM, BASE_H);
+  along("T", TOP_Z, TOP_Z);
+  if (pose.Bu.h > 0.02 && pose.Bu.a > 0.5) lines.push([[0, 0, BULB_FROM + HOVER.Bu * pose.Bu.h], [0, 0, MOUTH]]);
+  guideLayer.innerHTML = guide(lines);
 }
 function apply() {
   svg.querySelectorAll("[data-pose]").forEach((el) => {
@@ -451,6 +480,9 @@ function apply() {
     const base = el.dataset.base ? Number(el.dataset.base) : 1;
     el.style.opacity = p.a * base < 0.01 ? 0 : p.a * base;
   });
+  // La placa y lo que lleva se pintan dentro de la carcasa o por encima, según dónde estén.
+  const slot = HOVER.P * pose.P.h > 40 ? carriageAbove : carriageInside;
+  if (carriage.parentNode !== slot) slot.appendChild(carriage);
   const wantNip = HOVER.S * pose.S.h < 15 ? layers.nipBefore : layers.nipAfter;
   nip.setAttribute("transform", translateAlong(P, [0, 0, HOVER.S * pose.S.h]));
   if (nip.parentNode !== wantNip) wantNip.appendChild(nip);
@@ -462,14 +494,12 @@ function apply() {
 }
 function lightUp() {
   const active = STEPS[step].part;
-  svg.querySelectorAll("[data-pose]").forEach((el) => {
-    const on = el.dataset.pose === active && el.dataset.lip === undefined && step >= 0;
-    el.querySelectorAll(".iso-solid").forEach((solid) => { if (on) solid.setAttribute("data-lit", ""); else solid.removeAttribute("data-lit"); });
-  });
-  for (const el of [nip, cap]) {
-    const on = (el === nip && active === "S") || (el === cap && active === "Bu");
-    el.querySelectorAll(".iso-solid").forEach((solid) => { if (on) solid.setAttribute("data-lit", ""); else solid.removeAttribute("data-lit"); });
-  }
+  const light = (solid, on) => { if (on) solid.setAttribute("data-lit", ""); else solid.removeAttribute("data-lit"); };
+  svg.querySelectorAll(".iso-solid").forEach((solid) => light(solid, false));
+  if (active === "P") svg.querySelectorAll('[data-part="plate"] .iso-solid').forEach((solid) => light(solid, true));
+  else if (active) svg.querySelectorAll('[data-pose="' + active + '"]:not([data-base]) .iso-solid, [data-part="' + active + '"] .iso-solid').forEach((solid) => light(solid, true));
+  if (active === "S") nip.querySelectorAll(".iso-solid").forEach((solid) => light(solid, true));
+  if (active === "Bu") cap.querySelectorAll(".iso-solid").forEach((solid) => light(solid, true));
 }
 function panel() {
   document.querySelectorAll("[data-step]").forEach((button) => {
@@ -482,7 +512,7 @@ function panel() {
   document.querySelector("[data-dims]").innerHTML = info.dims.map(([name, value, status]) => '<li><span>' + name + '</span><b>' + value + '</b><i data-s="' + status + '">' + ESTADO[status] + '</i></li>').join("");
   const warning = document.querySelector("[data-warning]");
   warning.hidden = !info.warning; warning.textContent = info.warning || "";
-  readout.textContent = (step ? "paso " + step + "/5" : "montada") + " · " + info.title.toLowerCase();
+  readout.textContent = (step ? "paso " + step + "/8" : "montada") + " · " + info.title.toLowerCase();
   stage.setAttribute("aria-valuenow", String(step)); stage.setAttribute("aria-valuetext", readout.textContent);
 }
 function go(next) {
@@ -588,8 +618,8 @@ ${k.plateHtml({
     { mark: "dotted", label: "Recorrido de encaje" },
   ],
   caption:
-    "Dibujo hecho a partir de las medidas de la especificación, no del CAD: sirve para entender el montaje, no para medir. El bloque central es translúcido y el cable (Ø6, supuesto) mide 180 cm.",
-  body: `<div class="iso-stage" tabindex="0" role="slider" aria-label="Pasos de montaje: flechas izquierda y derecha cambian de paso" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">${figure}</div>`,
+    "Dibujo hecho a partir de las medidas de la especificación, no del CAD: sirve para entender el montaje, no para medir. El tubo central es translúcido, la carcasa tapa lo que lleva dentro y el cable (Ø6, supuesto) mide 180 cm.",
+  body: `<div class="iso-stage" tabindex="0" role="slider" aria-label="Pasos de montaje: flechas izquierda y derecha cambian de paso" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">${figure}</div>`,
 })}
 <div class="lamp-side">
   <nav class="lamp-nav" aria-label="Pasos">
@@ -607,7 +637,7 @@ ${k.plateHtml({
 </div>
 <section class="medidas">
   <h2>Medidas críticas y su estado</h2>
-  <p><span data-s="ok">dato tuyo</span> · <span data-s="est">estimada, sin calibre</span> · <span data-s="prop">propuesta, a confirmar</span>. Fuente: README de la pieza (modelo v2), a fecha de 2026-10-26. La bombilla (Ø60, 90 fuera del casquillo) la mediste tú. Tolerancias propuestas ± 0,5 mm (± 0,2 en la placa).</p>
+  <p><span data-s="ok">dato tuyo</span> · <span data-s="est">estimada, sin calibre</span> · <span data-s="prop">propuesta, a confirmar</span>. Fuente: README de la pieza (modelo v2), a fecha de 2026-12-08. La bombilla (Ø60, 90 fuera del casquillo) la mediste tú. Tolerancias propuestas ± 0,5 mm (± 0,2 en la placa).</p>
   <table><tbody>${MEDIDAS.map(([name, value, status]) => `<tr><td>${name}</td><td>${value} mm</td><td data-s="${status}">${ESTADO[status]}</td></tr>`).join("")}</tbody></table>
 </section>`;
 

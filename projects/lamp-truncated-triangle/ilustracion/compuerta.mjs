@@ -1,8 +1,8 @@
-// Antes y después de la entrada del cable en el bloque inferior de la lámpara.
+// Antes y después del bloque inferior de la lámpara: de una pieza a carcasa más placa suelta.
 //
-// Dibuja el bloque inferior con el casquillo encima y el enchufe, para ver por qué el agujero
-// cerrado no deja pasar el enchufe y cómo lo resuelve el corte lateral. Usa la skill `anatomy`
-// (.claude/skills/anatomy) solo como librería de dibujo; las medidas son las de ../part.py.
+// Muestra por qué con la placa fija y la pared cerrada sobre el corte el cable no podía entrar, y
+// cómo lo resuelve la placa suelta. Usa la skill `anatomy` (.claude/skills/anatomy) solo como
+// librería de dibujo; las medidas son las de ../part.py.
 //
 //   node projects/lamp-truncated-triangle/ilustracion/compuerta.mjs
 
@@ -21,9 +21,10 @@ const LONG_SIDE = 110; // mm, lado largo de la planta
 const CORNER_CUT = 30; // mm, lado de cada esquina cortada
 const PLATE_TOP = 38; // mm, cara de arriba de la placa
 const WALL = 2; // mm, pared de los bloques
-const SOCKET_SINK = 12; // mm, cuánto del casquillo queda dentro del bloque inferior
+const BASE_H = 50; // mm, alto de la carcasa
+const PLATE_INSET = 3.7; // mm, canto de la placa suelta respecto a la planta
 const HOLE_D = 10.3; // mm, agujero de la rosca
-const SLOT_W = 8; // mm, ancho del corte del cable
+const SLOT_W = 8; // mm, ancho de la ranura del cable
 const BODY_R = 20; // mm, casquillo Ø40
 const DOME_H = 14; // mm, cúpula del casquillo (estimada de la foto)
 const NIPPLE_R = 5; // mm, rosca Ø10
@@ -40,13 +41,14 @@ const REACH = (LONG_SIDE + 2 * CORNER_CUT) / (2 * Math.sqrt(3));
 const WIDTH = 480;
 const HEIGHT = 520;
 
-// Una escena: `closed` dibuja el agujero cerrado y el enchufe intentando pasar; si no, el corte.
-function scene(closed) {
-  const socketZ = PLATE_TOP + (closed ? 40 : 24); // base de la rosca del casquillo
+// Una escena: `before` dibuja la pieza única con la placa fija; si no, la placa suelta en alto.
+function scene(before) {
+  const lift = before ? 0 : 62; // cuánto está levantada la placa suelta
+  const socketZ = PLATE_TOP + (before ? 30 : lift + 2); // base de la rosca del casquillo
   const P = k.fitProjection(
     [
-      ...k.boxCorners({ x: -76, y: -62, w: 152, d: 124 }, -4, PLATE_TOP + SOCKET_SINK + 60),
-      [0, REACH + 80, -4],
+      ...k.boxCorners({ x: -76, y: -62, w: 152, d: 124 }, -44, PLATE_TOP + 62 + 80),
+      [0, REACH + 80, -44],
     ],
     WIDTH,
     HEIGHT,
@@ -76,43 +78,41 @@ function scene(closed) {
     return `<g>${style("var(--anatomy-hi)", width + 1.3)}${style("var(--anatomy-shade-1)", width)}${style("var(--anatomy-top)", width * 0.3)}</g>`;
   };
 
-  const out = [`<path class="iso-halo" d="${k.extrude(OUTER, 0, 0.1, P).fill}"/>`];
-  out.push(S(k.extrude(OUTER, 0, PLATE_TOP, P, { bevel: 0.6 }), { tone: "mid", inner: L(k.ringSeam(OUTER, PLATE_TOP - 4, P), { tone: "faint" }) }));
-  out.push(S(walls(OUTER, INNER, PLATE_TOP, SOCKET_SINK, "back"), { tone: "mid", crease: "none" }));
-  out.push(L(k.onTop(outline(7), PLATE_TOP, P, true), { tone: "faint" }));
-
+  const out = [`<path class="iso-halo" d="${k.extrude(OUTER, -40, 0.1, P).fill}"/>`];
   const half = SLOT_W / 2;
-  if (!closed) {
-    // el corte: un canal por la placa hasta el agujero y una ranura de arriba abajo en la pared
-    out.push(dark(k.onTop([[-half, 0], [half, 0], [half, REACH], [-half, REACH]], PLATE_TOP, P, true)));
-    out.push(L(k.onTop([[-half, REACH], [-half, 0]], PLATE_TOP, P) + k.onTop([[half, REACH], [half, 0]], PLATE_TOP, P), { tone: "lo" }));
-    const a = OUTER[0];
-    const b = OUTER[1];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const corner = (s, z) => at([mid[0] + u[0] * s, mid[1] + u[1] * s, z]);
-    const gate = k.pathOf([corner(-half, 0), corner(half, 0), corner(half, PLATE_TOP), corner(-half, PLATE_TOP)], true);
-    out.push(dark(gate), L(gate, { tone: "lo" }));
-  }
-  out.push(dark(k.ring(0, 0, HOLE_D / 2, PLATE_TOP, P, 28)), L(k.ring(0, 0, HOLE_D / 2, PLATE_TOP, P, 28), { tone: "lo" }));
+  const floor = -40;
+  out.push(S(walls(OUTER, INNER, 0, BASE_H, "back"), { tone: "mid", crease: "none" }));
+  if (!before) out.push(S(walls(INNER, outline(WALL + 5), PLATE_TOP - 5, 1, "back"), { tone: "lo", crease: "none" }));
 
-  // el cable y el enchufe
+  const inset = before ? WALL : PLATE_INSET;
+  const z = PLATE_TOP + lift;
+  const front = REACH - inset;
+  const plate = [
+    S(k.extrude(outline(inset), z - 4, 4, P, { bevel: 0.4 }), { tone: "mid" }),
+    dark(k.onTop([[-half, 0], [half, 0], [half, front], [-half, front]], z, P, true)),
+    L(k.onTop([[-half, front], [-half, 0]], z, P) + k.onTop([[half, front], [half, 0]], z, P), { tone: "lo" }),
+    dark(k.ring(0, 0, HOLE_D / 2, z, P, 28)),
+    L(k.ring(0, 0, HOLE_D / 2, z, P, 28), { tone: "lo" }),
+  ];
+  const plugAt = (y) => S(k.slabOf({ ...PLUG, y }, floor, PLUG_H, P, 4, 0.4), { tone: "mid" });
   const tip = [0, 0, socketZ];
-  if (closed) {
-    const plugZ = PLATE_TOP + 22;
-    out.push(S(k.slabOf(PLUG, plugZ, PLUG_H, P, 4, 0.4), { tone: "mid" }));
-    [-5.4, 5.4].forEach((x) => out.push(S(k.slabOf({ x: x - 1.2, y: -1.2, w: 2.4, d: 2.4, r: 0.6 }, plugZ - 7, 7, P, 2), { tone: "hi", crease: "none" })));
-    out.push(cable([[0, 0, plugZ + PLUG_H], [0, 0, (plugZ + PLUG_H + socketZ) / 2], tip], CABLE_R));
-    // guía hasta el agujero, que no deja pasar el enchufe
-    out.push(L(k.rise([0, 0], PLATE_TOP + 1, plugZ, P), { tone: "mid", dotted: true }));
-    const cross = (d) => L(k.segment([-d, -d, PLATE_TOP + 0.3], [d, d, PLATE_TOP + 0.3], P) + k.segment([-d, d, PLATE_TOP + 0.3], [d, -d, PLATE_TOP + 0.3], P), { tone: "red", free: true });
-    out.push(cross(3.4));
+  if (before) {
+    out.push(...plate);
+    // la banda de pared que cerraba el corte por arriba; el resto del frente va quitado
+    out.push(S(walls(OUTER, INNER, BASE_H - 4, 4, "front"), { tone: "mid", crease: "none" }));
+    out.push(plugAt(REACH + 55));
+    // el cable se queda por encima del borde: no puede bajar a la ranura
+    out.push(cable([[0, REACH + 55, floor + PLUG_H], [0, REACH + 22, 30], [0, REACH, BASE_H + 5], [0, 22, BASE_H + 10], tip], CABLE_R));
+    const a = [0, REACH, BASE_H - 2];
+    out.push(L(k.segment([-9, a[1], a[2] - 6], [9, a[1], a[2] + 6], P) + k.segment([-9, a[1], a[2] + 6], [9, a[1], a[2] - 6], P), { tone: "red", free: true }));
   } else {
-    // el cable entra de lado: del corte del frente al agujero, y de ahí sube a la rosca
-    const front = REACH + 40;
-    out.push(cable([[0, front + 30, 0.5 + CABLE_R], [0, front, 6], [0, REACH, PLATE_TOP - 1 + CABLE_R * 0.4], [0, 14, PLATE_TOP + 0.8], [0, 0, PLATE_TOP + 10], tip], CABLE_R));
-    out.push(S(k.slabOf({ ...PLUG, y: front + 30 - 2 }, 0, PLUG_H, P, 4, 0.4), { tone: "mid" }));
+    // el cable baja por dentro de la carcasa y sale por abajo; el enchufe ya está fuera
+    out.push(plugAt(REACH + 30));
+    out.push(cable([[0, REACH + 30, floor + PLUG_H / 2], [0, 40, floor + 4], [0, 10, floor + 18], [0, 2, 30], tip], CABLE_R));
+    out.push(...plate);
+    for (const [x, y] of [outline(PLATE_INSET)[2], outline(PLATE_INSET)[5]]) {
+      out.push(L(k.rise([x, y], PLATE_TOP, z - 5, P), { tone: "mid", dotted: true }));
+    }
   }
 
   // el casquillo, con la cúpula hacia abajo, la rosca y el cable saliendo de su punta
@@ -133,14 +133,12 @@ function scene(closed) {
   out.push(dark(k.ring(0, 0, 14.5, nippleTop + 60, P, 40)), L(k.ring(0, 0, 14.5, nippleTop + 60, P, 40), { tone: "lo" }));
   out.push(L([DOME_H, DOME_H + 22].map((s) => k.sideArc(0, 0, BODY_R, nippleTop + s, P, 28)).join(""), { tone: "faint" }));
 
-  // la guía del casquillo hasta el agujero
-  if (!closed) out.push(L(k.rise([0, 0], PLATE_TOP + 12, socketZ - 2, P), { tone: "mid", dotted: true }));
   return k.figureSvg({
     width: WIDTH,
     height: HEIGHT,
-    label: closed
-      ? "Bloque inferior con el agujero de la rosca cerrado: el enchufe, más ancho que el agujero, no puede pasar por él."
-      : "Bloque inferior con un corte de 8 mm desde la pared del frente hasta el agujero: el cable entra de lado y el casquillo baja después.",
+    label: before
+      ? "Pieza única con la placa fija: la pared cerrada sobre el corte impide que el cable entre en la ranura."
+      : "Carcasa y placa suelta: el enchufe pasa por dentro de la carcasa y la placa baja con el casquillo ya montado.",
     body: out,
   });
 }
@@ -158,25 +156,25 @@ const page = `
 .head p{margin:0 0 20px;color:var(--anatomy-muted)}
 @media (max-width:820px){.pair{grid-template-columns:minmax(0,1fr)}}
 </style>
-<header class="head"><button class="theme" data-theme-toggle aria-label="Cambiar entre fondo oscuro y claro">fondo claro</button><h1>Entrada del cable: antes y después</h1>
-<p>El mismo bloque inferior de la lámpara, con el casquillo y el enchufe encima. El enchufe está dibujado a título orientativo: no se ha medido.</p></header>
+<header class="head"><button class="theme" data-theme-toggle aria-label="Cambiar entre fondo oscuro y claro">fondo claro</button><h1>Bloque inferior: antes y después</h1>
+<p>El frente de la carcasa va quitado para ver dentro. El enchufe está dibujado a título orientativo: no se ha medido.</p></header>
 <div class="pair">
 ${k.plateHtml({
   fig: "Antes",
-  title: "Agujero cerrado",
-  hint: "no pasa",
-  readout: "Ø10,3 mm",
+  title: "Una sola pieza",
+  hint: "no se puede montar",
+  readout: "pared cerrada",
   keys: [{ mark: "lit", label: "Casquillo con su cable" }],
-  caption: "La rosca baja al agujero con el cable colgando de su punta, así que el enchufe, rígido y más ancho que 10 mm, tendría que cruzar el agujero antes que ella. No hay forma de pasarlo doblando el cable (la carcasa va cortada por delante para ver dentro).",
+  caption: "El casquillo solo entra por arriba y el enchufe tiene que quedar fuera, pero la pared y el reborde cerraban el corte por encima: el cable no podía llegar a la ranura.",
   body: `<div class="iso-stage">${scene(true)}</div>`,
 })}
 ${k.plateHtml({
   fig: "Después",
-  title: "Corte de 8 mm",
-  hint: "entra de lado",
-  readout: "8 mm de ancho",
+  title: "Carcasa y placa suelta",
+  hint: "se monta fuera",
+  readout: "ranura 8 mm",
   keys: [{ mark: "lit", label: "Casquillo con su cable" }, { mark: "dotted", label: "Recorrido de bajada" }],
-  caption: "Un corte en la pared del frente, que sigue por la placa hasta el agujero (la carcasa va cortada por delante para ver dentro). El cable entra de lado con el enchufe fuera, y después baja el casquillo hasta que la rosca atraviesa el agujero. El cable queda abajo, en el corte.",
+  caption: "El casquillo se monta en la placa fuera de la lámpara, el enchufe pasa por dentro de la carcasa y la placa baja hasta su apoyo.",
   body: `<div class="iso-stage">${scene(false)}</div>`,
 })}
 </div>`;
@@ -190,5 +188,5 @@ let saved = null; try { saved = localStorage.getItem("lamp-theme"); } catch {}
 setTheme(saved || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 button.addEventListener("click", () => { const next = document.body.dataset.theme === "light" ? "dark" : "light"; setTheme(next); try { localStorage.setItem("lamp-theme", next); } catch {} });
 `;
-writeFileSync(file, k.pageHtml({ title: "Entrada del cable: antes y después", theme: "dark", body: page, script, width: 1040 }));
+writeFileSync(file, k.pageHtml({ title: "Bloque inferior: antes y después", theme: "dark", body: page, script, width: 1040 }));
 console.log("wrote", file);
