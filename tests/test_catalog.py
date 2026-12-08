@@ -66,6 +66,14 @@ def test_manifest_piece_entry(manifest):
     assert [block["color"] for block in lamp["blocks"]][1] == "#ffd166"
     assert [block["alpha"] for block in lamp["blocks"]][1] == pytest.approx(0.45)
     assert len(lamp["renders"]) == 4
+    assert len(lamp["renders_dimensioned"]) == 4
+    assert [block["name"] for block in lamp["block_renders"]] == ["bottom", "middle", "top"]
+    for block in lamp["block_renders"]:
+        assert len(block["size_mm"]) == 3
+        assert len(block["renders"]) == 4
+        assert len(block["renders_dimensioned"]) == 4
+    lotus = next(p for p in manifest["pieces"] if p["id"] == "lotus11-rear-wheel")
+    assert lotus["block_renders"] == []
 
 
 def test_site_has_glb_renders_and_frontend(site, manifest):
@@ -74,8 +82,11 @@ def test_site_has_glb_renders_and_frontend(site, manifest):
             glb = site / block["glb"]
             assert glb.is_file() and glb.stat().st_size > 1000
             assert glb.read_bytes()[:4] == b"glTF"
-        for render in piece["renders"]:
+        for render in piece["renders"] + piece["renders_dimensioned"]:
             assert (site / render).is_file()
+        for block in piece["block_renders"]:
+            for render in block["renders"] + block["renders_dimensioned"]:
+                assert (site / render).is_file()
     for name in ("index.html", "app.js", "styles.css", "manifest.json"):
         assert (site / name).is_file()
 

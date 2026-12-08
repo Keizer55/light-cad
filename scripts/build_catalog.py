@@ -33,7 +33,13 @@ from common.export import export_glb, export_to
 from common.parts import ROOT, discover_params, load_module, part_blocks, piece_ids
 from common.plate import BED_X, BED_Y, BED_Z, print_shapes
 from common.printfacts import block_facts
-from scripts.render import render
+from scripts.render import (
+    _project_all,
+    block_dimensions,
+    dimensions_from_rows,
+    render,
+    render_dimensioned,
+)
 
 WEB_SRC = ROOT / "web"
 ANATOMY_SRC = ROOT / "artifacts" / "anatomy"
@@ -156,14 +162,66 @@ def build_piece(piece: str, out: Path) -> dict:
             }
         )
 
-    renders = [path.relative_to(out).as_posix() for path in render(shape, assets)]
-
     piece_dir = PROJECTS_DIR / piece
     readme = piece_dir / "README.md"
     meta = _readme_meta(readme)
     readme_out = out / "parts" / piece / "README.md"
     if readme.is_file():
         _copy_readme(readme, readme_out)
+
+    readme_text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
+    dimensions = spec.dimensions(piece, module, shape)
+    if dimensions["error"]:
+        print(f"Aviso: {piece}: {dimensions['error']}")
+
+    projections = _project_all(shape)
+    renders = [
+        path.relative_to(out).as_posix()
+        for path in render(shape, assets, projections=projections)
+    ]
+    spec_dims = dimensions_from_rows(dimensions["rows"])
+    title = meta["title"] or piece
+    subtitle = f"{len(blocks)} piezas: {', '.join(blocks)}" if len(blocks) > 1 else ""
+    renders_dimensioned = [
+        path.relative_to(out).as_posix()
+        for path in render_dimensioned(
+            shape,
+            assets / "dimensioned",
+            dimensions=spec_dims,
+            title=title,
+            subtitle=subtitle,
+            projections=projections,
+        )
+    ]
+
+    block_renders = []
+    if len(blocks) > 1:
+        for name, block_shape in blocks.items():
+            b_proj = _project_all(block_shape)
+            b_size = block_shape.bounding_box().size
+            b_dir = assets / "blocks" / name
+            b_clean = [
+                path.relative_to(out).as_posix()
+                for path in render(block_shape, b_dir, projections=b_proj)
+            ]
+            b_dim = [
+                path.relative_to(out).as_posix()
+                for path in render_dimensioned(
+                    block_shape,
+                    b_dir / "dimensioned",
+                    dimensions=block_dimensions(block_shape, spec_dims),
+                    title=f"{title} — {name}",
+                    projections=b_proj,
+                )
+            ]
+            block_renders.append(
+                {
+                    "name": name,
+                    "size_mm": [round(b_size.X, 2), round(b_size.Y, 2), round(b_size.Z, 2)],
+                    "renders": b_clean,
+                    "renders_dimensioned": b_dim,
+                }
+            )
 
     # STL y STEP del mismo sólido que se ve en el visor, exportados aquí: los de
     # projects/<pieza>/exports/ pueden no existir o ser de una versión anterior del script.
@@ -175,11 +233,6 @@ def build_piece(piece: str, out: Path) -> dict:
         }
         for path in sorted(export_to(shape, out / "exports" / piece, piece))
     ]
-
-    readme_text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
-    dimensions = spec.dimensions(piece, module, shape)
-    if dimensions["error"]:
-        print(f"Aviso: {piece}: {dimensions['error']}")
 
     # Las mismas imágenes que _copy_readme copia (dentro de la carpeta de la pieza),
     # en el orden del README y sin repetir ninguna.
@@ -219,6 +272,8 @@ def build_piece(piece: str, out: Path) -> dict:
         "print": print_panel(piece, module, readme_text),
         "blocks": block_entries,
         "renders": renders,
+        "renders_dimensioned": renders_dimensioned,
+        "block_renders": block_renders,
         "thumbnail": renders[0] if renders else None,
         "references": references,
         "readme": (readme_out.relative_to(out).as_posix()) if readme.is_file() else None,

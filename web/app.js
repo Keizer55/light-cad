@@ -2374,21 +2374,335 @@ function buildPrints(piece, base) {
   return el("div", { class: "table-wrap" }, table);
 }
 
-function buildRenders(piece) {
-  if (!piece.renders.length) return el("div", { class: "empty" }, "Sin renders.");
+let galleryController = null;
+
+/** Crea (una sola vez) el diálogo modal de galería para recorrer vistas página a página. */
+function getGallery() {
+  if (galleryController) return galleryController;
+
+  let slides = [];
+  let current = 0;
+  let thumbButtons = [];
+
+  const titleNode = el("strong", { class: "gallery-title" });
+  const subtitleNode = el("span", { class: "gallery-sub muted" });
+  const countNode = el("span", { class: "gallery-count" });
+  const rawLink = el(
+    "a",
+    { class: "btn small", target: "_blank", rel: "noopener" },
+    "Abrir original ↗"
+  );
+  const closeBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "btn",
+      "aria-label": "Cerrar galería",
+      onclick: () => dialog.close(),
+    },
+    "✕"
+  );
+  const prevBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "btn gallery-nav",
+      "aria-label": "Vista anterior",
+      onclick: () => step(-1),
+    },
+    "‹"
+  );
+  const nextBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "btn gallery-nav",
+      "aria-label": "Vista siguiente",
+      onclick: () => step(1),
+    },
+    "›"
+  );
+  const img = el("img", { class: "gallery-img", alt: "" });
+  const thumbs = el("div", { class: "gallery-thumbs" });
+
+  const dialog = el(
+    "dialog",
+    { class: "gallery-dialog", "aria-label": "Galería de vistas" },
+    el(
+      "div",
+      { class: "gallery-shell" },
+      el(
+        "div",
+        { class: "gallery-head" },
+        el("div", { class: "gallery-meta" }, titleNode, subtitleNode),
+        el("div", { class: "gallery-actions" }, countNode, rawLink, closeBtn)
+      ),
+      el("div", { class: "gallery-stage" }, prevBtn, img, nextBtn),
+      thumbs
+    )
+  );
+
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (!slides.length) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      step(1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      go(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      go(slides.length - 1);
+    }
+  });
+  window.addEventListener("hashchange", () => {
+    if (dialog.open) dialog.close();
+  });
+  document.body.append(dialog);
+
+  function go(index) {
+    if (!slides.length) return;
+    current = ((index % slides.length) + slides.length) % slides.length;
+    const slide = slides[current];
+    img.src = slide.src;
+    img.alt = [slide.title, slide.subtitle, slide.label].filter(Boolean).join(" — ");
+    titleNode.textContent = slide.title || "";
+    subtitleNode.textContent = [slide.subtitle, slide.label].filter(Boolean).join(" · ");
+    countNode.textContent = `${current + 1} / ${slides.length}`;
+    rawLink.href = slide.src;
+    const single = slides.length <= 1;
+    prevBtn.hidden = single;
+    nextBtn.hidden = single;
+    thumbButtons.forEach((btn, idx) => {
+      const active = idx === current;
+      btn.classList.toggle("active", active);
+      if (active) {
+        btn.setAttribute("aria-current", "true");
+        btn.scrollIntoView({ block: "nearest", inline: "center" });
+      } else {
+        btn.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  function step(delta) {
+    go(current + delta);
+  }
+
+  function open(nextSlides, startIndex = 0) {
+    if (!nextSlides.length) return;
+    slides = nextSlides;
+    thumbButtons = slides.map((slide, idx) =>
+      el(
+        "button",
+        {
+          type: "button",
+          class: "gallery-thumb",
+          title: [slide.subtitle, slide.label].filter(Boolean).join(" · "),
+          onclick: () => go(idx),
+        },
+        el("img", { src: slide.src, alt: slide.thumbLabel || slide.label, loading: "lazy" }),
+        el("span", {}, slide.thumbLabel || slide.label)
+      )
+    );
+    thumbs.replaceChildren(...thumbButtons);
+    thumbs.hidden = slides.length <= 1;
+    go(startIndex);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  galleryController = { open };
+  return galleryController;
+}
+
+function openGallery(slides, startIndex = 0) {
+  getGallery().open(slides, startIndex);
+}
+
+function renderFigureGrid(slides, onOpen) {
   return el(
     "div",
-    { class: "renders" },
-    piece.renders.map((path) => {
-      const view = path.split("/").pop().replace(/\.png$/, "");
-      return el(
+    { class: "renders renders-sheet" },
+    slides.map((slide, index) =>
+      el(
         "figure",
         {},
-        el("img", { src: path, alt: `Vista ${view}`, loading: "lazy" }),
-        el("figcaption", {}, VIEW_NAMES[view] || view)
-      );
-    })
+        el(
+          "a",
+          {
+            href: slide.src,
+            target: "_blank",
+            rel: "noopener",
+            onclick: (event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.button !== 0
+              ) {
+                return;
+              }
+              event.preventDefault();
+              onOpen(index);
+            },
+          },
+          el("img", {
+            src: slide.src,
+            alt: `${slide.title}: vista ${slide.label}`,
+            loading: "lazy",
+          })
+        ),
+        el("figcaption", {}, slide.label)
+      )
+    )
   );
+}
+
+function makeRenderSlides(paths, title, subtitle, blockName = "") {
+  return paths.map((path) => {
+    const view = path.split("/").pop().replace(/\.png$/, "");
+    const label = VIEW_NAMES[view] || view;
+    return {
+      src: path,
+      title,
+      subtitle,
+      label,
+      thumbLabel: blockName ? `${blockName} · ${label}` : label,
+    };
+  });
+}
+
+function buildRenders(piece) {
+  const clean = piece.renders || [];
+  const dimensioned = piece.renders_dimensioned || [];
+  const blocks = piece.block_renders || [];
+  if (!clean.length && !dimensioned.length) {
+    return el("div", { class: "empty" }, "Sin renders.");
+  }
+
+  let mode = dimensioned.length ? "dimensioned" : "clean";
+  let scope = "assembly";
+
+  const toolbar = el("div", { class: "illo-bar renders-bar" });
+  const content = el("div", {});
+
+  function makeSwitcher(options, getValue, setValue) {
+    const group = el("div", { class: "subtabs" });
+    const buttons = options.map(([key, label]) => {
+      const btn = el(
+        "button",
+        {
+          type: "button",
+          class: getValue() === key ? "active" : "",
+          "aria-pressed": String(getValue() === key),
+          onclick: () => {
+            if (getValue() === key) return;
+            setValue(key);
+            syncButtons();
+            renderContent();
+          },
+        },
+        label
+      );
+      return [key, btn];
+    });
+
+    function syncButtons() {
+      const active = getValue();
+      for (const [key, btn] of buttons) {
+        const isOn = key === active;
+        btn.classList.toggle("active", isOn);
+        btn.setAttribute("aria-pressed", String(isOn));
+      }
+    }
+
+    group.append(...buttons.map(([, btn]) => btn));
+    return group;
+  }
+
+  if (dimensioned.length && clean.length) {
+    toolbar.append(
+      makeSwitcher(
+        [
+          ["dimensioned", "Con cotas"],
+          ["clean", "Limpios"],
+        ],
+        () => mode,
+        (value) => {
+          mode = value;
+        }
+      )
+    );
+  }
+
+  if (blocks.length > 1) {
+    toolbar.append(
+      makeSwitcher(
+        [
+          ["assembly", "Conjunto"],
+          ["blocks", `Por piezas (${blocks.length})`],
+        ],
+        () => scope,
+        (value) => {
+          scope = value;
+        }
+      )
+    );
+  }
+
+  function renderContent() {
+    if (scope === "blocks" && blocks.length > 1) {
+      const intro = el(
+        "p",
+        { class: "muted small" },
+        `${blocks.length} piezas impresas por separado. Haz clic en una vista para abrir la galería y recorrer todas las piezas.`
+      );
+      const allSlides = [];
+      const sections = blocks.map((block) => {
+        const paths =
+          mode === "dimensioned" && block.renders_dimensioned?.length
+            ? block.renders_dimensioned
+            : block.renders || [];
+        const dims = Array.isArray(block.size_mm)
+          ? `${block.size_mm.map((v) => fmtNumber(v)).join(" × ")} mm`
+          : "";
+        const heading = dims ? `${block.name} — ${dims}` : block.name;
+        const offset = allSlides.length;
+        const slides = makeRenderSlides(paths, piece.title, heading, block.name);
+        allSlides.push(...slides);
+        return el(
+          "section",
+          { class: "render-block" },
+          el("h3", {}, heading),
+          renderFigureGrid(slides, (idx) => openGallery(allSlides, offset + idx))
+        );
+      });
+      content.replaceChildren(intro, ...sections);
+      return;
+    }
+    const paths = mode === "dimensioned" && dimensioned.length ? dimensioned : clean;
+    const modeLabel = mode === "dimensioned" && dimensioned.length ? "Con cotas" : "Limpios";
+    const slides = makeRenderSlides(paths, piece.title, modeLabel);
+    const hint = el(
+      "p",
+      { class: "muted small" },
+      "Haz clic en una vista para abrir la galería (flechas ← → para pasar de página)."
+    );
+    content.replaceChildren(
+      hint,
+      renderFigureGrid(slides, (idx) => openGallery(slides, idx))
+    );
+  }
+
+  renderContent();
+  return toolbar.children.length ? el("div", {}, toolbar, content) : content;
 }
 
 /** Imágenes que el README de la pieza enlaza (bocetos y fotos), en su propia pestaña. */
