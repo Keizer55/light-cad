@@ -112,6 +112,7 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 
 | Para | Comando |
 | --- | --- |
+| Instalar o actualizar todo (venv, paquetes, pre-commit, catálogo, acceso directo) | `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` |
 | Generar una pieza | `.\.venv\Scripts\python.exe projects\<pieza>\<script>.py` |
 | Ver una pieza (4 vistas PNG) | `.\.venv\Scripts\python.exe scripts\render.py <pieza>` |
 | Catálogo web (sitio estático) | `.\.venv\Scripts\python.exe scripts\build_catalog.py` |
