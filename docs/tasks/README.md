@@ -40,3 +40,5 @@ scope and supplies real data and measurements.
 | T03 Read and check 3D reference models (STL, STEP) | OpenCode (MiMo) | done |
 | T04 «Nueva pieza»: attach 3D models | OpenCode (MiMo), plus a 422 message fix by Claude | done |
 | T05 See a reference model: 4 views and its size | Sonnet (`implementer`) | done |
+| T06 One-command setup and a launcher that never fails silently | Sonnet (`implementer`) | done |
+| T07 README: a quickstart first, the reference in docs/ | Sonnet (`implementer`) | done |
