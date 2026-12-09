@@ -1,7 +1,8 @@
 # Documentation
 
 Start here. Each document answers a question; the right-hand column says when it is the one to
-open. `CLAUDE.md`, in the root, covers the same for an agent, compressed.
+open. `AGENTS.md` (and `CLAUDE.md` for Claude Code), in the root, cover the same for an agent,
+compressed.
 
 ## Start here
 

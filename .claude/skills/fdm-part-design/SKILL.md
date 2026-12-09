@@ -52,8 +52,8 @@ Follow this workflow whenever creating or modifying a printable part in `project
 ## 4. Verification Checklist Before Asking for a Print
 
 1. **Critical-measures test**: create `tests/test_<part_underscored>.py` asserting every critical
-   dimension with `common/measure.py` (`size`, `extent`, `thickness`, `thickness_segment`, `gap`,
-   `gap_segment`, `outline`, `holes`, `hole_at`, `Hole.diameter_segment`, `Segment.trimmed`).
+   dimension with `common/measure.py` (`size`, `thickness`, `gap`, `thickness_segment`, `gap_segment`,
+   `outline`, `holes`, `hole_at`, `Hole.diameter_segment`, `Segment.trimmed`).
 2. **Catalog dimensions (`spec_measures.py`)**: when critical measures have concrete 3D
    locations, add `projects/<part>/spec_measures.py` returning `measure.Segment`s keyed by exact
    README row names so the catalog draws dimensions on the 3D model.
@@ -62,5 +62,6 @@ Follow this workflow whenever creating or modifying a printable part in `project
 4. **Inspect renders**: run `.\.venv\Scripts\python.exe scripts\render.py <part>` and read all 4
    PNGs in `artifacts/renders/<part>/` (dashed lines show hidden edges and confirm through-holes).
 5. **Check print facts**: run `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` to review
-   bed contact, overhangs, thin walls, and holes before `/print-setup <part>`.
+   bed contact, overhangs, thin walls, and holes before running the `print-setup` workflow
+   (`/print-setup <part>` in Claude Code).
 6. **Log iterations**: record every AI fix in the part README's "AI iterations" table.

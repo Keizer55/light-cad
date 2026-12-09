@@ -72,40 +72,42 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | Rotate one part in 3D in the browser | `.\.venv\Scripts\python.exe scripts\view.py <part>` |
 | See a part's blocks apart (exploded view) | `.\.venv\Scripts\python.exe scripts\view.py <part> --explode` |
 | Stop the viewer | `.\.venv\Scripts\python.exe scripts\view.py --stop` |
-| Render a part to 4 PNG (what Claude looks at) | `.\.venv\Scripts\python.exe scripts\render.py <part>` |
+| Render a part to 4 PNG (what the agent looks at) | `.\.venv\Scripts\python.exe scripts\render.py <part>` |
 | Export STL and STEP | `.\.venv\Scripts\python.exe projects\<part>\part.py` |
 | Put parts on the A1 plate as a 3MF and open it in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [<part> ...] --open` |
 | Slice with Bambu Studio's command line and see time and grams | `.\.venv\Scripts\python.exe scripts\slice.py <part> [<part> ...]` |
 | Send a sliced file to the A1 (dry run; `--go` prints, `--status` only reads) | `.\.venv\Scripts\python.exe scripts\send.py <file>.gcode.3mf` |
 | Check the setup in one report | `.\.venv\Scripts\python.exe scripts\doctor.py [--printer]` |
 | Geometry facts for printing (overhangs, bed contact, holes, thin walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
-| Claude finishes the spec of a draft made with the catalog's New part form, then models it | `/new-piece <part>` (in Claude Code) |
-| Claude proposes how to print a part / diagnoses a printed part | `/print-setup <part>` · `/print-issue <part> <what happened>` (in Claude Code) |
+| Agent finishes the spec of a draft made with the catalog's New part form, then models it | `new-piece` skill (`.agents/skills/new-piece/SKILL.md`, or `/new-piece <part>` in Claude Code) |
+| Agent proposes how to print a part / diagnoses a printed part | `print-setup` · `print-issue` skills (`.agents/skills/`, or `/print-setup` · `/print-issue` in Claude Code) |
 | Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 
 ## Architecture
 
 ```
+.agents/             cross-agent CAD & workflow skills (build123d, fdm-part-design, new-piece, print-setup, print-issue)
+.claude/             Claude Code commands, mirrored CAD skills, .env hook, launch config
 common/              shared utilities
   export.py          export to STEP, STL and GLB (export_all, export_glb)
   tolerances.py      FDM print tolerances: clearances, holes, minimum walls
   parts.py           loads a part's build() from projects/ (load_part)
-  measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and Claude
+  measure.py         exact measurements of a solid (size, thickness, gap, holes) for tests and the agent
   label.py           embossed labels for calibration pieces
   spec.py            parses part READMEs (critical measures, print log, issues, reference images)
   newpiece.py        validates and writes «Nueva pieza» drafts from the catalog
   refmodel.py        reads and sanitizes STL/STEP reference models attached to drafts
   plate.py           blocks in print orientation, laid out on the A1 bed, written as 3MF
   bambu.py           finds and opens Bambu Studio, flattens presets, slices, reads its report
-  printfacts.py      geometry facts of each block as printed, for /print-setup and /print-issue
+  printfacts.py      geometry facts of each block as printed, for print-setup and print-issue
   printer.py         the A1 over LAN: MQTT and FTPS with a pinned certificate, the print payload
 projects/            one folder per part
   _template/         template: spec README + part.py
   calibration-*/     phase 2 test pieces (holes, clearance, walls) and the axle-hole plate
   lamp-truncated-triangle/
 scripts/
-  render.py          4 PNG views of a part, so Claude can see it
+  render.py          4 PNG views of a part, so the agent can see it
   model_views.py     4 PNG views and dimensions of a reference STL/STEP model
   view.py            live browser 3D viewer for a part (ocp_viewer)
   viewer_server.py   the viewer server, restricted to its own origin and to localhost

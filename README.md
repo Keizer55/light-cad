@@ -17,8 +17,11 @@
 ## Quickstart
 
 You need Windows with PowerShell, Git, Python 3.11 to 3.14 with the `py` launcher (3.15 does not
-work: build123d 0.13 stops at 3.14) and [Claude Code](https://claude.com/claude-code), which is
-how parts get designed. Bambu Studio is optional: only to slice and print.
+work: build123d 0.13 stops at 3.14), and an AI coding agent with image support — e.g.
+[Claude Code](https://claude.com/claude-code), [Antigravity](https://antigravity.google/), or
+[OpenAI Codex](https://openai.com/codex/) (developed primarily with Claude Code; ships standard
+`AGENTS.md` and `.agents/skills/` for other agents). Bambu Studio is optional: only to slice and
+print.
 
 ```powershell
 git clone https://github.com/Keizer55/light-cad.git
@@ -35,10 +38,21 @@ shortcut and runs `doctor.py`. It is safe to run again; flags: `-Shortcut`, `-No
 
 1. Double-click **Light CAD** (the shortcut).
 2. The catalog opens at `http://127.0.0.1:3940`. Click «Nueva pieza», fill the form and add a sketch.
-3. Open Claude Code in the repo folder.
-4. Paste the `/new-piece <part>` command the catalog shows.
+3. Open your AI coding agent (Claude Code, Antigravity, Codex, etc.) in the repo folder.
+4. Paste the prompt the catalog shows (`Follow the new-piece skill for projects/<part>/` or `/new-piece <part>` in Claude Code).
 
 Manual install, macOS/Linux and troubleshooting: [docs/setup.md](docs/setup.md).
+
+### Supported AI agents
+
+All project rules (`AGENTS.md`) and CAD/workflow skills (`.agents/skills/`) follow the open
+agent-skills convention, alongside `.claude/` wrappers so Claude Code keeps its slash commands:
+
+| Workflow | Claude Code | OpenAI Codex | Antigravity |
+| --- | --- | --- | --- |
+| Complete a catalog draft and model it | `/new-piece <part>` | `$new-piece <part>` | Auto-discovered `new-piece` skill |
+| Propose print orientation & slicer settings | `/print-setup <part>` | `$print-setup <part>` | Auto-discovered `print-setup` skill |
+| Diagnose a printed-part issue | `/print-issue <part> <symptom>` | `$print-issue <part> <symptom>` | Auto-discovered `print-issue` skill |
 
 ---
 
@@ -47,12 +61,12 @@ Manual install, macOS/Linux and troubleshooting: [docs/setup.md](docs/setup.md).
 Designing simple parts in Fusion 360 is slow for what they are: a box, a bracket, an adapter.
 Written as code, dimensions are named parameters, print tolerances come from a single file, and
 a part is readjusted by changing a number. And code is exactly what an LLM writes well: the goal
-is to describe the part in a spec, let Claude write the script, look at it, print it and measure
+is to describe the part in a spec, let the agent write the script, look at it, print it and measure
 whether it fits. The repo holds the parts and also the evidence of how well that workflow works.
 
 ## How we work
 
-You bring the idea, the dimensions and the calipers. Claude writes the model, checks it and
+You bring the idea, the dimensions and the calipers. The agent writes the model, checks it and
 fixes it. **A part is done when it is printed and measured, not when the model looks right.**
 
 ### Where everything goes
@@ -67,7 +81,7 @@ drawing, the dimensions) is in git; whatever is *generated* from it (STL, render
 | Spec: function, critical dimensions, fits | `projects/<part>/README.md` | yes |
 | Script with the parameters and `build()` | `projects/<part>/part.py` | yes |
 | STL (slicer) and STEP (other CAD) | `projects/<part>/exports/` | no |
-| Renders Claude looks at (4 PNG) | `artifacts/renders/<part>/` | no |
+| Renders the agent looks at (4 PNG) | `artifacts/renders/<part>/` | no |
 | Web catalog site | `artifacts/web/` | no |
 | Caliper measurements of the printed part | "Prints" table in the part README | yes |
 | Fixes made with AI | "AI iterations" table in the part README | yes |
@@ -79,20 +93,19 @@ drawing, the dimensions) is in git; whatever is *generated* from it (STL, render
 fill in a form (name, what it is for, material, critical measures, and images by picking,
 dropping or pasting them) and it saves the draft in `projects/<part>/` with the images renamed
 (`boceto.jpg`, `referencia-2.jpg`...), re-encoded without metadata (GPS included) and shrunk to
-2400 px and about 2 MB. It then shows `/new-piece <part>` to paste into Claude Code. Or, by hand: for
-Claude to read one, just drag the drawing into the chat (or paste it) and say
-what it is. For it to also stay in the repo, copy it yourself into the part folder with that
-name (`boceto.jpg`) and give Claude the path: what you paste in the chat cannot always be
-written to a file. If it is larger than ~2 MB, shrink it first: images live in git and a part
-drawing does not need more.
+2400 px and about 2 MB. It then shows a prompt to paste into your AI agent (`new-piece` skill or
+`/new-piece <part>` in Claude Code). Or, by hand: for the agent to read one, just drag the drawing
+into the chat (or paste it) and say what it is. For it to also stay in the repo, copy it yourself
+into the part folder with that name (`boceto.jpg`) and give the agent the path: what you paste in
+the chat cannot always be written to a file. If it is larger than ~2 MB, shrink it first: images
+live in git and a part drawing does not need more.
 
 ### The workflow, step by step
 
 #### 1. Say what you want, ideally with a drawing
 
-**Yes, you can upload a drawing.** Claude reads images: a hand sketch on paper, a photo of the
-object it has to fit, or a screenshot from another program. A drawing helps much more if it
-has:
+**Yes, you can upload a drawing.** Your agent reads images: a hand sketch on paper, a photo of the
+object it has to fit, or a screenshot from another program. A drawing helps much more if it has:
 
 - **Dimensions in mm** for what matters. Mark the ones that must come out exact (circle them,
   for example): those become the critical dimensions.
@@ -102,21 +115,21 @@ has:
 - **A reference object** in the photo (a ruler) if there are no dimensions, although then it
   only gives proportions.
 
-Whatever the drawing is missing, Claude asks. It does not make up critical dimensions.
+Whatever the drawing is missing, the agent asks. It does not make up critical dimensions.
 
-#### 2. Claude drafts the spec and you confirm it
+#### 2. The agent drafts the spec and you confirm it
 
-If you used the catalog form, `/new-piece <part>` starts from that draft: Claude reads the README
-and every image, asks for the critical measures that are missing (it does not estimate them),
-writes the specification and **waits for your OK** before it models anything. Otherwise Claude
+If you used the catalog form, the `new-piece` workflow starts from that draft: the agent reads the
+README and every image, asks for the critical measures that are missing (it does not estimate them),
+writes the specification and **waits for your OK** before it models anything. Otherwise the agent
 copies `projects/_template/` to `projects/<part>/` and fills in the `README.md` from the
 drawing: function, critical-dimensions table with tolerances, fits and how to print it.
 **Review it before modelling starts**: it is what gets measured with the calipers later, so
 anything not in it does not get checked. The drawing stays in the folder as a reference.
 
-#### 3. Claude models, looks and corrects itself
+#### 3. The agent models, looks and corrects itself
 
-Claude writes the script (`part.py`) with the parameters at the top and then, without you
+The agent writes the script (`part.py`) with the parameters at the top and then, without you
 opening anything:
 
 1. `pytest -k <part>`: checks the model is a valid solid.
@@ -131,7 +144,7 @@ table of the part README.
 
 #### 4. You review it and decide to print
 
-Claude shows you the renders and the dimensions. To rotate it in 3D, open it in the
+The agent shows you the renders and the dimensions. To rotate it in 3D, open it in the
 [viewer](docs/reference.md#3d-viewer--a-live-look-at-one-part) with `scripts\view.py <part>`, or browse it in
 the [catalog](docs/reference.md#web-catalog--browse-parts-renders-illustrations-and-docs).
 
@@ -147,7 +160,7 @@ Leaves the STL (for the slicer) and the STEP (to open in any CAD) in `projects\<
 
 #### 6. Measure with calipers and close
 
-Measure the critical dimensions on the printed part and give Claude the numbers. It logs them
+Measure the critical dimensions on the printed part and give the agent the numbers. It logs them
 in the "Prints" table of the part README and fixes the model if something does not fit.
 The part is done when it meets all its critical dimensions.
 
@@ -170,10 +183,10 @@ and the repo layout: [docs/reference.md](docs/reference.md).
 
 Three optional steps: `scripts\plate.py` puts the parts on the A1 bed as a 3MF,
 `scripts\slice.py` slices it with Bambu Studio's command line and reports time and grams, and
-`scripts\send.py` sends it to the printer (a dry run unless you add `--go`). In Claude Code,
-`/print-setup <part>` proposes orientation, supports and slicer settings, and
-`/print-issue <part> <what happened>` diagnoses a printed part. Details:
-[docs/printing.md](docs/printing.md).
+`scripts\send.py` sends it to the printer (a dry run unless you add `--go`). With your agent,
+the `print-setup` skill (`/print-setup <part>` in Claude Code) proposes orientation, supports and
+slicer settings, and `print-issue` (`/print-issue <part> <what happened>`) diagnoses a printed part.
+Details: [docs/printing.md](docs/printing.md).
 
 ## Documentation
 

@@ -39,7 +39,7 @@
 | Parts | [GarryBGoode/py_gearworks](https://github.com/GarryBGoode/py_gearworks) | Apache-2.0 | Involute spur and helical gear generator with backlash returning `build123d` solids |
 | Parts | [Ruudjhuu/gridfinity_build123d](https://github.com/Ruudjhuu/gridfinity_build123d) | MIT | Native Gridfinity baseplates and bins in `build123d` |
 | LLM skills & docs | [gumyr/build123d (llms.txt)](https://build123d.readthedocs.io/llms.txt) | Apache-2.0 | Official `llms.txt` and `llms-full.txt` maintained per `build123d` release; source of truth alongside our local `scripts/sync_build123d_skill.py` |
-| LLM skills & docs | [earthtojake/text-to-cad](https://github.com/earthtojake/text-to-cad), [cyberchitta/cad-khana](https://github.com/cyberchitta/cad-khana), [rawwerks/VibeCAD](https://github.com/rawwerks/VibeCAD) | MIT · Apache-2.0 · MIT | `build123d` agent skills, assembly/printability checks and CAD recipes. Tied to their own CLIs/servers (`cadgen`, custom DSL), so do not install raw over `CLAUDE.md`; read periodically for patterns to adopt into our own skills |
+| LLM skills & docs | [earthtojake/text-to-cad](https://github.com/earthtojake/text-to-cad), [cyberchitta/cad-khana](https://github.com/cyberchitta/cad-khana), [rawwerks/VibeCAD](https://github.com/rawwerks/VibeCAD) | MIT · Apache-2.0 · MIT | `build123d` agent skills, assembly/printability checks and CAD recipes. Tied to their own CLIs/servers (`cadgen`, custom DSL), so do not install raw over `AGENTS.md` / `CLAUDE.md`; read periodically for patterns to adopt into our own skills |
 | Print library & slicer workflow | [xiao-villamor/PrintStash](https://github.com/xiao-villamor/PrintStash) | ELv2 | Concepts only (never copy code into this MIT repo): slicer-settings diff between good/failed runs, browser G-code layer preview, post-print log capture, and filament cost estimation |
 | List | [hypery11/awesome-bambu-lab](https://github.com/hypery11/awesome-bambu-lab) | CC0 | ~290 Bambu tools; where to look for new ones |
 | List | [phillipthelen/awesome-build123d](https://github.com/phillipthelen/awesome-build123d) | — | Curated index of `build123d` libraries, viewers and tools |
@@ -79,8 +79,8 @@ What to check:
    `scripts/sync_build123d_skill.py` after bumping `requirements.txt`).
 2. Upstream CAD skills (`pzfreo/build123d-mcp` `llms.md`/skills, `earthtojake/text-to-cad`
    `skills/cad/SKILL.md`, `cyberchitta/cad-khana` `SKILL.md`, `rawwerks/VibeCAD`) for better
-   geometric selection, repair, or DFM recipes to selectively port into `.claude/skills/build123d/`
-   or `.claude/skills/fdm-part-design/`.
+   geometric selection, repair, or DFM recipes to selectively port into `.agents/skills/build123d/`
+   or `.agents/skills/fdm-part-design/` (and sync `.claude/skills/`).
 3. FDM component repos (`x0pherl/b3dkit`, `build123d/bd_warehouse`, `kevmasajedi/123DScrew`) for
    reusable joint patterns.
 4. Run `/security-review` before adopting any external dependency or script.

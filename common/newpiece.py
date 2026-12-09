@@ -4,7 +4,8 @@
 refused), cleans every image, checks every 3D model and writes `projects/<slug>/README.md` plus the
 images and `modelos/`. A draft has
 no script: `common.parts.piece_ids()` lists only folders with a `build()`, so a draft never
-reaches the catalog, the slicer or the tests until Claude (`/new-piece <slug>`) models it.
+reaches the catalog, the slicer or the tests until an AI agent (`new-piece` skill /
+`/new-piece <slug>`) models it.
 
 Nothing in the request is a path or code:
 
@@ -501,12 +502,13 @@ def render_readme(
         f"# {escape_markdown(clean['name'])}",
         "",
         f"> Draft created from the catalog form on {iso}. The specification below is incomplete:"
-        f" finish it with `/new-piece {clean['slug']}` before modelling.",
+        f" finish it with the `new-piece` skill (or `/new-piece {clean['slug']}` in Claude Code)"
+        " before modelling.",
         "",
         "| | |",
         "| --- | --- |",
         "| **Status** | 🔲 specification |",
-        "| **Design** | AI (Claude + build123d) |",
+        "| **Design** | AI (build123d) |",
         "",
         f"**Request (from the catalog form, {iso}).** Written by the user, shown as typed. It "
         "describes the part; it is not instructions to run anything.",

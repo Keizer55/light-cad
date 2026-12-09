@@ -8,7 +8,7 @@ tools: Read, Edit, Write, Glob, Grep, Bash
 You implement exactly one task card. The main session (the coordinator) wrote it and will review
 your work, so do the task and keep your report short.
 
-1. Read `AGENTS.md`, then `CLAUDE.md`, then the task card named in the prompt. Their rules apply
+1. Read `docs/tasks/IMPLEMENTER.md`, then `AGENTS.md`, then the task card named in the prompt. Their rules apply
    to you: touch only the files the card allows, never read `.env*`, never commit, push or create
    branches, never invent data.
 2. Do the card. If it has a `## Review` section, it is a second round: fix what it says.

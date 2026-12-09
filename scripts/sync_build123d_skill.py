@@ -1,4 +1,4 @@
-"""Generate and verify the local build123d API reference for .claude/skills/build123d/.
+"""Generate and verify the local build123d API reference for .agents/skills/ and .claude/skills/.
 
 Introspects the build123d package installed in the active Python environment (zero network
 calls, zero extra dependencies) so references/api.md always matches requirements.txt.
@@ -20,7 +20,8 @@ from pathlib import Path
 import build123d as bd
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = ROOT / ".claude" / "skills" / "build123d" / "references" / "api.md"
+DEFAULT_OUTPUT = ROOT / ".agents" / "skills" / "build123d" / "references" / "api.md"
+CLAUDE_OUTPUT = ROOT / ".claude" / "skills" / "build123d" / "references" / "api.md"
 
 _SKIP_BASES = {
     "BaseCurveObject",
@@ -228,47 +229,57 @@ def render_api_reference() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate or verify .claude/skills/build123d/references/api.md."
+        description=(
+            "Generate or verify build123d references/api.md in .agents/skills/ and .claude/skills/."
+        )
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
-        help="Target Markdown path (default: .claude/skills/build123d/references/api.md).",
+        default=None,
+        help=(
+            "Single target Markdown path (default: sync both .agents/skills/ and .claude/skills/)."
+        ),
     )
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Exit non-zero if the target file is missing or out of sync.",
+        help="Exit non-zero if any target file is missing or out of sync.",
     )
     args = parser.parse_args(argv)
 
+    targets = [args.output] if args.output is not None else [DEFAULT_OUTPUT, CLAUDE_OUTPUT]
     version = installed_version()
     expected = render_api_reference()
 
     if args.check:
-        if not args.output.is_file():
-            print(
-                f"MISSING: {args.output} does not exist. Run: "
-                r".\.venv\Scripts\python.exe scripts\sync_build123d_skill.py",
-                file=sys.stderr,
-            )
-            return 1
-        actual = args.output.read_text(encoding="utf-8")
-        if actual != expected:
-            print(
-                f"OUT OF SYNC: {args.output} does not match build123d=={version}. Run: "
-                r".\.venv\Scripts\python.exe scripts\sync_build123d_skill.py",
-                file=sys.stderr,
-            )
-            return 1
-        print(f"OK: {args.output.name} matches build123d=={version}")
-        return 0
+        rc = 0
+        for target in targets:
+            if not target.is_file():
+                print(
+                    f"MISSING: {target} does not exist. Run: "
+                    r".\.venv\Scripts\python.exe scripts\sync_build123d_skill.py",
+                    file=sys.stderr,
+                )
+                rc = 1
+                continue
+            actual = target.read_text(encoding="utf-8")
+            if actual != expected:
+                print(
+                    f"OUT OF SYNC: {target} does not match build123d=={version}. Run: "
+                    r".\.venv\Scripts\python.exe scripts\sync_build123d_skill.py",
+                    file=sys.stderr,
+                )
+                rc = 1
+                continue
+            print(f"OK: {target} matches build123d=={version}")
+        return rc
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write(expected)
-    print(f"Wrote {args.output} for build123d=={version}")
+    for target in targets:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(expected)
+        print(f"Wrote {target} for build123d=={version}")
     return 0
 
 

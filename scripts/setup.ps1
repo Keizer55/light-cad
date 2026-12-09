@@ -131,6 +131,6 @@ Step "Checking the installation"
 Write-Host ""
 Write-Host "Setup finished. Next steps:" -ForegroundColor Green
 Write-Host "  1. Double-click Light CAD (or run .\scripts\catalog.ps1) to open the catalog."
-Write-Host "  2. Open Claude Code in this folder."
-Write-Host "  3. Use 'Nueva pieza' in the catalog, then run /new-piece <part> in Claude Code."
+Write-Host "  2. Open your AI coding agent (Claude Code, Antigravity, Codex, etc.) in this folder."
+Write-Host "  3. Use 'Nueva pieza' in the catalog, then paste the prompt it shows into your agent."
 exit 0

@@ -1,9 +1,9 @@
-# --- Secretos: nunca en git. La plantilla documentada sí. ---
+# --- Secrets: never in git. The documented template is tracked. ---
 .env
 .env.*
 !.env.example
 
-# --- Salida cruda de mediciones, renders y auditorías (se reproduce con el harness) ---
+# --- Raw measurement, render, and audit outputs (reproduced with the harness) ---
 artifacts/
 
 # --- Python ---
@@ -15,14 +15,14 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
-# --- Exportaciones generadas (se conserva la carpeta con .gitkeep) ---
+# --- Generated exports (keep folder with .gitkeep) ---
 **/exports/*
 !**/exports/.gitkeep
 
-# --- Modelos 3D de referencia de un borrador «Nueva pieza»: pueden ser de terceros y pesar mucho ---
+# --- Reference 3D models from a «Nueva pieza» draft: may be third-party and large ---
 projects/*/modelos/
 
-# --- Archivos binarios de otros CAD y del laminador ---
+# --- Binary files from other CAD tools and slicers ---
 *.f3d
 *.f3z
 *.FCStd
@@ -36,34 +36,34 @@ projects/*/modelos/
 *.gcode
 *.bgcode
 
-# --- Visor ocp-vscode ---
+# --- ocp-vscode viewer ---
 .ocpvscode
 
-# --- Editores ---
+# --- Editors ---
 .vscode/*
 !.vscode/extensions.json
 .idea/
 *.swp
 *~
 
-# --- Sistema ---
+# --- OS ---
 Thumbs.db
 desktop.ini
 .DS_Store
 $RECYCLE.BIN/
 
-# --- Claude: lo local de cada máquina ---
-# Skills de terceros: 27 MB de ejemplos y tests. Se restauran desde skills-lock.json
-# con `npx skills experimental_install`.
+# --- Claude: machine-local files ---
+# Third-party skills: 27 MB of examples and tests. Restored from skills-lock.json
+# with `npx skills experimental_install`.
 .claude/skills/anatomy/
 .claude/settings.local.json
 .claude/worktrees/
 light-cad.code-workspace
 
-# --- Huella del certificado de la impresora (scripts/send.py); estado local, como known_hosts ---
+# --- Printer certificate fingerprint (scripts/send.py); local state, like known_hosts ---
 printer/known_printer.json
 
-# --- Piezas que no son públicas (decisión 2026-12-09): siguen en disco, no en git ---
+# --- Non-public parts (decision 2026-12-09): stay on disk, not in git ---
 projects/lotus11-rear-wheel/
 projects/lamp-fit-sample/
 tests/test_lotus11_rear_wheel.py

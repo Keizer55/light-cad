@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Status** | 🔲 specification · 🚧 modelling · 🖨️ printed · ✅ in use |
-| **Design** | AI (Claude + build123d) · by hand |
+| **Design** | AI (build123d) · by hand |
 | **Script** | [`part.py`](part.py) |
 
 ## Sketch
@@ -46,13 +46,13 @@ for, not assumed.
 
 #### Slicer settings
 
-Proposed with `/print-setup <part>` and confirmed by the user. A value that is a default or a
+Proposed with `print-setup` (`/print-setup <part>` in Claude Code) and confirmed by the user. A value that is a default or a
 guess says so in "why". [`print.json`](print.json) holds the same values for `scripts/slice.py`;
 keep both in step, and keep the orientation equal to `PRINT_ROTATIONS` in the script.
 
 | Setting | Value | Why | Source |
 | --- | --- | --- | --- |
-| | | | `/print-setup YYYY-MM-DD` · `user` |
+| | | | `print-setup YYYY-MM-DD` · `user` |
 
 ## Prints
 
@@ -64,8 +64,9 @@ keep both in step, and keep the orientation equal to `PRINT_ROTATIONS` in the sc
 
 Problems found on the printed part. One row per symptom; the cause layer is **a** design,
 **b** orientation or slicer, **c** material or printer state, **d** tolerance not yet
-calibrated (see [`docs/print-issues.md`](../../docs/print-issues.md)). Filled with
-`/print-issue <part>`. Change one thing per reprint, and fill in the result after measuring.
+calibrated (see [`docs/print-issues.md`](../../docs/print-issues.md)). Filled with the
+`print-issue` workflow (`/print-issue <part>` in Claude Code). Change one thing per reprint, and
+fill in the result after measuring.
 
 | Date | Print | Symptom | Measured | Cause (a–d) | Fix tried | Result |
 | --- | --- | --- | --- | --- | --- | --- |

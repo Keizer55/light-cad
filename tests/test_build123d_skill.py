@@ -1,4 +1,4 @@
-"""Verify .claude/skills/ CAD skills and keep references/api.md synced with build123d."""
+"""Verify .agents/skills/, .claude/skills/ mirrors, .claude/commands/ wrappers, and api.md."""
 
 import importlib.util
 from pathlib import Path
@@ -8,8 +8,15 @@ import pytest
 bd = pytest.importorskip("build123d")
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS_DIR = ROOT / ".claude" / "skills"
-API_REFERENCE = SKILLS_DIR / "build123d" / "references" / "api.md"
+AGENTS_SKILLS_DIR = ROOT / ".agents" / "skills"
+CLAUDE_SKILLS_DIR = ROOT / ".claude" / "skills"
+CLAUDE_COMMANDS_DIR = ROOT / ".claude" / "commands"
+AGENTS_API_REFERENCE = AGENTS_SKILLS_DIR / "build123d" / "references" / "api.md"
+CLAUDE_API_REFERENCE = CLAUDE_SKILLS_DIR / "build123d" / "references" / "api.md"
+
+ALL_SKILLS = ("build123d", "fdm-part-design", "new-piece", "print-setup", "print-issue")
+CAD_SKILLS = ("build123d", "fdm-part-design")
+WORKFLOW_COMMANDS = ("new-piece", "print-setup", "print-issue")
 
 
 def load_sync_module():
@@ -22,26 +29,46 @@ def load_sync_module():
     return module
 
 
-@pytest.mark.parametrize("skill_name", ["build123d", "fdm-part-design"])
-def test_skill_files_have_frontmatter(skill_name):
-    skill_file = SKILLS_DIR / skill_name / "SKILL.md"
-    assert skill_file.is_file(), f"missing skill file: {skill_file}"
-    text = skill_file.read_text(encoding="utf-8")
-    assert text.startswith("---\n"), f"{skill_file} must start with YAML frontmatter"
+def _assert_frontmatter(md_path: Path, expected_keys: dict[str, str] | None = None):
+    assert md_path.is_file(), f"missing file: {md_path}"
+    text = md_path.read_text(encoding="utf-8")
+    assert text.startswith("---\n"), f"{md_path} must start with YAML frontmatter"
     parts = text.split("---\n", 2)
-    assert len(parts) == 3, f"{skill_file} has unclosed YAML frontmatter"
+    assert len(parts) == 3, f"{md_path} has unclosed YAML frontmatter"
     frontmatter = parts[1]
-    assert f"name: {skill_name}" in frontmatter
     assert "description:" in frontmatter
+    for key, value in (expected_keys or {}).items():
+        assert f"{key}: {value}" in frontmatter
+    return text
 
 
-def test_api_reference_matches_installed_build123d():
+@pytest.mark.parametrize("skill_name", ALL_SKILLS)
+def test_canonical_skills_have_frontmatter(skill_name):
+    _assert_frontmatter(AGENTS_SKILLS_DIR / skill_name / "SKILL.md", {"name": skill_name})
+
+
+@pytest.mark.parametrize("skill_name", CAD_SKILLS)
+def test_claude_cad_skills_mirror_canonical(skill_name):
+    canonical = (AGENTS_SKILLS_DIR / skill_name / "SKILL.md").read_text(encoding="utf-8")
+    claude_copy = (CLAUDE_SKILLS_DIR / skill_name / "SKILL.md").read_text(encoding="utf-8")
+    assert claude_copy == canonical
+
+
+@pytest.mark.parametrize("command_name", WORKFLOW_COMMANDS)
+def test_claude_commands_wrap_canonical_skills(command_name):
+    cmd_path = CLAUDE_COMMANDS_DIR / f"{command_name}.md"
+    text = _assert_frontmatter(cmd_path)
+    assert f".agents/skills/{command_name}/SKILL.md" in text
+
+
+@pytest.mark.parametrize("api_reference", [AGENTS_API_REFERENCE, CLAUDE_API_REFERENCE])
+def test_api_reference_matches_installed_build123d(api_reference):
     sync = load_sync_module()
-    assert API_REFERENCE.is_file(), (
-        f"missing {API_REFERENCE}; run .\\.venv\\Scripts\\python.exe "
+    assert api_reference.is_file(), (
+        f"missing {api_reference}; run .\\.venv\\Scripts\\python.exe "
         "scripts\\sync_build123d_skill.py"
     )
-    actual = API_REFERENCE.read_text(encoding="utf-8")
+    actual = api_reference.read_text(encoding="utf-8")
     expected = sync.render_api_reference()
     assert f"build123d=={bd.__version__}" in actual
     assert actual == expected, (

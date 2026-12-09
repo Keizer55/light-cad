@@ -1688,7 +1688,7 @@ function buildPrintSettings(settings) {
     return el(
       "p",
       { class: "muted small" },
-      "Sin ajustes propios: se lamina con el perfil base. Propónlos con /print-setup en Claude Code."
+      "Sin ajustes propios: se lamina con el perfil base. Propónlos con la skill print-setup (/print-setup en Claude Code)."
     );
   }
   if (settings.error) {
@@ -1714,7 +1714,7 @@ function buildPrintIssues(issues) {
     return el(
       "p",
       { class: "muted small" },
-      "Ninguno registrado. Si una impresión sale mal: /print-issue en Claude Code."
+      "Ninguno registrado. Si una impresión sale mal, usa la skill print-issue (/print-issue en Claude Code)."
     );
   }
   return compactTable(issues.columns, issues.rows.map((row) => issues.columns.map((_, i) => PLAIN(row[i]))));
@@ -3002,8 +3002,8 @@ async function copyText(text) {
 /**
  * Formulario «Nueva pieza»: nombre, para qué sirve, material, medidas críticas e imágenes. El
  * servidor local (POST /api/new-piece) escribe projects/<slug>/README.md con las imágenes limpias;
- * Claude lo completa después con `/new-piece <slug>`. Si la petición falla, el formulario se queda
- * como estaba.
+ * el agente IA lo completa después con la skill `new-piece` (`/new-piece <slug>` en Claude Code).
+ * Si la petición falla, el formulario se queda como estaba.
  */
 function pageNewPiece() {
   setActiveNav("pieces");
@@ -3391,7 +3391,7 @@ function pageNewPiece() {
       "fieldset",
       { class: "nm-fieldset" },
       el("legend", {}, "Medidas críticas (opcional)"),
-      el("p", { class: "muted small" }, "Las que tienen que salir exactas porque encajan con otra cosa. Lo que no sepas, déjalo vacío: Claude te lo preguntará, no lo inventa."),
+      el("p", { class: "muted small" }, "Las que tienen que salir exactas porque encajan con otra cosa. Lo que no sepas, déjalo vacío: el agente te lo preguntará, no lo inventa."),
       measureList,
       el("button", { class: "btn", type: "button", onclick: () => addMeasure(true) }, "Añadir medida")
     ),
@@ -3480,9 +3480,16 @@ function pageNewPiece() {
   });
 
   function showSaved(data) {
+    const agentPrompt = `Follow the new-piece skill for ${data.folder}/`;
     const copyStatus = el("p", { class: "params-status muted", role: "status" });
-    const copy = el("button", { class: "btn primary", type: "button" }, "Copiar prompt");
-    copy.addEventListener("click", async () => {
+    const copyAgent = el("button", { class: "btn primary", type: "button" }, "Copiar prompt");
+    copyAgent.addEventListener("click", async () => {
+      const done = await copyText(agentPrompt);
+      copyStatus.className = `params-status ${done ? "ok" : "error"}`;
+      copyStatus.textContent = done ? "Copiado. Pégalo en tu agente IA." : "No se pudo copiar: selecciona el texto y cópialo a mano.";
+    });
+    const copyClaude = el("button", { class: "btn", type: "button" }, "Copiar comando");
+    copyClaude.addEventListener("click", async () => {
       const done = await copyText(data.prompt);
       copyStatus.className = `params-status ${done ? "ok" : "error"}`;
       copyStatus.textContent = done ? "Copiado. Pégalo en Claude Code." : "No se pudo copiar: selecciona el texto y cópialo a mano.";
@@ -3507,8 +3514,11 @@ function pageNewPiece() {
           el("code", {}, `${data.folder}/`),
           `: ${summary}. Todavía no es una pieza del catálogo: no tiene script.`
         ),
-        el("p", {}, "Siguiente paso: pega esto en Claude Code, en este repositorio. Leerá el borrador, te preguntará lo que falte y esperará tu visto bueno antes de modelar."),
-        el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, data.prompt), copy),
+        el("p", {}, "Siguiente paso: pega el prompt en tu agente IA (Antigravity, Codex, Claude Code…), en este repositorio. Leerá el borrador, te preguntará lo que falte y esperará tu visto bueno antes de modelar."),
+        el("p", { class: "muted small" }, "Antigravity, Codex u otro agente:"),
+        el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, agentPrompt), copyAgent),
+        el("p", { class: "muted small" }, "Claude Code:"),
+        el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, data.prompt), copyClaude),
         copyStatus,
         el(
           "div",
@@ -3527,7 +3537,7 @@ function pageNewPiece() {
     el(
       "p",
       { class: "lead" },
-      "Cuenta qué necesitas y adjunta un boceto o fotos. Se guarda un borrador en projects/ y Claude lo termina de especificar contigo antes de modelar."
+      "Cuenta qué necesitas y adjunta un boceto o fotos. Se guarda un borrador en projects/ y tu agente IA lo termina de especificar contigo antes de modelar."
     ),
     form
   );

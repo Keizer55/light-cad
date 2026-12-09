@@ -47,20 +47,23 @@ access code is sent. The AMS is not supported yet: load the filament the slice e
 .\.venv\Scripts\python.exe scripts\send.py artifacts\slices\calibration.gcode.3mf --trust-new-cert --go # first real print
 ```
 
-## Claude proposes the print, and diagnoses what went wrong
+## AI-assisted print setup and troubleshooting
 
-Two Claude Code commands, run in this repo:
+Two reusable workflows (skills in `.agents/skills/` for Antigravity and Codex; `/print-setup` and
+`/print-issue` slash commands in Claude Code):
 
-- **`/print-setup <part>`**: Claude reads the part's spec, `docs/printer.md` and the geometry
-  facts of each block as printed (`scripts\print_facts.py <part>`: bed contact, overhangs, holes,
-  thin walls, tip ratio) and proposes orientation, supports and slicer settings, each with its
-  reason. Nothing is written until you confirm; then they go to the README's "Slicer settings"
-  table and to `projects\<part>\print.json`, which `slice.py` applies.
-- **`/print-issue <part> <what happened>`**: report a problem with a printed part (it does not
-  fit, warped, strings, a hole came out small…), with a photo and your caliper numbers. Claude
-  separates the likely cause (design, orientation or slicer, material or printer, a tolerance
-  not yet calibrated), proposes one fix at a time and logs it in the part's "Print issues";
-  lessons that apply to other parts go to [print-issues.md](print-issues.md). It uses a
+- **`print-setup <part>`** (`/print-setup <part>`): the agent reads the part's spec,
+  `docs/printer.md` and the geometry facts of each block as printed
+  (`scripts\print_facts.py <part>`: bed contact, overhangs, holes, thin walls, tip ratio) and
+  proposes orientation, supports and slicer settings, each with its reason. Nothing is written
+  until you confirm; then they go to the README's "Slicer settings" table and to
+  `projects\<part>\print.json`, which `slice.py` applies.
+- **`print-issue <part> <what happened>`** (`/print-issue <part> <what happened>`): report a
+  problem with a printed part (it does not fit, warped, strings, a hole came out small…), with a
+  photo and your caliper numbers. The agent separates the likely cause (design, orientation or
+  slicer, material or printer, a tolerance not yet calibrated), proposes one fix at a time and
+  logs it in the part's "Print issues"; lessons that apply to other parts go to
+  [print-issues.md](print-issues.md). It uses a
   [troubleshooting guide](references/fdm-troubleshooting/ATTRIBUTION.md) (CC BY 4.0).
 
 Other open-source projects that solve similar needs, and what we took from them:

@@ -16,7 +16,7 @@ scope and supplies real data and measurements.
    - **OpenCode**, from the repo root (permissions from `opencode.json`, never `--auto`):
 
      ```
-     mkdir -p artifacts/opencode && opencode run -m opencode-go/mimo-v2.6-flash --dir . "Read AGENTS.md and do docs/tasks/TNN-name.md" > artifacts/opencode/TNN.log 2>&1
+     mkdir -p artifacts/opencode && opencode run -m opencode-go/mimo-v2.6-flash --dir . "Read docs/tasks/IMPLEMENTER.md and do docs/tasks/TNN-name.md" > artifacts/opencode/TNN.log 2>&1
      ```
 
    - **Sonnet**: the `implementer` subagent with `Do docs/tasks/TNN-name.md`.

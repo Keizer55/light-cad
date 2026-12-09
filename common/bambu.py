@@ -344,7 +344,7 @@ def load_overrides(path: Path) -> dict | None:
 
         {
           "proposed": "2026-12-02",
-          "by": "Claude, /print-setup",
+          "by": "AI (print-setup)",
           "material": "PLA",
           "process": {"layer_height": "0.12", "wall_loops": "4", "brim_type": "outer_only"},
           "notes": {"layer_height": "pins are 2 mm wide: finer layers keep their profile"}

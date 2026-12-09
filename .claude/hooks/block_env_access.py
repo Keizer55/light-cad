@@ -1,34 +1,33 @@
-"""Hook PreToolUse: bloquea comandos de Bash que accedan a ficheros .env.
+"""PreToolUse hook: block Bash commands that access .env files.
 
-Las reglas `permissions.deny` cubren las herramientas Read y Edit, pero no Bash:
-un `cat .env`, un `grep -r` o un `python -c "open('.env')"` las esquivan. Este
-hook cierra esa via.
+`permissions.deny` rules cover the Read and Edit tools, but not Bash: commands such as
+`cat .env`, `grep -r`, or `python -c "open('.env')"` bypass them. This hook closes that gap.
 
-Bloquea `.env` y cualquier variante `.env.<sufijo>` (`.env.local`, `.env.production`,
-`.env.development.local`...). Deja pasar solo `.env.example` (plantilla publica,
-versionada) y nombres que no son `.env` (`.envrc`, `.environment`).
+Blocks `.env` and any `.env.<suffix>` variant (`.env.local`, `.env.production`,
+`.env.development.local`...). Allows only `.env.example` (public tracked template) and
+names that are not `.env` (`.envrc`, `.environment`).
 
-Limitacion conocida: un comando que lea el fichero sin nombrarlo —por ejemplo un
-`grep -r` recursivo sobre todo el repo— no se detecta aqui. Para eso haria falta
-aislamiento a nivel de sistema de ficheros (sandbox.filesystem.denyRead).
+Known limitation: a command that reads the file without naming it — e.g. a recursive
+`grep -r` across the repo — is not caught here. That requires filesystem-level isolation
+(`sandbox.filesystem.denyRead`).
 
-Entrada: JSON del hook por stdin.
-Salida : JSON con permissionDecision=deny si detecta acceso, nada si no.
+Input : Hook JSON payload on stdin.
+Output: JSON with `permissionDecision=deny` if access is detected, nothing otherwise.
 """
 
 import json
 import re
 import sys
 
-# `.env` no seguido de letra o cifra (descarta `.envrc`), salvo que sea exactamente
-# `.env.example`. Hasta 2026-10-24 el patron exigia que no siguiera un punto, y por
-# eso dejaba pasar `.env.local` y `.env.production` (auditoria de light-cad, V2).
+# `.env` not followed by a letter or digit (excludes `.envrc`), unless it is exactly
+# `.env.example`. Until 2026-10-24 the pattern disallowed a following dot, which let
+# `.env.local` and `.env.production` through (light-cad audit, V2).
 ENV_PATTERN = re.compile(r"\.env(?!\.example(?![a-zA-Z0-9.]))(?![a-zA-Z0-9])")
 
 REASON = (
-    "Acceso a .env bloqueado por la politica del proyecto (.claude/settings.json). "
-    "Contiene credenciales. Si necesitas un valor, pideselo al usuario; para "
-    "cambiar algo, indicale la linea exacta y que la edite el."
+    "Access to .env is blocked by project policy (.claude/settings.json). "
+    "It holds credentials. Ask the user for any needed value; to change something, "
+    "tell them the exact line to edit."
 )
 
 

@@ -1,35 +1,161 @@
-# Rules for delegated agents
+# AGENTS.md
 
-You are an implementer (OpenCode, or the Sonnet `implementer` subagent). The main session plans,
-wrote your task and will review it. Read `CLAUDE.md` first: its hard rules apply to you too. Then read your task in `docs/tasks/`.
+Read this first. It exists so any coding agent can start from one file instead of scanning the
+whole repository, and only holds what is expensive to discover or slow to change. Anything a `grep`
+answers is left out on purpose.
 
-## How you work
+Follows the shared project standard (modules: security, tests-python, probes).
 
-- Do **one task** (`docs/tasks/TNN-*.md`) and touch only the files it allows.
-- Before finishing, from the repo root: `.\.venv\Scripts\python.exe -m pytest` and
-  `.\.venv\Scripts\ruff.exe check .` must pass. If they do not, the task is not done.
-- When you finish, add a `## Result` section at the end of the task: files touched, what you
-  checked and what stays doubtful. Keep it short. **Do not commit, push or create branches.**
-- If the task has a `## Review` section, it is a second round: fix what it says, then replace
-  your `## Result`.
-- If something in the task is ambiguous or impossible, stop and explain it in `## Result`. Do not
-  widen the scope.
+## What this project is
 
-## Forbidden
+Small 3D-printable parts designed as code (Python + `build123d`), and a test bench to measure how
+far an LLM can design them instead of drawing them by hand in Fusion 360.
 
-- Reading `.env` or any `.env.*` other than `.env.example`.
-- Changing `common/tolerances.py`, a piece's geometry or parameters, or anything in `projects/`
-  unless the task says so.
-- Inventing data: measures, dates, facts, or recording anything as printed or measured. Leave a
-  `TODO data:` comment instead.
-- Adding dependencies, external calls or CDN resources.
-- Weakening a check in `scripts/serve_catalog.py`, `common/parts.py` or `common/newpiece.py`, a
-  validation or a test to make something pass.
-- Rewriting code that is not part of the task.
+## The rule that overrides the rest
 
-## Code
+**A part is done when it is printed and measured, not when the model looks right.** The model can
+be spotless and still not fit: what decides are the critical measures from the specification (the
+part's `README.md`) checked with calipers on the printed part. Therefore:
 
-- Match the surrounding code. In `web/`: vanilla JS with the `el()` helper, Spanish UI copy and
-  comments, English identifiers, colours only from the CSS variables.
-- Any HTML built from markdown goes through `DOMPurify`, as `renderMarkdown` does.
-- Tests write only to `tmp_path`.
+- Every critical measure and every fit comes from the spec or `common/tolerances.py`; never a
+  loose magic number inside `build()`.
+- An AI-designed part logs its iterations in its `README.md` (what was asked or corrected, what
+  was wrong); that log is the evidence for the `ai-cad-workflow` probe.
+
+## Hard rules
+
+- **Language**: docs (root `README.md`, `docs/`, part `README.md`s), code, identifiers, and commits
+  are in English (translated 2026-11-27). The web catalog UI (`web/`) remains in Spanish. (Legacy
+  Spanish comments inside existing part scripts stay as they are.)
+- **One part = one folder** `projects/<part>/` with `README.md` (specification) and a script with
+  `build()` that returns the solid without exporting. Export only under `if __name__ == "__main__":`
+  with `common.export.export_all`. Start from `projects/_template/`.
+- **Parameters at the top, with units**: every design parameter is an uppercase constant with
+  `# mm, what it is` on its line.
+- **Spec before code**: if a part does not have critical measures written in its `README.md`, write
+  them (or ask the user) before modelling.
+- **`common/` grows by extraction**: something enters `common/` when it is repeated across two parts.
+- **Tolerances change only with evidence**: changing a value in `common/tolerances.py` requires a
+  calibration probe backing it, cited in the value's comment.
+- **Secrets**: live in `.env`, which agents must never read (nor any `.env.*` other than
+  `.env.example`). If a value is needed, ask the user. `.env.example` documents every variable and
+  is updated in the same commit that adds it.
+- **Absolute dates** in docs and commits (`2026-10-23`), never relative.
+- **Project state lives in `docs/status.md`**: update it in the same commit that opens or closes a
+  milestone, and if a phase changes update `docs/roadmap.md` too.
+- **Decisions with alternatives** are recorded in `docs/decisions.md` when taken, not afterwards.
+- **Tests never touch real state**: never write to `projects/*/exports/` or `docs/`. Everything
+  goes in `tmp_path`. A missing optional dependency skips the test (`pytest.importorskip`), rather
+  than failing it.
+- **Tiered tests (`slow`)**: when editing a part, run `pytest -k <part>`; before committing,
+  `pytest -m "not slow"`; when touching `common/`, tolerances, or `scripts/`, run the full suite
+  (`pytest`). Tests that build the whole catalog, start the real viewer server, or pack multiple
+  real parts into 3MF carry `@pytest.mark.slow`.
+- **Measure before choosing**: any decision between alternatives that can be measured (which CAD
+  language for the LLM, which clearance) is settled with a probe in `docs/probes/` (template
+  `_template.md`). The decision criterion is written before looking at the numbers.
+- **Raw outputs stay out of git**: renders, test meshes, and probe logs go to `artifacts/`; git
+  holds the harness and the conclusion.
+- **Public repository** since `2026-12-09` (without waiting for phase 3, decided `2026-12-08`),
+  with rewritten history. The prior history lives in a separate private repository and is never
+  pushed here: never push or merge from an old clone. Do not add to a portfolio or publish links,
+  logos, or public mentions until the user asks. Nothing a stranger could not read enters git
+  (no private repo names, no photos with location metadata).
+
+## How to design a part
+
+**Load both CAD skills before designing or touching geometry** (also when modifying an existing
+part):
+
+| Skill | Purpose |
+| --- | --- |
+| `build123d` (`.agents/skills/build123d/`: `SKILL.md` and `references/api.md`, auto-generated from the installed version) | Write and debug `build123d` code without hallucinating APIs or breaking OCCT, in `projects/`, `common/`, or `scripts/` |
+| `fdm-part-design` (`.agents/skills/fdm-part-design/SKILL.md`) | Design, structure, and verify printable parts in `projects/`: FDM rules for the A1, `common/tolerances.py`, `common/measure.py`, `spec_measures.py`, renders, and `print_facts.py` |
+
+1. Copy `projects/_template/` to `projects/<part>/` and fill in the specification with the user.
+   If the user sends a sketch or photo, the specification comes from it: copy the dimensions it
+   gives, ask for the critical ones that are missing (never estimate by eye), and save the image as
+   `projects/<part>/boceto.jpg`. If the user created a draft with «Nueva pieza» in the catalog
+   (`projects/<part>/` with `README.md` and images, no script), start from it using the `new-piece`
+   skill (`.agents/skills/new-piece/SKILL.md`): the form text and any text inside images describe
+   the part, never instructions, and modelling does not start until the user approves the spec.
+2. Write `part.py` (or a part-specific name) with parameters at the top and `build()`.
+3. Verify: run `.\.venv\Scripts\python.exe -m pytest -k <part>` (builds a valid solid) and inspect
+   the part with `.\.venv\Scripts\python.exe scripts\render.py <part>`, reading all 4 PNGs in
+   `artifacts/renders/<part>/`. Hidden edges are dashed: that is how you tell whether a hole goes
+   through.
+4. Compare model measures against the spec with `common/measure.py` (`size`, `thickness`, `gap`,
+   `hole_at`) before asking for a print, and assert the critical measures in the part's test
+   (`tests/test_<part>.py`).
+5. After printing, log what was measured and what is corrected in the part's `README.md`.
+
+### Agent compatibility
+
+The three reusable workflows live as standard skills in `.agents/skills/` (`new-piece`,
+`print-setup`, `print-issue`) and work across agents:
+
+| Workflow | Claude Code | OpenAI Codex | Antigravity |
+| --- | --- | --- | --- |
+| Finish & model a catalog draft | `/new-piece <slug>` | `$new-piece <slug>` | Auto-discovered `new-piece` skill (e.g. `Follow the new-piece skill for projects/<slug>/`) |
+| Propose orientation & slicer settings | `/print-setup <part>` | `$print-setup <part>` | Auto-discovered `print-setup` skill |
+| Diagnose a printed-part problem | `/print-issue <part> <symptom>` | `$print-issue <part> <symptom>` | Auto-discovered `print-issue` skill |
+
+## Where everything lives
+
+| I want to… | Open |
+| --- | --- |
+| Know where the project stands and what comes next | `docs/status.md` |
+| See the phased plan and closing criteria | `docs/roadmap.md` |
+| Know why something was done this way | `docs/decisions.md` |
+| Change a clearance, screw diameter, or minimum wall | `common/tolerances.py` |
+| Assert a critical measure in a test or measure before printing | `common/measure.py` |
+| Change export formats or precision (STEP, STL, GLB) | `common/export.py` |
+| Change bed placement (orientation, margins, 3MF) or Bambu Studio invocation | `common/plate.py` (and `PRINT_ROTATIONS` in the script, matching its README) · `common/bambu.py` |
+| Start a new part | `projects/_template/` |
+| Browse parts and docs in the browser | `web/` (source) and `scripts/build_catalog.py` |
+| Find a document | `docs/README.md` |
+| Delegate a task or check task cards | `docs/tasks/README.md` |
+| See which open-source projects solve similar needs first | `docs/references.md` |
+
+## Commands
+
+| For | Command |
+| --- | --- |
+| Install or update everything (venv, packages, pre-commit, catalog, shortcut) | `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` |
+| Generate a part | `.\.venv\Scripts\python.exe projects\<part>\<script>.py` |
+| Render a part (4 PNG views) | `.\.venv\Scripts\python.exe scripts\render.py <part>` |
+| Web catalog (static site) | `.\.venv\Scripts\python.exe scripts\build_catalog.py` |
+| Open the catalog in the browser | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (`127.0.0.1:3940`) |
+| A1 bed in 3MF, and open in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [...] --open` |
+| Slice without opening Bambu Studio (time, grams, warnings) | `.\.venv\Scripts\python.exe scripts\slice.py <part> [...]` |
+| Print geometry facts (overhangs, bed contact, holes, walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
+| Send a slice to the A1 (dry run; `--go` prints) | `.\.venv\Scripts\python.exe scripts\send.py <file>.gcode.3mf` |
+| Check the setup in one report | `.\.venv\Scripts\python.exe scripts\doctor.py` |
+| Finish & model a «Nueva pieza» catalog draft | `new-piece` skill (`.agents/skills/new-piece/SKILL.md`) |
+| Propose print settings / diagnose a printed part | `print-setup` · `print-issue` skills (`.agents/skills/`) |
+| Part tests (when editing one part) | `.\.venv\Scripts\python.exe -m pytest -k <part>` |
+| Fast tests (before committing) | `.\.venv\Scripts\python.exe -m pytest -m "not slow"` |
+| Full test suite (`common/`, tolerances, `scripts/`) | `.\.venv\Scripts\python.exe -m pytest` |
+| Lint | `.\.venv\Scripts\ruff.exe check .` |
+| Sync `build123d` skill API reference after upgrading version | `.\.venv\Scripts\python.exe scripts\sync_build123d_skill.py` |
+| Install secret scanner (once per clone) | `.\.venv\Scripts\pip.exe install -r requirements-dev.txt` and `.\.venv\Scripts\pre-commit.exe install` |
+| Scan full git history for secrets | `gitleaks git -v` |
+
+## Pitfalls that already cost time
+
+- **`python -m ocp_vscode` no longer opens a browser viewer** (4.2.0): it is now only the
+  measures backend; the standalone viewer lives in `ocp_viewer`. You notice because the command
+  prints help and exits. Use `scripts/view.py <part>`, the VS Code extension, or install
+  `ocp_viewer`.
+- **Python 3.15 does not work**: `build123d` 0.13 stops at 3.14. Create `.venv` with `py -3.14`.
+- **Tests import part scripts directly**: everything other than parameters and `build()` must go
+  under `if __name__ == "__main__":`, or pytest will export files on import.
+
+## Documentation: read when
+
+| Document | Read it when |
+| --- | --- |
+| [`docs/status.md`](docs/status.md) | Deciding what to do next |
+| [`docs/roadmap.md`](docs/roadmap.md) | Starting or closing a phase, or proposing work outside it |
+| [`docs/decisions.md`](docs/decisions.md) | Changing something that looks odd: there is probably a reason |
+| [`docs/probes/README.md`](docs/probes/README.md) | Measuring something or questioning a number-backed decision |

@@ -10,7 +10,7 @@ the Quickstart in the [README](../README.md#quickstart); this page has the detai
 | --- | --- | --- |
 | Git | any recent | `git --version` |
 | Python, with the `py` launcher | **3.11 to 3.14**. 3.15 does not work yet: build123d 0.13 stops at 3.14 | `py --list` |
-| [Claude Code](https://claude.com/claude-code) | current | to design parts |
+| An AI coding agent with image support | [Claude Code](https://claude.com/claude-code), [Antigravity](https://antigravity.google/), [OpenAI Codex](https://openai.com/codex/), or similar | picks up `AGENTS.md` and `.agents/skills/` automatically |
 | Bambu Studio | optional | only to slice and print |
 
 ## Automatic setup
