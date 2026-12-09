@@ -1,6 +1,7 @@
 """Carga de las piezas de projects/ para los scripts de scripts/."""
 
 import ast
+import functools
 import importlib.util
 import math
 from dataclasses import dataclass, field
@@ -237,6 +238,37 @@ def validate_request(piece: object, values: object) -> tuple[str, dict[str, floa
 def load_part(piece: str, script: str | None = None) -> Shape:
     """Construye la pieza de projects/<piece>/ llamando al build() de su script."""
     return load_module(piece, script).build()
+
+
+def cache_builders(module: ModuleType) -> ModuleType:
+    """Cache zero-argument `blocks`, `assembly`, and `build` calls on a freshly loaded module.
+
+    One-shot pipelines (`build_catalog`, `regenerate`) query `part_blocks`, `build`,
+    `print_shapes`, and `spec.dimensions` on the same module; caching avoids rebuilding the
+    same OCCT solids three or four times per piece.
+    """
+    for name in ("blocks", "assembly", "build"):
+        fn = getattr(module, name, None)
+        if not callable(fn):
+            continue
+
+        def _wrap(orig):
+            sentinel = object()
+            cached = sentinel
+
+            @functools.wraps(orig)
+            def wrapper(*args, **kwargs):
+                nonlocal cached
+                if args or kwargs:
+                    return orig(*args, **kwargs)
+                if cached is sentinel:
+                    cached = orig()
+                return dict(cached) if isinstance(cached, dict) else cached
+
+            return wrapper
+
+        setattr(module, name, _wrap(fn))
+    return module
 
 
 def part_blocks(module: ModuleType) -> tuple[dict[str, Shape], dict[str, str], dict[str, float]]:

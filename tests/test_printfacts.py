@@ -16,7 +16,7 @@ pytest.importorskip("numpy")
 
 from build123d import Align, Box, Cylinder, Face, Pos, Rot, Solid, Wire  # noqa: E402
 
-from common.parts import ROOT, load_module  # noqa: E402
+from common.parts import ROOT, cache_builders, load_module  # noqa: E402
 from common.plate import print_blocks  # noqa: E402
 from common.printfacts import (  # noqa: E402
     MIN_CONTACT_RATIO,
@@ -189,7 +189,7 @@ def test_calibration_walls_end_to_end():
 
 
 def test_print_shapes_match_plate_print_blocks():
-    module = load_module(LAMP)
+    module = cache_builders(load_module(LAMP))
     mine, theirs = print_shapes(module, LAMP), print_blocks(module, LAMP)
     assert mine.keys() == theirs.keys()
     for name in mine:
@@ -220,7 +220,7 @@ def test_script_prints_markdown_and_rejects_unknown_pieces():
     )
     assert unknown.returncode == 2 and "unknown piece" in unknown.stderr
     ok = subprocess.run(
-        [sys.executable, script, "calibration-walls", "--json"],
+        [sys.executable, script, "calibration-fit", "--json"],
         capture_output=True,
         text=True,
         check=False,

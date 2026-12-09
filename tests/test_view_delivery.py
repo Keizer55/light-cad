@@ -63,6 +63,7 @@ def viewer(tmp_path):
         process.wait(timeout=10)
 
 
+@pytest.mark.slow
 def test_model_goes_to_the_new_tab_not_a_stale_one(viewer, monkeypatch):
     port, log = viewer
     view = load_view()

@@ -1,8 +1,10 @@
-"""Utilidades de common/: tolerancias y exportación."""
+"""Utilidades de common/: tolerancias, exportación y caché de constructores."""
+
+import types
 
 import pytest
 
-from common import tolerances
+from common import parts, tolerances
 
 
 def test_hole_diameter_adds_oversize():
@@ -28,3 +30,30 @@ def test_export_all_writes_step_and_stl(tmp_path):
 
     assert [p.name for p in paths] == ["cube.step", "cube.stl"]
     assert all(p.parent == tmp_path / "exports" and p.stat().st_size > 0 for p in paths)
+
+
+def test_cache_builders_runs_once_and_protects_dict():
+    calls = {"blocks": 0, "build": 0}
+
+    def make_blocks():
+        calls["blocks"] += 1
+        return {"a": 1}
+
+    def make_build(scale=1):
+        calls["build"] += 1
+        return 10 * scale
+
+    module = types.SimpleNamespace(blocks=make_blocks, build=make_build)
+    parts.cache_builders(module)
+
+    first = module.blocks()
+    first["a"] = 99
+    assert module.blocks() == {"a": 1}
+    assert calls["blocks"] == 1
+
+    assert module.build() == 10
+    assert module.build() == 10
+    assert calls["build"] == 1
+
+    assert module.build(2) == 20
+    assert calls["build"] == 2

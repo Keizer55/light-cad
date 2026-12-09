@@ -13,3 +13,6 @@
 *.3mf binary
 *.png binary
 *.jpg binary
+
+# Vendored libraries: keep them out of the language stats
+web/vendor/** linguist-vendored

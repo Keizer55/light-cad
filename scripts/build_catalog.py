@@ -17,9 +17,11 @@ Solo escribe en la carpeta de salida; para los tests eso es un tmp_path.
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -30,7 +32,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import spec
 from common.bambu import load_overrides
 from common.export import export_glb, export_to
-from common.parts import ROOT, discover_params, load_module, part_blocks, piece_ids
+from common.parts import (
+    ROOT,
+    cache_builders,
+    discover_params,
+    load_module,
+    part_blocks,
+    piece_ids,
+)
 from common.plate import BED_X, BED_Y, BED_Z, print_shapes
 from common.printfacts import block_facts
 from scripts.render import (
@@ -142,7 +151,7 @@ def print_panel(piece: str, module, readme_text: str, piece_dir: Path = PROJECTS
 
 def build_piece(piece: str, out: Path) -> dict:
     """GLB por bloque, renders y README de una pieza; devuelve su entrada del manifiesto."""
-    module = load_module(piece)
+    module = cache_builders(load_module(piece))
     if not hasattr(module, "build"):
         raise SystemExit(f"{piece} no define build()")
 
@@ -341,7 +350,7 @@ def build_docs(out: Path) -> list[dict]:
     return entries
 
 
-def build_catalog(out: Path, piece: str | None = None) -> Path:
+def build_catalog(out: Path, piece: str | None = None, workers: int | None = None) -> dict:
     """Construye el catálogo completo en `out` y devuelve su manifiesto."""
     if not WEB_SRC.is_dir():
         raise SystemExit(f"Falta la fuente del front-end: {WEB_SRC}")
@@ -349,7 +358,19 @@ def build_catalog(out: Path, piece: str | None = None) -> Path:
     shutil.copytree(WEB_SRC, out, dirs_exist_ok=True)
 
     wanted = [piece] if piece else piece_ids()
-    entries = [build_piece(name, out) for name in wanted]
+    max_workers = (
+        workers if workers is not None else min(len(wanted), os.cpu_count() or 1, 6)
+    )
+    if len(wanted) > 1 and max_workers > 1:
+        # Import via package path so Windows `spawn` can pickle the worker even when
+        # build_catalog.py was loaded as __main__ or via importlib spec_from_file_location.
+        from scripts.build_catalog import build_piece as worker_build_piece
+
+        with ProcessPoolExecutor(max_workers=max_workers) as pool:
+            futures = [pool.submit(worker_build_piece, name, out) for name in wanted]
+            entries = [future.result() for future in futures]
+    else:
+        entries = [build_piece(name, out) for name in wanted]
     anatomy = build_anatomy(out)
     docs = build_docs(out)
 
@@ -374,9 +395,15 @@ def main():
         help="carpeta de salida (por defecto artifacts/web/)",
     )
     parser.add_argument("--piece", help="construir solo esa pieza de projects/")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="procesos en paralelo (por defecto automático; 1 = en serie)",
+    )
     args = parser.parse_args()
 
-    manifest = build_catalog(args.out.resolve(), args.piece)
+    manifest = build_catalog(args.out.resolve(), args.piece, workers=args.workers)
     for entry in manifest["pieces"]:
         print(f"Pieza: {entry['id']} ({len(entry['blocks'])} bloques)")
     print(

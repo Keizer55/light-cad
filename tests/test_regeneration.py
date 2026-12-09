@@ -20,9 +20,9 @@ from common.parts import (  # noqa: E402
     _params_from_source,
     discover_params,
     load_module,
-    piece_ids,
     validate_request,
 )
+from tests.pieces import public_piece_ids  # noqa: E402
 
 PIECE = "calibration-fit"
 
@@ -78,7 +78,7 @@ def test_parameters_are_discovered_from_the_piece_script():
 
 
 def test_every_piece_with_a_script_has_parameters():
-    for piece in piece_ids():
+    for piece in public_piece_ids():
         assert discover_params(piece), piece
 
 
@@ -425,7 +425,7 @@ def test_print_log_empty_and_filled():
     assert spec.print_log("# No tables here") is None
 
 
-@pytest.mark.parametrize("piece", piece_ids())
+@pytest.mark.parametrize("piece", public_piece_ids())
 def test_modelled_measures_match_readme_rows_and_do_not_fail(piece, built):
     path = ROOT / "projects" / piece / "README.md"
     if not path.is_file():

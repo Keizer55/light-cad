@@ -67,6 +67,8 @@ def print_blocks(module: ModuleType, piece: str) -> dict[str, Shape]:
 def _on_bed(shape: Shape) -> Shape:
     """`shape` moved so its bounding box starts at the origin (resting on z = 0)."""
     box = shape.bounding_box()
+    if max(abs(box.min.X), abs(box.min.Y), abs(box.min.Z)) <= 1e-12:
+        return shape
     return bake_location(Pos(-box.min.X, -box.min.Y, -box.min.Z) * shape)
 
 
@@ -78,19 +80,19 @@ def layout(blocks: dict[str, Shape]) -> list[list[Placed]]:
     """
     usable_x = BED_X - 2 * PLATE_MARGIN
     usable_y = BED_Y - 2 * PLATE_MARGIN
-    for name, shape in blocks.items():
-        size = shape.bounding_box().size
+    sizes = {name: shape.bounding_box().size for name, shape in blocks.items()}
+    for name, size in sizes.items():
         if size.X > usable_x or size.Y > usable_y or size.Z > BED_Z:
             raise ValueError(
                 f"{name} ({size.X:.0f} × {size.Y:.0f} × {size.Z:.0f} mm) does not fit the bed "
                 f"({usable_x:.0f} × {usable_y:.0f} usable, {BED_Z:.0f} high)"
             )
 
-    order = sorted(blocks, key=lambda name: -blocks[name].bounding_box().size.Y)
+    order = sorted(blocks, key=lambda name: -sizes[name].Y)
     plates: list[list[tuple[str, float, float]]] = [[]]
     x = y = row_depth = 0.0
     for name in order:
-        size = blocks[name].bounding_box().size
+        size = sizes[name]
         if x and x + size.X > usable_x:  # next row
             x, y, row_depth = 0.0, y + row_depth + PLATE_GAP, 0.0
         if y + size.Y > usable_y:  # next plate
@@ -102,8 +104,8 @@ def layout(blocks: dict[str, Shape]) -> list[list[Placed]]:
 
     result = []
     for plate in plates:
-        width = max(px + blocks[name].bounding_box().size.X for name, px, _ in plate)
-        depth = max(py + blocks[name].bounding_box().size.Y for name, _, py in plate)
+        width = max(px + sizes[name].X for name, px, _ in plate)
+        depth = max(py + sizes[name].Y for name, _, py in plate)
         dx, dy = (BED_X - width) / 2, (BED_Y - depth) / 2
         result.append(
             [

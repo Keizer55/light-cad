@@ -18,9 +18,9 @@ def load_render():
     return module
 
 
-def test_render_a_piece(tmp_path):
+def test_render_a_piece(tmp_path, built):
     render = load_render()
-    paths = render.render(render.load_part("calibration-fit"), tmp_path / "renders")
+    paths = render.render(built("calibration-fit"), tmp_path / "renders")
 
     assert [p.name for p in paths] == ["iso.png", "front.png", "top.png", "side.png"]
     for path in paths:
@@ -35,12 +35,12 @@ def test_load_part_rejects_unknown_piece():
         load_render().load_part("does-not-exist")
 
 
-def test_render_dimensioned_draws_overall_and_spec_dimensions(tmp_path):
+def test_render_dimensioned_draws_overall_and_spec_dimensions(tmp_path, built):
     from common.parts import load_module
 
     render = load_render()
     module = load_module("lamp-truncated-triangle")
-    shape = module.build()
+    shape = built("lamp-truncated-triangle")
     dims = render.dimensions_from_spec("lamp-truncated-triangle", module, shape)
     paths = render.render_dimensioned(
         shape,

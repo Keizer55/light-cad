@@ -26,7 +26,7 @@ from build123d import export_stl
 
 from common import spec
 from common.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE, export_glb
-from common.parts import RequestError, load_module, part_blocks, validate_request
+from common.parts import RequestError, cache_builders, load_module, part_blocks, validate_request
 
 STL_NAME = "part.stl"
 
@@ -34,7 +34,7 @@ STL_NAME = "part.stl"
 def regenerate(piece: str, params: dict, out: Path) -> dict:
     """Build `piece` with `params` into `out`; returns what was written to result.json."""
     piece, params = validate_request(piece, params)
-    module = load_module(piece, overrides=params)
+    module = cache_builders(load_module(piece, overrides=params))
     shape = module.build()
     if not shape.is_valid or shape.volume <= 0:
         raise SystemExit("these values give an invalid solid")

@@ -14,6 +14,8 @@ import pytest
 
 pytest.importorskip("build123d")
 
+from tests.pieces import is_private  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # La malla del GLB es a 0.01 mm y bounding_box() puede añadir la tolerancia de la
@@ -42,9 +44,25 @@ def manifest(site: Path) -> dict:
     return json.loads((site / "manifest.json").read_text(encoding="utf-8"))
 
 
+@pytest.fixture
+def static_site(tmp_path: Path) -> Path:
+    """Sitio mínimo en tmp_path para probar serve_catalog sin compilar piezas CAD."""
+    out = tmp_path / "site"
+    (out / "assets" / "calibration-fit").mkdir(parents=True)
+    (out / "index.html").write_text("<!doctype html><title>light-cad</title>", encoding="utf-8")
+    (out / "app.js").write_text("// app\n", encoding="utf-8")
+    (out / "manifest.json").write_text('{"pieces": [{"id": "calibration-fit"}]}', encoding="utf-8")
+    (out / "assets" / "calibration-fit" / "part.glb").write_bytes(b"glTF")
+    return out
+
+
+@pytest.mark.slow
 def test_manifest_lists_real_pieces_and_skips_template(manifest):
     ids = [piece["id"] for piece in manifest["pieces"]]
-    assert ids == [
+    # Las piezas privadas (en .gitignore) pueden seguir en disco: el catálogo local las muestra,
+    # pero la lista que se comprueba es la del repo.
+    public = [piece for piece in ids if not is_private(piece)]
+    assert public == [
         "calibration-clearance",
         "calibration-fit",
         "calibration-holes",
@@ -54,6 +72,7 @@ def test_manifest_lists_real_pieces_and_skips_template(manifest):
     assert not any(piece.startswith("_") for piece in ids)
 
 
+@pytest.mark.slow
 def test_manifest_piece_entry(manifest):
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
     assert lamp["title"] == "Truncated-triangle lamp"
@@ -79,6 +98,7 @@ def test_manifest_piece_entry(manifest):
     assert plate["block_renders"] == []
 
 
+@pytest.mark.slow
 def test_site_has_glb_renders_and_frontend(site, manifest):
     for piece in manifest["pieces"]:
         for block in piece["blocks"]:
@@ -136,7 +156,8 @@ def _glb_world_box(path: Path) -> tuple[tuple[float, float, float], tuple[float,
     return lo_mm, hi_mm
 
 
-def test_glb_blocks_land_where_cad_says(site, manifest):
+@pytest.mark.slow
+def test_glb_blocks_land_where_cad_says(site, manifest, built):
     """El GLB visto por especificación (three.js) apila los bloques como el CAD.
 
     Regresión del bug de 2026-10-26: OCP escribe la traslación de la localización
@@ -148,7 +169,9 @@ def test_glb_blocks_land_where_cad_says(site, manifest):
 
     for piece in manifest["pieces"]:
         module = load_module(piece["id"])
-        blocks = module.assembly() if hasattr(module, "assembly") else {"part": module.build()}
+        blocks = (
+            module.assembly() if hasattr(module, "assembly") else {"part": built(piece["id"])}
+        )
         entries = {block["name"]: block for block in piece["blocks"]}
         assert len(entries) == len(blocks)
         for name, shape in blocks.items():
@@ -170,6 +193,7 @@ def test_glb_blocks_land_where_cad_says(site, manifest):
                 )
 
 
+@pytest.mark.slow
 def test_site_copies_docs_and_piece_readme(site, manifest):
     doc_paths = [doc["path"] for doc in manifest["docs"]]
     assert "docs/status.md" in doc_paths
@@ -185,6 +209,7 @@ def test_site_copies_docs_and_piece_readme(site, manifest):
     assert (site / "parts" / "lamp-truncated-triangle" / "boceto.jpg").is_file()
 
 
+@pytest.mark.slow
 def test_readme_assets_do_not_escape_site(site, manifest):
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
     readme = site / lamp["readme"]
@@ -193,6 +218,7 @@ def test_readme_assets_do_not_escape_site(site, manifest):
     assert len(referenced) > 2
 
 
+@pytest.mark.slow
 def test_every_piece_has_stl_and_step_to_download(site, manifest):
     """El catálogo exporta las descargas él mismo: no depende de projects/*/exports/."""
     for piece in manifest["pieces"]:
@@ -202,6 +228,7 @@ def test_every_piece_has_stl_and_step_to_download(site, manifest):
             assert (site / file["path"]).stat().st_size == file["bytes"] > 0
 
 
+@pytest.mark.slow
 def test_manifest_lists_reference_images(site, manifest):
     """Las imágenes que el README enlaza salen en `references` y están en el sitio."""
     lamp = next(p for p in manifest["pieces"] if p["id"] == "lamp-truncated-triangle")
@@ -267,10 +294,10 @@ def _get(port: int, path: str) -> tuple[int, bytes]:
         connection.close()
 
 
-def test_server_serves_site_and_refuses_traversal(site, tmp_path):
+def test_server_serves_site_and_refuses_traversal(static_site):
     serve = load("serve_catalog")
     # Sirve el catálogo de tmp, nunca artifacts/web del repo.
-    server = serve.make_server("127.0.0.1", 0, site)
+    server = serve.make_server("127.0.0.1", 0, static_site)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -295,11 +322,11 @@ def test_server_serves_site_and_refuses_traversal(site, tmp_path):
         thread.join(timeout=10)
 
 
-def test_server_tells_the_browser_to_revalidate(site):
+def test_server_tells_the_browser_to_revalidate(static_site):
     """El sitio se regenera en el mismo directorio: app.js y el manifiesto no pueden
     quedarse en la caché del navegador, o una reconstrucción no se ve hasta un Ctrl+F5."""
     serve = load("serve_catalog")
-    server = serve.make_server("127.0.0.1", 0, site)
+    server = serve.make_server("127.0.0.1", 0, static_site)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -319,19 +346,19 @@ def test_server_tells_the_browser_to_revalidate(site):
         thread.join(timeout=10)
 
 
-def test_server_only_listens_on_loopback(site, tmp_path):
+def test_server_only_listens_on_loopback(static_site):
     serve = load("serve_catalog")
-    server = serve.make_server("127.0.0.1", 0, site)
+    server = serve.make_server("127.0.0.1", 0, static_site)
     try:
         assert server.server_address[0] == "127.0.0.1"
     finally:
         server.server_close()
 
 
-def test_server_refuses_foreign_host(site):
+def test_server_refuses_foreign_host(static_site):
     """Un Host ajeno (web externa con su DNS en 127.0.0.1) recibe 403, no el sitio."""
     serve = load("serve_catalog")
-    server = serve.make_server("127.0.0.1", 0, site)
+    server = serve.make_server("127.0.0.1", 0, static_site)
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -355,7 +382,7 @@ def test_server_refuses_foreign_host(site):
         thread.join(timeout=10)
 
 
-def test_server_reports_port_in_use(site):
+def test_server_reports_port_in_use(static_site):
     serve = load("serve_catalog")
     # Simula otra app escuchando en el puerto (Windows necesita EXCLUSIVEADDRUSE
     # para que el bind del servidor falle de verdad).
@@ -368,7 +395,7 @@ def test_server_reports_port_in_use(site):
     port = blocker.getsockname()[1]
     try:
         with pytest.raises(SystemExit) as exit_info:
-            serve.make_server("127.0.0.1", port, site)
+            serve.make_server("127.0.0.1", port, static_site)
         assert str(port) in str(exit_info.value)
         assert "uso" in str(exit_info.value)
     finally:
@@ -442,6 +469,7 @@ def test_ensure_site_builds_when_missing(monkeypatch, tmp_path):
     assert calls == [fake_out, fake_out]
 
 
+@pytest.mark.slow
 def test_manifest_carries_parameters_dimensions_and_print_log(manifest):
     pieces = {piece["id"]: piece for piece in manifest["pieces"]}
     plate = pieces["calibration-fit"]

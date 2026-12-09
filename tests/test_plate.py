@@ -157,6 +157,7 @@ def load_script(name):
     return module
 
 
+@pytest.mark.slow
 def test_calibration_pieces_share_one_plate(tmp_path):
     plate = load_script("plate")
     pieces = ["calibration-holes", "calibration-clearance", "calibration-walls"]

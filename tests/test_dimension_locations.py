@@ -12,7 +12,8 @@ pytest.importorskip("build123d")
 from build123d import Box, Cylinder, Pos, Rotation  # noqa: E402
 
 from common import measure, spec  # noqa: E402
-from common.parts import ROOT, load_module, piece_ids  # noqa: E402
+from common.parts import ROOT, cache_builders, load_module  # noqa: E402
+from tests.pieces import public_piece_ids  # noqa: E402
 
 X = (1, 0, 0)
 Y = (0, 1, 0)
@@ -124,7 +125,7 @@ def test_a_segment_gives_the_value_and_the_ends_and_a_number_gives_no_ends(tmp_p
     assert all(row["ends"] is None for row in spec.compare(rows, values))
 
 
-@pytest.mark.parametrize("piece", piece_ids())
+@pytest.mark.parametrize("piece", public_piece_ids())
 def test_every_located_row_has_its_ends_at_the_reported_distance(piece, built):
     if not (ROOT / "projects" / piece / "spec_measures.py").is_file():
         pytest.skip("no spec_measures.py")
@@ -157,11 +158,11 @@ def test_every_located_row_has_its_ends_at_the_reported_distance(piece, built):
     assert unlocated == NO_LOCATION.get(piece, set())
 
 
-def test_ends_lie_on_the_solid_of_the_assembly():
+def test_ends_lie_on_the_solid_of_the_assembly(built):
     """The ends of a measure taken on one block of an assembly are in assembled coordinates."""
     piece = "lamp-truncated-triangle"
-    module = load_module(piece)
-    rows = {r["label"]: r for r in spec.dimensions(piece, module, module.build())["rows"]}
+    module = cache_builders(load_module(piece))
+    rows = {r["label"]: r for r in spec.dimensions(piece, module, built(piece))["rows"]}
     blocks = module.assembly()
     # The top block sits above the other two, so its height starts and ends high up in Z.
     top = rows["Top block height"]["ends"]

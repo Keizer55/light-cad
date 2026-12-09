@@ -31,15 +31,15 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-@pytest.fixture
-def viewer(tmp_path):
-    """El servidor real en un puerto libre; para en cuanto acaba el test."""
+@pytest.fixture(scope="module")
+def viewer(tmp_path_factory):
+    """El servidor real en un puerto libre; para en cuanto acaba el módulo."""
     port = free_port()
     process = subprocess.Popen(
         [sys.executable, str(SERVER), "--host", "127.0.0.1", "--port", str(port)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        cwd=tmp_path,
+        cwd=tmp_path_factory.mktemp("viewer"),
     )
     try:
         deadline = time.monotonic() + 30
@@ -89,6 +89,16 @@ def test_refuses_to_listen_outside_localhost():
     assert "localhost" in done.stderr
 
 
+def test_guard_splash_page_adds_model_guard():
+    server = load_server()
+    raw = '<html><head></head><body onload="showViewer()"></body></html>'
+    guarded = server.guard_splash_page(raw)
+    assert 'onload="window.__ocpModelShown || showViewer()"' in guarded
+    assert "__ocpModelShown = true" in guarded
+    assert guarded.count("onload=") == 1
+
+
+@pytest.mark.slow
 def test_rejects_websocket_from_another_origin(viewer, tmp_path):
     target = tmp_path / "pwned.txt"
     with pytest.raises(Exception) as rejected:  # noqa: B017  websockets: InvalidStatus 403
@@ -101,6 +111,7 @@ def test_rejects_websocket_from_another_origin(viewer, tmp_path):
     assert not target.exists()
 
 
+@pytest.mark.slow
 def test_accepts_the_own_page_and_python_clients(viewer):
     for headers in ({"Origin": f"http://127.0.0.1:{viewer}"}, {}):
         with websockets_sync.connect(f"ws://127.0.0.1:{viewer}/", additional_headers=headers) as ws:
@@ -108,6 +119,7 @@ def test_accepts_the_own_page_and_python_clients(viewer):
             assert json.loads(ws.recv(timeout=10))["command"] == "status"
 
 
+@pytest.mark.slow
 def test_page_does_not_draw_the_splash_over_a_model(viewer):
     """La página del visor se sirve con la guarda: el logo de `onload` espera al modelo."""
     import urllib.request
@@ -121,6 +133,7 @@ def test_page_does_not_draw_the_splash_over_a_model(viewer):
     assert html.count("onload=") == 1
 
 
+@pytest.mark.slow
 def test_a_page_that_registers_late_receives_the_last_model(viewer):
     """La pieza se guarda: una pestaña que se abre o se reconecta después también la recibe."""
     pytest.importorskip("build123d")
