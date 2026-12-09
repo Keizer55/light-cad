@@ -7,8 +7,10 @@
 > Small 3D-printable parts designed as code (Python + build123d), and a test bench to measure how
 > far an LLM can design them instead of drawing them by hand in Fusion 360.
 
-**Status**: phase 2 in progress (calibrating the printer). The up-to-date status lives in
+**Status**: phase 2 optional (partial calibration done), ready for phase 3. The up-to-date status lives in
 [docs/status.md](docs/status.md) and the phased plan in [docs/roadmap.md](docs/roadmap.md).
+
+![Light CAD demo: the catalog's 3D viewer pulls the lamp's blocks apart and puts them back, then steps through its assembly drawing](docs/demo/light-cad-demo.gif)
 
 ---
 
