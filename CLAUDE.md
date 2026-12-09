@@ -59,9 +59,9 @@ especificación (el README de la pieza) comprobadas con calibre sobre la impresi
 - **Seguridad**: antes de commitear cambios que llamen a servicios externos, añadan dependencias
   nuevas o lean variables de entorno, correr `/security-review`. La auditoría del repo entero
   (`/security-audit light-cad`) se lanza desde fuera de este repo.
-- **Público sin esperar a la fase 3** (decidido 2026-12-08): se publica la copia reescrita de
-  `artifacts/public-clean/` en un repo nuevo, nunca este historial ni un push desde un clon
-  antiguo. No se añade al portfolio ni se ponen enlaces, logos o menciones públicas hasta que el
+- **Repo público** desde el 2026-12-09 (sin esperar a la fase 3, decidido 2026-12-08), con el
+  historial reescrito. El historial anterior vive en un repo privado aparte y nunca se sube aquí:
+  ni un push ni un merge desde un clon antiguo. No se añade al portfolio ni se ponen enlaces, logos o menciones públicas hasta que el
   usuario lo pida. Nada que no pudiera leer un extraño entra en git (ni nombres de repos privados
   ni fotos con ubicación).
 

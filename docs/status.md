@@ -109,7 +109,7 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
 
 16. ✅ 2026-12-02 · Repo prepared to go public (decision in [decisions.md](decisions.md)): MIT `LICENSE`, no private-repo names in tracked files, "private" wording that would become false removed, README status fixed. gitleaks over the whole history: 0 findings. On 2026-12-08 the user decided not to wait for phase 3 (item 17b).
 17. ✅ 2026-12-06 · Deleted the three seller-copyright listing images (`projects/lamp-truncated-triangle/foto-casquillo-anuncio-*`) going forward and removed their links from the lamp README, without rewriting git history (decision in [decisions.md](decisions.md)). Also cleaned up outdated README notes, translated `.env.example` to English, fixed the table layout in `docs/decisions.md` and cleared 3 `E501` lint errors in `docs/branding/hero-wip/build_branding.py`.
-17b. 🚧 2026-12-08 · Publish without waiting for phase 3 (decision in [decisions.md](decisions.md)). `artifacts/public-clean/clean.py` builds a rewritten copy of `main` (no photo location, no private repo name, no listing images); `tests/test_image_metadata.py` and a pre-commit hook keep located photos out. 👤 Pending: rename this repository, create the new one, push the copy and flip it public.
+17b. ✅ 2026-12-09 · Repo public at `Keizer55/light-cad`, without waiting for phase 3 (decision in [decisions.md](decisions.md), 2026-12-08). It holds a rewritten history: photo location metadata removed, the private repo name replaced and the seller's listing images dropped; 63 commits, checked from a fresh clone (no GPS in the 11 images, no private name). The old history stays in a private repository and is never pushed here. `tests/test_image_metadata.py` and a pre-commit hook keep located photos out. 👤 Still pending: `/security-audit light-cad`; the portfolio waits for the user.
 
 **Bambu Studio**
 
@@ -127,6 +127,6 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
 
 ## Parked
 
-See the table in [roadmap.md → Parked](roadmap.md#parked): the portfolio entry (the repo itself is published without waiting, item 17b), CAD MCP server
+See the table in [roadmap.md → Parked](roadmap.md#parked): the portfolio entry (the repo itself is public since 2026-12-09, item 17b), CAD MCP server
 and assemblies with motion. The web catalog was half reopened on 2026-10-26 (local exploration
 done). On 2026-11-04 editable parameters, critical measures, print log and search box were added; publishing remains (see decisions.md).
