@@ -163,7 +163,7 @@ def test_slice_route_refuses_foreign_origin_unknown_piece_and_params(api):
     post, calls = api
     assert post({"piece": PIECE, "params": {}}, {"Origin": "http://evil.example"})[0] == 403
     assert post({"piece": "no-such-piece", "params": {}})[0] == 404
-    status, body = post({"piece": "lotus11-rear-wheel", "params": {"BORE_SHRINK": 0.4}})
+    status, body = post({"piece": PIECE, "params": {"PITCH": 6.0}})
     assert status == 422 and "solo se lamina" in body["error"]
     assert calls == []
 

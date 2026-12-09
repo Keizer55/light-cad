@@ -31,7 +31,7 @@ def modelled(part, lamp):
     reach = part.face_normal_offset()
     wall = (0.4 * part.LONG_SIDE, -reach + part.WALL / 2, 0)
     z_mid = part.BOTTOM_HEIGHT + part.MIDDLE_HEIGHT / 2
-    tube_y = -reach + part.tube_inset() + part.WALL / 2
+    tube_y = -reach + part.tube_inset() + part.MIDDLE_WALL / 2
     tube = (wall[0], tube_y, 0)
     plate_z = part.PLATE_TOP - part.PLATE / 2
     back_y = blocks["top"].bounding_box().max.Y
@@ -46,7 +46,10 @@ def modelled(part, lamp):
         "Side of each corner cut (×3)": lambda: _horizontal_edge_at_y(
             blocks["top"], back_y
         ),
-        "Wall of the blocks": lambda: measure.thickness_segment(
+        "Wall of the opaque blocks": lambda: measure.thickness_segment(
+            blocks["bottom"], (wall[0], wall[1], part.BOTTOM_HEIGHT / 2), (0, 1, 0)
+        ),
+        "Wall of the middle tube (translucent)": lambda: measure.thickness_segment(
             blocks["middle"], (0, tube_y, z_mid), (0, 1, 0)
         ),
         "Plate thickness": lambda: measure.thickness_segment(

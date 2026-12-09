@@ -1,8 +1,8 @@
 """Placa de agujeros de varios diámetros para medir cuánto cierra la impresora un agujero vertical.
 
 Harness del probe fit-calibration (docs/probes/fit-calibration.md). Una fila de agujeros pasantes,
-del más pequeño al más grande, en una placa tan gruesa como el agujero del eje de la rueda
-(projects/lotus11-rear-wheel): se prueba el eje real en cada uno y se anota el último que entra
+del más pequeño al más grande, en una placa tan gruesa como el agujero del eje de una rueda
+(pieza fuera del repo público): se prueba el eje real en cada uno y se anota el último que entra
 y el primero que no se mueve.
 
 Ejecutar desde la raíz del repo:

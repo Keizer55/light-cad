@@ -102,12 +102,8 @@ common/              shared utilities
   printer.py         the A1 over LAN: MQTT and FTPS with a pinned certificate, the print payload
 projects/            one folder per part
   _template/         template: spec README + part.py
-  lotus11-rear-wheel/
-    part.py          script with build() and parameters in mm
-    exports/         generated STEP/STL (not versioned)
   calibration-*/     phase 2 test pieces (holes, clearance, walls) and the axle-hole plate
   lamp-truncated-triangle/
-  lamp-fit-sample/   the lamp's press-fit joint alone, printed first to check the clearance
 scripts/
   render.py          4 PNG views of a part, so Claude can see it
   model_views.py     4 PNG views and dimensions of a reference STL/STEP model

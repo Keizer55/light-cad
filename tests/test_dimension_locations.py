@@ -27,7 +27,6 @@ NO_LOCATION = {
         "Lead chamfer",
     },
     "calibration-fit": {"Hole pitch"},
-    "lamp-fit-sample": {"Clearance per side = (socket inner − tube outer) / 2"},
 }
 
 
@@ -187,21 +186,20 @@ def load_script(name: str):
 
 def test_catalog_manifest_carries_the_ends(tmp_path):
     build_catalog = load_script("build_catalog")
-    manifest = build_catalog.build_catalog(tmp_path / "site", piece="lotus11-rear-wheel")
+    manifest = build_catalog.build_catalog(tmp_path / "site", piece="calibration-fit")
     rows = {row["label"]: row for row in manifest["pieces"][0]["dimensions"]["rows"]}
-    assert rows["Width"]["ends"] is not None
-    assert rows["Axle hole, modelled"]["ends"] is not None
-    assert rows["Axle (the part it must grip)"]["ends"] is None  # calliper value, not modelled
+    assert rows["Thickness"]["ends"] is not None
+    assert rows["Hole pitch"]["ends"] is None  # computed from several holes: no end points
     assert (tmp_path / "site" / "manifest.json").is_file()
 
 
 def test_regeneration_moves_the_ends_with_the_parameters(tmp_path):
     regenerate = load_script("regenerate")
-    default = regenerate.regenerate("lotus11-rear-wheel", {}, tmp_path / "default")
-    wider = regenerate.regenerate("lotus11-rear-wheel", {"WIDTH": 20.0}, tmp_path / "wider")
-    before = {r["label"]: r for r in default["dimensions"]["rows"]}["Width"]
-    after = {r["label"]: r for r in wider["dimensions"]["rows"]}["Width"]
-    assert after["modelled"] == pytest.approx(20.0, abs=1e-3)
+    default = regenerate.regenerate("calibration-fit", {}, tmp_path / "default")
+    wider = regenerate.regenerate("calibration-fit", {"THICKNESS": 6.0}, tmp_path / "wider")
+    before = {r["label"]: r for r in default["dimensions"]["rows"]}["Thickness"]
+    after = {r["label"]: r for r in wider["dimensions"]["rows"]}["Thickness"]
+    assert after["modelled"] == pytest.approx(6.0, abs=1e-3)
     assert after["ends"] != before["ends"]
     top = after["ends"][1][2] - after["ends"][0][2]
-    assert top == pytest.approx(20.0, abs=2e-4)
+    assert top == pytest.approx(6.0, abs=2e-4)

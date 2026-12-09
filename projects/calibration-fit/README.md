@@ -1,7 +1,7 @@
 # Calibration: axle-hole sizes
 
 > A small plate with eleven through holes from Ø1.0 to Ø2.0 mm, to find the hole diameter that
-> the printer needs for the 1.4 mm axle of the [Lotus 11 wheel](../lotus11-rear-wheel/README.md).
+> the printer needs for the 1.4 mm axle of a toy-car wheel.
 
 | | |
 | --- | --- |
@@ -46,7 +46,7 @@ For each hole write the printed diameter and how the axle behaves: *does not ent
 (has to be pushed, holds)*, *holds by friction*, *loose*. Then:
 
 - the hole to put in the wheel is the one where the axle is **tight and holds**; its modelled
-  diameter is the new value of `BORE_DIAMETER` in `lotus11-rear-wheel/part.py`;
+  diameter is the new value of the wheel's `BORE_DIAMETER`;
 - printed minus modelled, over all holes, is the real `BORE_SHRINK` (and a candidate for
   `HOLE_OVERSIZE` in `common/tolerances.py`, only through the probe).
 

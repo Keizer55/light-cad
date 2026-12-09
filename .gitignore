@@ -62,3 +62,9 @@ light-cad.code-workspace
 
 # --- Huella del certificado de la impresora (scripts/send.py); estado local, como known_hosts ---
 printer/known_printer.json
+
+# --- Piezas que no son públicas (decisión 2026-12-09): siguen en disco, no en git ---
+projects/lotus11-rear-wheel/
+projects/lamp-fit-sample/
+tests/test_lotus11_rear_wheel.py
+tests/test_lamp_fit_sample.py

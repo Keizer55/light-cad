@@ -24,7 +24,7 @@ from common.parts import (  # noqa: E402
     validate_request,
 )
 
-LOTUS = "lotus11-rear-wheel"
+PIECE = "calibration-fit"
 
 
 def load_script(name: str):
@@ -62,21 +62,19 @@ def test_discovers_only_numeric_uppercase_literals():
 
 
 def test_bounds_are_a_tenth_to_ten_times_the_default():
-    found = {p.name: p for p in discover_params(LOTUS)}
+    found = {p.name: p for p in discover_params(PIECE)}
     width = found["WIDTH"]
-    assert (width.minimum, width.maximum) == (1.55, 155.0)
-    zero = found["BORE_INTERFERENCE"]  # default 0
-    assert (zero.minimum, zero.maximum) == (0.0, 10.0)
+    assert (width.minimum, width.maximum) == (0.8, 80.0)
     count = {p.name: p for p in discover_params("lamp-truncated-triangle")}["SLOTS_PER_FACE"]
     assert (count.minimum, count.maximum) == (1.0, 50.0)
 
 
-def test_lotus_parameters_are_discovered_from_its_script():
-    found = {param.name: param for param in discover_params(LOTUS)}
-    assert found["BORE_SHRINK"].default == pytest.approx(0.3)
-    assert found["BORE_SHRINK"].unit == "mm"
+def test_parameters_are_discovered_from_the_piece_script():
+    found = {param.name: param for param in discover_params(PIECE)}
+    assert found["PITCH"].default == pytest.approx(5.0)
+    assert found["PITCH"].unit == "mm"
     assert "NAME" not in found  # a string
-    assert "BORE_DIAMETER" not in found  # derived from other constants
+    assert "LENGTH" not in found  # derived from other constants
 
 
 def test_every_piece_with_a_script_has_parameters():
@@ -88,23 +86,23 @@ def test_every_piece_with_a_script_has_parameters():
 
 
 def test_overrides_recompute_derived_constants_and_do_not_touch_the_script():
-    script = ROOT / "projects" / LOTUS / "part.py"
+    script = ROOT / "projects" / PIECE / "fit.py"
     before = hashlib.sha256(script.read_bytes()).hexdigest()
-    default = load_module(LOTUS)
-    custom = load_module(LOTUS, overrides={"BORE_SHRINK": 0.5})
-    assert default.BORE_DIAMETER == pytest.approx(1.7)
-    assert custom.BORE_DIAMETER == pytest.approx(1.9)  # derived constant follows
+    default = load_module(PIECE)
+    custom = load_module(PIECE, overrides={"PITCH": 6.0})
+    assert default.LENGTH == pytest.approx(58.0)
+    assert custom.LENGTH == pytest.approx(68.0)  # derived constant follows
     assert custom.build().is_valid
     assert hashlib.sha256(script.read_bytes()).hexdigest() == before
     # The default load did not leak the override.
-    assert load_module(LOTUS).BORE_DIAMETER == pytest.approx(1.7)
+    assert load_module(PIECE).LENGTH == pytest.approx(58.0)
 
 
 def test_override_of_a_name_that_is_not_a_parameter_is_an_error():
     with pytest.raises(ValueError):
-        load_module(LOTUS, overrides={"BORE_DIAMETER": 2.0})  # derived, not a parameter
+        load_module(PIECE, overrides={"LENGTH": 2.0})  # derived, not a parameter
     with pytest.raises(ValueError):
-        load_module(LOTUS, overrides={"__name__": 1.0})
+        load_module(PIECE, overrides={"__name__": 1.0})
 
 
 # ---------- validation ----------
@@ -114,27 +112,27 @@ def test_override_of_a_name_that_is_not_a_parameter_is_an_error():
     ("piece", "params", "status"),
     [
         ("nope", {}, 404),
-        ("../lotus11-rear-wheel", {}, 404),
-        ("lotus11-rear-wheel/", {}, 404),
+        ("../calibration-fit", {}, 404),
+        ("calibration-fit/", {}, 404),
         ("_template", {}, 404),
         (None, {}, 400),
-        (LOTUS, [], 400),
-        (LOTUS, {"EVIL": 1}, 400),
-        (LOTUS, {"BORE_DIAMETER": 1.0}, 400),  # derived constant
-        (LOTUS, {"__import__": 1}, 400),
-        (LOTUS, {"BORE_SHRINK": "0.4"}, 400),
-        (LOTUS, {"BORE_SHRINK": "__import__('os')"}, 400),
-        (LOTUS, {"BORE_SHRINK": None}, 400),
-        (LOTUS, {"BORE_SHRINK": True}, 400),
-        (LOTUS, {"BORE_SHRINK": [0.4]}, 400),
-        (LOTUS, {"BORE_SHRINK": float("nan")}, 400),
-        (LOTUS, {"BORE_SHRINK": float("inf")}, 400),
-        (LOTUS, {"BORE_SHRINK": 10**400}, 400),  # too large for a float
-        (LOTUS, {"BORE_SHRINK": 11}, 422),
-        (LOTUS, {"WIDTH": 0}, 422),
-        (LOTUS, {"WIDTH": -3}, 422),
-        (LOTUS, {"WIDTH": 1e9}, 422),
-        (LOTUS, {"BORE_INTERFERENCE": -0.1}, 422),
+        (PIECE, [], 400),
+        (PIECE, {"EVIL": 1}, 400),
+        (PIECE, {"LENGTH": 1.0}, 400),  # derived constant
+        (PIECE, {"__import__": 1}, 400),
+        (PIECE, {"PITCH": "0.4"}, 400),
+        (PIECE, {"PITCH": "__import__('os')"}, 400),
+        (PIECE, {"PITCH": None}, 400),
+        (PIECE, {"PITCH": True}, 400),
+        (PIECE, {"PITCH": [0.4]}, 400),
+        (PIECE, {"PITCH": float("nan")}, 400),
+        (PIECE, {"PITCH": float("inf")}, 400),
+        (PIECE, {"PITCH": 10**400}, 400),  # too large for a float
+        (PIECE, {"PITCH": 51}, 422),
+        (PIECE, {"WIDTH": 0}, 422),
+        (PIECE, {"WIDTH": -3}, 422),
+        (PIECE, {"WIDTH": 1e9}, 422),
+        (PIECE, {"END_MARGIN": -0.1}, 422),
         ("lamp-truncated-triangle", {"SLOTS_PER_FACE": 2.5}, 400),
         ("lamp-truncated-triangle", {"SLOTS_PER_FACE": 51}, 422),
     ],
@@ -146,10 +144,10 @@ def test_validate_request_rejects(piece, params, status):
 
 
 def test_validate_request_normalises():
-    piece, params = validate_request(LOTUS, {"BORE_SHRINK": 0.4, "WIDTH": 15.5, "EDGE_CHAMFER": 1})
-    assert piece == LOTUS
-    assert params == {"BORE_SHRINK": 0.4, "EDGE_CHAMFER": 1.0}  # WIDTH equals its default
-    assert isinstance(params["EDGE_CHAMFER"], float)
+    piece, params = validate_request(PIECE, {"PITCH": 6.0, "WIDTH": 8.0, "THICKNESS": 5})
+    assert piece == PIECE
+    assert params == {"PITCH": 6.0, "THICKNESS": 5.0}  # WIDTH equals its default
+    assert isinstance(params["THICKNESS"], float)
     _, whole = validate_request("lamp-truncated-triangle", {"SLOTS_PER_FACE": 4.0})
     assert whole == {"SLOTS_PER_FACE": 4} and isinstance(whole["SLOTS_PER_FACE"], int)
 
@@ -197,15 +195,15 @@ def api(tmp_path):
     thread.join(timeout=10)
 
 
-GOOD = {"piece": LOTUS, "params": {"BORE_SHRINK": 0.4}}
+GOOD = {"piece": PIECE, "params": {"PITCH": 6.0}}
 
 
 def test_endpoint_accepts_a_valid_request_from_its_own_origin(api):
     post, calls, port, site = api
     status, body, headers = post(GOOD)
     assert status == 200
-    assert json.loads(body)["params"] == {"BORE_SHRINK": 0.4}
-    assert calls == [(LOTUS, {"BORE_SHRINK": 0.4}, site / "regen")]
+    assert json.loads(body)["params"] == {"PITCH": 6.0}
+    assert calls == [(PIECE, {"PITCH": 6.0}, site / "regen")]
     assert not any(key.lower().startswith("access-control") for key in headers)
     # localhost is the same site as 127.0.0.1 for this server.
     status, _, _ = post(
@@ -251,18 +249,18 @@ def test_endpoint_refuses_a_foreign_host_even_with_our_origin(api):
         ({"raw": b"not json"}, 400),
         ({"raw": b"\xff\xfe"}, 400),
         ({"raw": b'{"piece": "x", "params": {"A": NaN}}'}, 404),
-        ({"raw": b'{"piece": "' + LOTUS.encode() + b'", "params": {"WIDTH": NaN}}'}, 400),
+        ({"raw": b'{"piece": "' + PIECE.encode() + b'", "params": {"WIDTH": NaN}}'}, 400),
         ({"raw": b"[]"}, 400),
         ({"raw": b""}, 413),
         ({"raw": b"{" + b" " * 5000 + b"}"}, 413),
-        ({"body": {"piece": LOTUS}}, 400),
-        ({"body": {"piece": LOTUS, "params": {}, "extra": 1}}, 400),
+        ({"body": {"piece": PIECE}}, 400),
+        ({"body": {"piece": PIECE, "params": {}, "extra": 1}}, 400),
         ({"body": {"piece": "nope", "params": {}}}, 404),
         ({"body": {"piece": "../../etc", "params": {}}}, 404),
-        ({"body": {"piece": LOTUS, "params": {"EVIL": 1}}}, 400),
-        ({"body": {"piece": LOTUS, "params": {"BORE_SHRINK": "0.4"}}}, 400),
-        ({"body": {"piece": LOTUS, "params": {"BORE_SHRINK": True}}}, 400),
-        ({"body": {"piece": LOTUS, "params": {"BORE_SHRINK": 99}}}, 422),
+        ({"body": {"piece": PIECE, "params": {"EVIL": 1}}}, 400),
+        ({"body": {"piece": PIECE, "params": {"PITCH": "0.4"}}}, 400),
+        ({"body": {"piece": PIECE, "params": {"PITCH": True}}}, 400),
+        ({"body": {"piece": PIECE, "params": {"PITCH": 99}}}, 422),
     ],
 )
 def test_endpoint_rejects_bad_requests(api, kwargs, status):
@@ -336,27 +334,27 @@ def test_endpoint_refuses_a_second_rebuild_while_one_runs(tmp_path):
 
 def test_regeneration_builds_in_a_subprocess_under_the_given_folder(tmp_path):
     serve = load_script("serve_catalog")
-    exports = ROOT / "projects" / LOTUS / "exports"
+    exports = ROOT / "projects" / PIECE / "exports"
     before = sorted(path.name for path in exports.glob("*")) if exports.is_dir() else []
     scripts_before = {
         path: hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in (ROOT / "projects" / LOTUS).glob("*.py")
+        for path in (ROOT / "projects" / PIECE).glob("*.py")
     }
 
-    result = serve.run_regeneration(LOTUS, {"BORE_SHRINK": 0.4}, tmp_path / "regen")
+    result = serve.run_regeneration(PIECE, {"PITCH": 6.0}, tmp_path / "regen")
 
-    assert result["params"] == {"BORE_SHRINK": 0.4}
-    assert result["blocks"][0]["glb"].startswith(f"regen/{LOTUS}/")
+    assert result["params"] == {"PITCH": 6.0}
+    assert result["blocks"][0]["glb"].startswith(f"regen/{PIECE}/")
     for rel in (result["blocks"][0]["glb"], result["stl"]):
         assert (tmp_path / rel).is_file()
     rows = {row["label"]: row for row in result["dimensions"]["rows"]}
-    bore = rows["Axle hole, modelled"]
-    assert bore["modelled"] == pytest.approx(1.8, abs=0.001)  # 1.4 + 0.4
-    assert bore["status"] == "off"  # specified 1.7 +/- 0.001
-    assert rows["Width"]["status"] == "ok"
+    pitch = rows["Hole pitch"]
+    assert pitch["modelled"] == pytest.approx(6.0, abs=0.001)
+    assert pitch["status"] == "off"  # specified 5.0 +/- 0.2
+    assert rows["Thickness"]["status"] == "ok"
 
     # A repeat is answered from the folder.
-    assert serve.run_regeneration(LOTUS, {"BORE_SHRINK": 0.4}, tmp_path / "regen") == result
+    assert serve.run_regeneration(PIECE, {"PITCH": 6.0}, tmp_path / "regen") == result
 
     after = sorted(path.name for path in exports.glob("*")) if exports.is_dir() else []
     assert after == before
@@ -367,9 +365,9 @@ def test_regeneration_builds_in_a_subprocess_under_the_given_folder(tmp_path):
 
 def test_regeneration_reports_a_model_that_does_not_build(tmp_path):
     serve = load_script("serve_catalog")
-    # Inside the bounds, but the section no longer closes.
+    # Inside the bounds, but the holes no longer fit the plate.
     with pytest.raises(RequestError) as error:
-        serve.run_regeneration(LOTUS, {"GROOVE_PITCH": 0.5}, tmp_path / "regen")
+        serve.run_regeneration(PIECE, {"FIRST_DIAMETER": 9.0}, tmp_path / "regen")
     assert error.value.status == 422
     assert not list((tmp_path / "regen").glob("*/*"))  # nothing half-written is kept
 
@@ -458,10 +456,10 @@ def test_one_measure_that_fails_does_not_hide_the_others(tmp_path):
 
 def test_regenerated_model_keeps_the_measures_that_still_work(tmp_path):
     serve = load_script("serve_catalog")
-    # A ridge below the groove lip: the opening probe misses the material, the rest is measured.
-    result = serve.run_regeneration(LOTUS, {"RIDGE_DIAMETER": 26.0}, tmp_path / "regen")
+    # A wall as low as the base: the height probe misses the material, the rest is measured.
+    result = serve.run_regeneration("calibration-walls", {"WALL_HEIGHT": 0.6}, tmp_path / "regen")
     rows = {row["label"]: row for row in result["dimensions"]["rows"]}
-    assert rows["Groove opening (between ridge flanks)"]["modelled"] is None
-    assert "Groove opening" in result["dimensions"]["error"]
-    assert rows["Ridge"]["modelled"] == pytest.approx(26.6, abs=0.01)  # the end lips are wider
-    assert rows["Ridge"]["status"] == "off"
+    assert rows["Wall height above the base"]["modelled"] is None
+    assert "Wall height above the base" in result["dimensions"]["error"]
+    assert rows["Thinnest wall"]["modelled"] == pytest.approx(0.4, abs=0.01)
+    assert rows["Thinnest wall"]["status"] == "ok"

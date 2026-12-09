@@ -5,7 +5,7 @@ build123d, las visibles en trazo continuo y las ocultas en discontinuo, dibujada
 parámetros de dibujo son los que se evaluaron; cambiarlos es motivo para repetir el probe.
 
 Ejecutar desde la raíz del repo:
-    python scripts/render.py lotus11-rear-wheel
+    python scripts/render.py calibration-fit
 
 Deja iso.png, front.png, top.png y side.png en artifacts/renders/<pieza>/.
 """
@@ -728,7 +728,7 @@ def render_dimensioned(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("piece", help="carpeta de projects/, p. ej. lotus11-rear-wheel")
+    parser.add_argument("piece", help="carpeta de projects/, p. ej. calibration-fit")
     parser.add_argument("--script", help="script de la pieza si la carpeta tiene más de uno")
     parser.add_argument(
         "--out", type=Path, help="carpeta de salida (por defecto artifacts/renders/<pieza>/)"

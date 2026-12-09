@@ -45,7 +45,8 @@ BOTTOM_HEIGHT = TOP_HEIGHT  # mm, bloque inferior (carcasa de la placa)
 SOCKET_SINK = BOTTOM_HEIGHT - PLATE_TOP  # mm, cuánto del casquillo queda dentro del inferior
 MIDDLE_HEIGHT = SOCKET_LENGTH - SOCKET_SINK + BULB_OUT + AIR_ABOVE_BULB  # mm, central a la vista
 
-WALL = 2.0  # mm, pared de los tres bloques
+WALL = 2.0  # mm, pared de los bloques opacos (inferior y superior)
+MIDDLE_WALL = 1.2  # mm, pared del tubo translúcido (3 perímetros de 0.4: deja pasar más luz)
 ROOF = 3.0  # mm, techo del bloque superior
 
 # Casquillo E27: su rosca fina atraviesa la placa y la tuerca moleteada aprieta desde abajo.
@@ -137,7 +138,8 @@ def ledge(top: float, width: float):
 
 def tube_seat(z: float):
     """Asiento donde apoya el extremo del tubo, bajo la altura z: cubre todo su grosor."""
-    return ledge(z, tube_inset())
+    # La abertura del apoyo queda en la cara interior del tubo: WALL + ancho = inset + MIDDLE_WALL.
+    return ledge(z, tube_inset() + MIDDLE_WALL - WALL)
 
 
 def face_normal_offset() -> float:
@@ -159,7 +161,7 @@ def build_bottom():
 
 def plate_inset() -> float:
     """Cuánto queda el canto de la placa dentro de la planta: pasa holgada por el asiento."""
-    return tube_inset() + WALL + CLEARANCE_LOOSE
+    return tube_inset() + MIDDLE_WALL + CLEARANCE_LOOSE
 
 
 def build_plate():
@@ -174,7 +176,7 @@ def build_plate():
 def build_middle():
     """Tubo liso abierto por los dos extremos: lo que se ve más lo que entra en cada vecino."""
     length = MIDDLE_HEIGHT + 2 * JOINT_DEPTH
-    return ring(tube_inset(), tube_inset() + WALL, 0, length)
+    return ring(tube_inset(), tube_inset() + MIDDLE_WALL, 0, length)
 
 
 def build_top():

@@ -49,9 +49,7 @@ def test_manifest_lists_real_pieces_and_skips_template(manifest):
         "calibration-fit",
         "calibration-holes",
         "calibration-walls",
-        "lamp-fit-sample",
         "lamp-truncated-triangle",
-        "lotus11-rear-wheel",
     ]
     assert not any(piece.startswith("_") for piece in ids)
 
@@ -77,8 +75,8 @@ def test_manifest_piece_entry(manifest):
         assert len(block["size_mm"]) == 3
         assert len(block["renders"]) == 4
         assert len(block["renders_dimensioned"]) == 4
-    lotus = next(p for p in manifest["pieces"] if p["id"] == "lotus11-rear-wheel")
-    assert lotus["block_renders"] == []
+    plate = next(p for p in manifest["pieces"] if p["id"] == "calibration-fit")
+    assert plate["block_renders"] == []
 
 
 def test_site_has_glb_renders_and_frontend(site, manifest):
@@ -216,8 +214,8 @@ def test_manifest_lists_reference_images(site, manifest):
         assert ref["path"] == f"parts/lamp-truncated-triangle/{ref['name']}"
         assert (site / ref["path"]).is_file()
 
-    lotus = next(p for p in manifest["pieces"] if p["id"] == "lotus11-rear-wheel")
-    assert lotus["references"] == []
+    plate = next(p for p in manifest["pieces"] if p["id"] == "calibration-fit")
+    assert plate["references"] == []
 
 
 def test_copy_readme_keeps_subfolders_on_name_clash(tmp_path):
@@ -446,21 +444,21 @@ def test_ensure_site_builds_when_missing(monkeypatch, tmp_path):
 
 def test_manifest_carries_parameters_dimensions_and_print_log(manifest):
     pieces = {piece["id"]: piece for piece in manifest["pieces"]}
-    lotus = pieces["lotus11-rear-wheel"]
-    names = {param["name"]: param for param in lotus["params"]}
-    assert names["BORE_SHRINK"]["default"] == pytest.approx(0.3)
-    assert names["BORE_SHRINK"]["unit"] == "mm"
-    assert names["BORE_SHRINK"]["min"] < 0.3 < names["BORE_SHRINK"]["max"]
-    assert lotus["script"] == "part.py"  # not the spec_measures.py next to it
-    assert lotus["status"].startswith("🚧")  # the English "Status" row is read too
+    plate = pieces["calibration-fit"]
+    names = {param["name"]: param for param in plate["params"]}
+    assert names["PITCH"]["default"] == pytest.approx(5.0)
+    assert names["PITCH"]["unit"] == "mm"
+    assert names["PITCH"]["min"] < 5.0 < names["PITCH"]["max"]
+    assert plate["script"] == "fit.py"  # not the spec_measures.py next to it
+    assert plate["status"].startswith("🚧")  # the English "Status" row is read too
 
-    rows = {row["label"]: row for row in lotus["dimensions"]["rows"]}
-    assert lotus["dimensions"]["error"] == ""
-    assert rows["Axle hole, modelled"]["modelled"] == pytest.approx(1.7)
-    assert rows["Axle hole, modelled"]["status"] == "ok"
-    assert rows["Axle (the part it must grip)"]["modelled"] is None  # calliper value
+    rows = {row["label"]: row for row in plate["dimensions"]["rows"]}
+    assert plate["dimensions"]["error"] == ""
+    assert rows["Thickness"]["modelled"] == pytest.approx(4.0)
+    assert rows["Thickness"]["status"] == "ok"
+    assert rows["Hole diameters (modelled)"]["modelled"] is None  # several values, no single one
 
-    assert lotus["prints"]["rows"] == []  # nothing printed yet: the page shows the empty state
+    assert pieces["calibration-walls"]["prints"]["rows"] == []  # nothing printed: empty state
     assert pieces["calibration-fit"]["prints"]["rows"]  # one logged print
     assert all(piece["dimensions"]["error"] == "" for piece in pieces.values())
 

@@ -77,8 +77,8 @@ def test_walls_plate_and_roof_have_their_thickness(lamp, blocks):
     front_wall = (20, -reach + lamp.WALL / 2, 10)
     assert measure.thickness(blocks["bottom"], front_wall, Y) == pytest.approx(lamp.WALL)
     assert measure.thickness(blocks["top"], (20, front_wall[1], 20), Y) == pytest.approx(lamp.WALL)
-    tube_wall = (20, -reach + lamp.tube_inset() + lamp.WALL / 2, 20)
-    assert measure.thickness(blocks["middle"], tube_wall, Y) == pytest.approx(lamp.WALL)
+    tube_wall = (20, -reach + lamp.tube_inset() + lamp.MIDDLE_WALL / 2, 20)
+    assert measure.thickness(blocks["middle"], tube_wall, Y) == pytest.approx(lamp.MIDDLE_WALL)
     plate = (20, 0, lamp.PLATE / 2)
     assert measure.thickness(blocks["plate"], plate, Z) == pytest.approx(lamp.PLATE)
     roof = (0, 0, lamp.TOP_HEIGHT - lamp.ROOF / 2)
@@ -154,10 +154,10 @@ def test_joint_skirt_clearance_and_tube(lamp):
         # x = 20 queda fuera del corte del cable y, en la tapa, por debajo de las ranuras.
         skirt = (20, -reach + lamp.SKIRT / 2, z)
         gap = (20, -reach + lamp.SKIRT + lamp.CLEARANCE_PRESS / 2, z)
-        tube = (20, -reach + lamp.tube_inset() + lamp.WALL / 2, z)
+        tube = (20, -reach + lamp.tube_inset() + lamp.MIDDLE_WALL / 2, z)
         assert measure.thickness(assembled, skirt, Y) == pytest.approx(lamp.SKIRT)
         assert measure.gap(assembled, gap, Y) == pytest.approx(lamp.CLEARANCE_PRESS)
-        assert measure.thickness(assembled, tube, Y) == pytest.approx(lamp.WALL)
+        assert measure.thickness(assembled, tube, Y) == pytest.approx(lamp.MIDDLE_WALL)
 
 
 def test_bulb_fits_inside_the_translucent_block(lamp):
@@ -179,7 +179,7 @@ def test_bulb_has_air_around_it(lamp):
     """Entre el globo y la pared interior de una cara larga quedan al menos 15 mm."""
     # Diámetro del círculo inscrito en la planta.
     inscribed = (lamp.LONG_SIDE + 2 * lamp.CORNER_CUT) / math.sqrt(3)
-    clear = inscribed - 2 * (lamp.tube_inset() + lamp.WALL)
+    clear = inscribed - 2 * (lamp.tube_inset() + lamp.MIDDLE_WALL)
     assert (clear - lamp.BULB_DIAMETER) / 2 >= 15
 
 

@@ -7,7 +7,7 @@
 > the printer sheet with the user's data. **Printing and measuring is missing**: 3 prints of each
 > test piece with PLA and, separately, with PETG. No tolerance has changed. `projects/calibration-fit/`
 > (axle holes from 1.0 to 2.0 mm) already exists, printed on 2026-11-01: the 1.4 mm axle fitted
-> better in the 1.7 mm hole, and the Lotus 11 wheel uses it. It is a data point, not a decision.
+> better in the 1.7 mm hole, and a toy-car wheel (kept out of this repo) uses it. It is a data point, not a decision.
 > The full plan, in [roadmap.md](roadmap.md).
 
 The only source of project status. The README links here and does not repeat it. It is updated in
@@ -94,7 +94,7 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     `serve_catalog.py` was hardened (loopback IPv4 only, own `Host` header or 403,
     clear message if the port is busy, stale-site warning with `--rebuild`). In addition
     the markdown goes through DOMPurify and the site has a favicon (no 404 on every load).
-14. 👤 **Lamp fit sample** (`projects/lamp-fit-sample/`, modelled on 2026-10-30):
+14. 👤 **Lamp fit sample** (modelled on 2026-10-30; kept out of the public repo since 2026-12-09):
     print the two rings (the receiving one, in translucent PLA) and measure with calipers what its
     README says: whether the tube goes in by hand, whether it holds and the real clearance per side.
     The result goes into the sample's README, the lamp's and the probe `fit-calibration`.

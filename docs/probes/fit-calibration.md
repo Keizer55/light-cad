@@ -264,7 +264,7 @@ with material and profile not noted. **It is not a decision and does not enter t
 
 | Piece | What was measured |
 | --- | --- |
-| `calibration-fit`, 11 holes from Ø1.0 to Ø2.0 | A 1.4 mm axle fitted best in the hole modelled at 1.7 mm. That amounts to the printer closing that hole by about 0.3 mm. The Lotus 11 wheel uses 1.7 mm because of this |
+| `calibration-fit`, 11 holes from Ø1.0 to Ø2.0 | A 1.4 mm axle fitted best in the hole modelled at 1.7 mm. That amounts to the printer closing that hole by about 0.3 mm. A toy-car wheel (kept out of this repo) uses 1.7 mm because of this |
 
 ## Decision (YYYY-MM-DD)
 

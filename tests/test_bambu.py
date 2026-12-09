@@ -229,18 +229,18 @@ def studio_api(tmp_path):
 
 def test_open_in_studio_route_takes_a_validated_request(studio_api):
     post, opened, regenerated = studio_api
-    status, body = post({"piece": "lotus11-rear-wheel", "params": {"BORE_SHRINK": 0.4}})
-    assert status == 200 and body == {"files": ["lotus11-rear-wheel.3mf"]}
-    assert opened == [("lotus11-rear-wheel", {"BORE_SHRINK": 0.4})] and regenerated == []
+    status, body = post({"piece": "calibration-fit", "params": {"PITCH": 6.0}})
+    assert status == 200 and body == {"files": ["calibration-fit.3mf"]}
+    assert opened == [("calibration-fit", {"PITCH": 6.0})] and regenerated == []
 
 
 @pytest.mark.parametrize(
     ("body", "origin", "status"),
     [
-        ({"piece": "lotus11-rear-wheel", "params": {}}, "https://evil.example", 403),
+        ({"piece": "calibration-fit", "params": {}}, "https://evil.example", 403),
         ({"piece": "../../etc", "params": {}}, None, 404),
-        ({"piece": "lotus11-rear-wheel", "params": {"EVIL": 1}}, None, 400),
-        ({"piece": "lotus11-rear-wheel"}, None, 400),
+        ({"piece": "calibration-fit", "params": {"EVIL": 1}}, None, 400),
+        ({"piece": "calibration-fit"}, None, 400),
     ],
 )
 def test_open_in_studio_route_refuses_what_regenerate_refuses(studio_api, body, origin, status):

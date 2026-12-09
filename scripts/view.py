@@ -1,7 +1,7 @@
 """Visor 3D interactivo de una pieza en el navegador (paquete ocp_viewer).
 
 Ejecutar desde la raíz del repo:
-    python scripts/view.py lotus11-rear-wheel
+    python scripts/view.py calibration-fit
 
 Arranca el servidor del visor si nadie escucha en el puerto 3939, abre el
 navegador en su página y envía la pieza. El servidor descarta los modelos que
@@ -255,7 +255,7 @@ def deliver(scene: Scene, open_page: bool) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("piece", nargs="?", help="carpeta de projects/, p. ej. lotus11-rear-wheel")
+    parser.add_argument("piece", nargs="?", help="carpeta de projects/, p. ej. calibration-fit")
     parser.add_argument("--script", help="script de la pieza si la carpeta tiene más de uno")
     parser.add_argument(
         "--no-open", action="store_true", help="no abrir el navegador (la página ya está abierta)"
@@ -274,7 +274,7 @@ def main():
         stop_viewer()
         return
     if not args.piece:
-        parser.error("falta la pieza, p. ej. lotus11-rear-wheel (o usa --stop)")
+        parser.error("falta la pieza, p. ej. calibration-fit (o usa --stop)")
 
     scene = make_scene(args.piece, args.script, args.explode)
 

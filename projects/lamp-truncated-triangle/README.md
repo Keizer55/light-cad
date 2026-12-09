@@ -50,7 +50,8 @@ heat out through slots. It is switched on with the switch on the cable.
 | Total height | 250 | | Bottom 50 + tube in view 150 + top 50 | ⚠️ depends on the bulb and the socket |
 | Long side of the footprint (×3) | 110 (the sketch said 90; v1, 100) | ± 0.5 (proposal) | More separation between the bulb and the wall | ✅ you ("wider"), ❓ value my proposal |
 | Side of each corner cut (×3) | 30 | ± 0.5 (proposal) | Shape of the footprint | ✅ you |
-| Wall of the blocks | 2 | | Holds up the wall and lets light through in the translucent block | ✅ you |
+| Wall of the opaque blocks | 2 | | Holds up the lamp | ✅ you |
+| Wall of the middle tube (translucent) | 1.2 (`MIDDLE_WALL`; was 2 until 2026-12-09) | | Thinner so that more light goes through; 3 perimeters of 0.4 | ❓ my proposal, to be checked on the print |
 | Socket thread, the one that goes through the plate | Ø 10 | hole at `hole_diameter(10)` = 10.3 | The socket is pinched between its body and the nut | ✅ you, ✅ photo |
 | Knurled nut, outside diameter | 14 | | Space under the plate and the cable slot | ✅ you, ✅ photo |
 | Knurled nut, length | 20 | | How much space has to be left under the plate | ✅ you |
@@ -121,7 +122,7 @@ larger because the bulb is closer to the camera than the ruler.
 | Cable, with the plug already moulded | Notch in the bottom edge and slit in the plate | ❓ width = cable diameter + clearance |
 
 **Before printing the lamp, print the fit sample**
-[`../lamp-fit-sample/`](../lamp-fit-sample/README.md) (2026-10-30): two short rings with the same
+a fit sample (2026-10-30, kept out of this repo): two short rings with the same
 footprint, skirt, seat and tube, built with the functions of this `part.py`. It tells whether the
 tube goes in by hand with `CLEARANCE_PRESS` and how much clearance the printer really leaves, in a fraction
 of the time it takes to print a block.
@@ -206,7 +207,7 @@ seat. The step of 1.3 mm between the tube and the opaque blocks is visible, on p
 6. ✅ **The tip of the bulb was in the opaque block** (detected on 2026-10-26): with the A70 bulb the globe fell straddling the translucent block and the top one. The v2 solves it with the measures of your sketch: the tip reaches 188 and the middle block ends at 200.
 7. **The socket rests by its dome** (seen in the photo with a ruler): the body ends in a dome, not in a flat base, so on the plate only the neck of the thread touches and the nut tightens it against it. The model does not make a seat for the dome. If when printing the socket wobbles or tilts, the plate will get a conical seat, which would also lower it another 10–12 mm.
 8. **Cable turn under the nut**: I leave 14 mm between the bottom of the nut and the floor of the block so that the cable (Ø6, an assumption) turns towards the slot. Try it with the real cable: if it does not turn well, `CABLE_DROP` goes up and the bottom block grows by the same amount.
-9. **Fit sample** (2026-10-30): print and measure `../lamp-fit-sample/` before the blocks.
+9. **Fit sample** (2026-10-30): print and measure the fit sample (not in this repo) before the blocks.
    If the real clearance does not give a press fit, `CLEARANCE_PRESS` is changed with the probe
    `fit-calibration` and the three blocks come out corrected on their own.
 
@@ -240,3 +241,4 @@ corrected.
 | 11 | Bottom block as tall as the top one (50), for proportion | Nothing failed: change of taste. It undoes part of #10: 48 mm of the socket are again inside the translucent block | |
 | 12 | How does the socket go in? Bottom block split into shell and loose plate | Since #10 the assembly was impossible: closed wall above the cable cut. No test checked the assembly; found by the user looking at the slicer | |
 | 13 | Frames visible behind the translucent block: joint turned inside out (plain inset tube inside the skirts of the opaque blocks) | The lips of the opaque blocks reached 8 mm behind the translucent wall and would have shown when lit; seen by the user in the viewer | |
+| 14 | Thinner translucent tube: 1.2 mm instead of 2 (`MIDDLE_WALL`), to let more light through (2026-12-09) | Nothing failed. The seat opening and the plate edge followed the tube's inner face, so they now use `MIDDLE_WALL`; not printed yet, the light and the press fit with the thinner wall are unknown | |
