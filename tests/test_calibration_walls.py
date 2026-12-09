@@ -18,8 +18,8 @@ def walls():
 
 
 @pytest.fixture(scope="module")
-def part(walls):
-    return walls.build()
+def part(built):
+    return built("calibration-walls")
 
 
 def test_is_one_valid_solid(part):

@@ -26,7 +26,7 @@ def test_there_are_scripts():
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: f"{p.parent.name}/{p.name}")
-def test_build_returns_valid_solid(script):
-    part = load_script(script).build()
+def test_build_returns_valid_solid(script, built):
+    part = built(script.parent.name, script.name)
     assert part.is_valid
     assert part.volume > 0

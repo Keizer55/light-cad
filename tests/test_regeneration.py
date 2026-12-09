@@ -428,12 +428,12 @@ def test_print_log_empty_and_filled():
 
 
 @pytest.mark.parametrize("piece", piece_ids())
-def test_modelled_measures_match_readme_rows_and_do_not_fail(piece):
+def test_modelled_measures_match_readme_rows_and_do_not_fail(piece, built):
     path = ROOT / "projects" / piece / "README.md"
     if not path.is_file():
         pytest.skip("no README")
     module = load_module(piece)
-    shape = module.build()
+    shape = built(piece)
     modelled, error = spec.load_modelled(piece, module, shape)
     assert error == ""
     assert spec.unmatched(spec.critical_rows(path.read_text(encoding="utf-8")), modelled) == []

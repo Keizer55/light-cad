@@ -18,8 +18,8 @@ def wheel_module():
 
 
 @pytest.fixture(scope="module")
-def wheel(wheel_module):
-    return wheel_module.build()
+def wheel(built):
+    return built("lotus11-rear-wheel")
 
 
 def radial(angle):

@@ -8,10 +8,14 @@ una malla ni de la caja envolvente, salvo `size`.
 Convención: `direction` es un vector, no hace falta que sea unitario; `point` es un punto 3D.
 """
 
+from collections import OrderedDict
 from dataclasses import dataclass
 
-from build123d import Axis, Face, GeomType, Shape, Vector, VectorLike
+from build123d import Axis, Face, GeomType, Shape, Solid, Vector, VectorLike
 from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+from OCP.gp import gp_Pnt
+from OCP.TopAbs import TopAbs_IN
 
 # Dos valores a menos de esto se consideran la misma coordenada (ruido del núcleo B-rep).
 TOLERANCE = 1e-6
@@ -95,15 +99,8 @@ def spans(shape: Shape, point: VectorLike, direction: VectorLike) -> list[tuple[
     Cada tramo es (inicio, fin) en mm desde `point`, en el sentido de `direction` (negativo si
     queda detrás). Vacío si la recta no toca el sólido.
     """
-    axis = Axis(point, direction)
-    hits = shape.find_intersection_points(axis)
-    params = sorted({round((hit - axis.position).dot(axis.direction), 6) for hit, _ in hits})
-    result = []
-    for start, end in zip(params, params[1:], strict=False):
-        middle = axis.position + axis.direction * ((start + end) / 2)
-        if _inside(shape, middle):
-            result.append((start, end))
-    return result
+    line = _Line(shape, point, direction)
+    return [interval for interval in line.intervals if line.is_material(interval)]
 
 
 def thickness_segment(shape: Shape, point: VectorLike, direction: VectorLike) -> Segment:
@@ -112,12 +109,10 @@ def thickness_segment(shape: Shape, point: VectorLike, direction: VectorLike) ->
     `point` tiene que estar dentro del material: si no, es que la pieza no tiene ahí lo que la
     especificación dice, y se avisa con un error en vez de devolver 0.
     """
-    axis = Axis(point, direction)
-    for start, end in spans(shape, point, direction):
-        if start - TOLERANCE <= 0 <= end + TOLERANCE:
-            return Segment(
-                axis.position + axis.direction * start, axis.position + axis.direction * end
-            )
+    line = _Line(shape, point, direction)
+    for interval in line.intervals:
+        if interval[0] - TOLERANCE <= 0 <= interval[1] + TOLERANCE and line.is_material(interval):
+            return line.segment(*interval)
     raise ValueError(f"no hay material en {Vector(point)}: {spans(shape, point, direction)}")
 
 
@@ -131,15 +126,19 @@ def gap_segment(shape: Shape, point: VectorLike, direction: VectorLike) -> Segme
 
     `point` tiene que estar en el vacío y con material a los dos lados; si no, error.
     """
-    axis = Axis(point, direction)
-    material = spans(shape, point, direction)
-    for (_, end_before), (start_after, _) in zip(material, material[1:], strict=False):
-        if end_before - TOLERANCE <= 0 <= start_after + TOLERANCE:
-            return Segment(
-                axis.position + axis.direction * end_before,
-                axis.position + axis.direction * start_after,
-            )
-    raise ValueError(f"{Vector(point)} no está en un hueco entre material: {material}")
+    line = _Line(shape, point, direction)
+    intervals = line.intervals
+    # El primer tramo de material que empieza en `point` o después, y el anterior a él.
+    first_ahead = next(
+        (i for i, (start, _) in enumerate(intervals) if start >= -TOLERANCE), len(intervals)
+    )
+    after = next((iv for iv in intervals[first_ahead:] if line.is_material(iv)), None)
+    before = next((iv for iv in reversed(intervals[:first_ahead]) if line.is_material(iv)), None)
+    if after is not None and before is not None and before[1] - TOLERANCE <= 0:
+        return line.segment(before[1], after[0])
+    raise ValueError(
+        f"{Vector(point)} no está en un hueco entre material: {spans(shape, point, direction)}"
+    )
 
 
 def gap(shape: Shape, point: VectorLike, direction: VectorLike) -> float:
@@ -149,14 +148,59 @@ def gap(shape: Shape, point: VectorLike, direction: VectorLike) -> float:
 
 def outline(shape: Shape, point: VectorLike, direction: VectorLike) -> Segment:
     """Del primer al último punto de material de la recta por `point` (un diámetro, un ancho)."""
-    axis = Axis(point, direction)
-    material = spans(shape, point, direction)
-    if not material:
+    line = _Line(shape, point, direction)
+    first = next((iv for iv in line.intervals if line.is_material(iv)), None)
+    if first is None:
         raise ValueError(f"la recta por {Vector(point)} no toca el sólido")
-    return Segment(
-        axis.position + axis.direction * material[0][0],
-        axis.position + axis.direction * material[-1][1],
-    )
+    last = next(iv for iv in reversed(line.intervals) if line.is_material(iv))
+    return line.segment(first[0], last[1])
+
+
+class _Line:
+    """La recta por `point` en `direction` partida por los cortes con las caras de `shape`.
+
+    Entre dos cortes seguidos hay un intervalo que es todo material o todo vacío. Saber cuál
+    cuesta un `is_inside` (lo caro de medir), así que cada medida pregunta solo por los
+    intervalos que necesita, y solo a los sólidos cuya caja contiene el punto.
+    """
+
+    # Margen de la caja de cada sólido: solo descarta sólidos, nunca decide que hay material.
+    BOX_MARGIN = 1e-3  # mm
+
+    def __init__(self, shape: Shape, point: VectorLike, direction: VectorLike):
+        self.axis = Axis(point, direction)
+        hits = shape.find_intersection_points(self.axis)
+        params = sorted(
+            {round((hit - self.axis.position).dot(self.axis.direction), 6) for hit, _ in hits}
+        )
+        self.intervals = list(zip(params, params[1:], strict=False))
+        # La caja no óptima es rápida y envuelve al sólido (puede sobrar, nunca faltar).
+        self._solids = [(solid, solid.bounding_box(optimal=False)) for solid in shape.solids()]
+        self._known: dict[tuple[float, float], bool] = {}
+
+    def is_material(self, interval: tuple[float, float]) -> bool:
+        if interval not in self._known:
+            middle = self.at((interval[0] + interval[1]) / 2)
+            self._known[interval] = any(
+                self._in_box(box, middle) and _is_inside(solid, middle)
+                for solid, box in self._solids
+            )
+        return self._known[interval]
+
+    def at(self, param: float) -> Vector:
+        return self.axis.position + self.axis.direction * param
+
+    def segment(self, start: float, end: float) -> Segment:
+        return Segment(self.at(start), self.at(end))
+
+    @classmethod
+    def _in_box(cls, box, point: Vector) -> bool:
+        m = cls.BOX_MARGIN
+        return (
+            box.min.X - m <= point.X <= box.max.X + m
+            and box.min.Y - m <= point.Y <= box.max.Y + m
+            and box.min.Z - m <= point.Z <= box.max.Z + m
+        )
 
 
 def holes(shape: Shape, direction: VectorLike | None = None) -> list[Hole]:
@@ -221,9 +265,26 @@ def _cylinder(face: Face) -> tuple[float, Axis]:
     return cylinder.Radius(), Axis(Vector(location), Vector(direction))
 
 
-def _inside(shape: Shape, point: Vector) -> bool:
-    """`Shape.is_inside` solo responde por un sólido; un Compound se mira sólido a sólido."""
-    return any(solid.is_inside(point) for solid in shape.solids())
+# Cargar el clasificador de un sólido es lo caro de `Solid.is_inside` (decenas de ms en una
+# placa con agujeros); preguntarle por un punto, microsegundos. Se guardan los últimos usados.
+_CLASSIFIERS: OrderedDict[int, tuple[Solid, BRepClass3d_SolidClassifier]] = OrderedDict()
+_CLASSIFIER_CACHE_SIZE = 64
+
+
+def _is_inside(solid: Solid, point: Vector) -> bool:
+    """Lo mismo que `Solid.is_inside(point)`, reutilizando el clasificador del sólido."""
+    key = hash(solid)
+    cached = _CLASSIFIERS.get(key)
+    if cached is None or not cached[0].is_same(solid):
+        cached = (solid, BRepClass3d_SolidClassifier(solid.wrapped))
+        _CLASSIFIERS[key] = cached
+        if len(_CLASSIFIERS) > _CLASSIFIER_CACHE_SIZE:
+            _CLASSIFIERS.popitem(last=False)
+    else:
+        _CLASSIFIERS.move_to_end(key)
+    classifier = cached[1]
+    classifier.Perform(gp_Pnt(point.X, point.Y, point.Z), TOLERANCE)
+    return classifier.State() == TopAbs_IN or classifier.IsOnAFace()
 
 
 def _closest_on_axis(axis: Axis, point: Vector) -> Vector:

@@ -126,11 +126,12 @@ def test_a_segment_gives_the_value_and_the_ends_and_a_number_gives_no_ends(tmp_p
 
 
 @pytest.mark.parametrize("piece", piece_ids())
-def test_every_located_row_has_its_ends_at_the_reported_distance(piece):
+def test_every_located_row_has_its_ends_at_the_reported_distance(piece, built):
     if not (ROOT / "projects" / piece / "spec_measures.py").is_file():
         pytest.skip("no spec_measures.py")
     module = load_module(piece)
-    rows = spec.dimensions(piece, module, module.build())["rows"]
+    shape = built(piece)
+    rows = spec.dimensions(piece, module, shape)["rows"]
     located = [row for row in rows if row["ends"] is not None]
     assert located, f"{piece}: no measure says where it was taken"
     for row in located:
@@ -139,7 +140,7 @@ def test_every_located_row_has_its_ends_at_the_reported_distance(piece):
         distance = sum((a - b) ** 2 for a, b in zip(start, end, strict=True)) ** 0.5
         assert distance == pytest.approx(row["modelled"], abs=2e-4), row["label"]
     # Both ends are on or in the material (no dimension floats in a hole or in the air).
-    solids = module.build().solids()
+    solids = shape.solids()
     for row in located:
         for end in row["ends"]:
             point = measure.Vector(*end)

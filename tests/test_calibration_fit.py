@@ -16,8 +16,8 @@ def fit():
 
 
 @pytest.fixture(scope="module")
-def plate(fit):
-    return fit.build()
+def plate(built):
+    return built("calibration-fit")
 
 
 def test_is_one_valid_solid(plate):

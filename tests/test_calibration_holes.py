@@ -17,8 +17,8 @@ def holes():
 
 
 @pytest.fixture(scope="module")
-def part(holes):
-    return holes.build()
+def part(built):
+    return built("calibration-holes")
 
 
 def test_is_one_valid_solid(part):

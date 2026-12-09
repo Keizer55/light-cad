@@ -18,8 +18,8 @@ def clearance():
 
 
 @pytest.fixture(scope="module")
-def part(clearance):
-    return clearance.build()
+def part(built):
+    return built("calibration-clearance")
 
 
 def shaft(clearance, part, i):
