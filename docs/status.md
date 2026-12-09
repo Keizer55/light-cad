@@ -1,13 +1,15 @@
 # Status
 
-> **2026-11-04** · **Phase 2 in progress**: phase 1 closed since 2026-10-30. What can be done
-> without a printer is done: the three test pieces (`projects/calibration-holes/`,
-> `calibration-clearance/` and `calibration-walls/`), the criterion of the probe
-> [`fit-calibration`](probes/fit-calibration.md) with concrete values written before measuring and
-> the printer sheet with the user's data. **Printing and measuring is missing**: 3 prints of each
-> test piece with PLA and, separately, with PETG. No tolerance has changed. `projects/calibration-fit/`
-> (axle holes from 1.0 to 2.0 mm) already exists, printed on 2026-11-01: the 1.4 mm axle fitted
-> better in the 1.7 mm hole, and a toy-car wheel (kept out of this repo) uses it. It is a data point, not a decision.
+> **2026-12-09** · **Phase 2 optional (partial calibration done); phase 3 unblocked**: phase 1
+> closed since 2026-10-30. On 2026-12-09 the user marked phase 2 optional because partial
+> calibration is already done and current prints are coming out well. The three test pieces
+> (`projects/calibration-holes/`, `calibration-clearance/` and `calibration-walls/`), the
+> criterion of the probe [`fit-calibration`](probes/fit-calibration.md) with concrete values
+> written before measuring, and the printer sheet with the user's data remain ready if full
+> calibration is ever needed; no tolerance in `common/tolerances.py` has changed from this probe
+> yet. `projects/calibration-fit/` (axle holes from 1.0 to 2.0 mm) already exists, printed on
+> 2026-11-01: the 1.4 mm axle fitted better in the 1.7 mm hole, and a toy-car wheel (kept out of
+> this repo) uses it. It is a data point, not a decision.
 > The full plan, in [roadmap.md](roadmap.md).
 
 The only source of project status. The README links here and does not repeat it. It is updated in
@@ -19,7 +21,7 @@ the same commit that closes or opens a milestone.
 | --- | --- | --- | --- |
 | ✅ | Phase 0 — Repo base: build123d, `common/`, `example-box` | 2026-10-23 | `python projects\example-box\box.py` generates STEP and STL (commit `2ef32a3`) |
 | ✅ | Phase 1 — Standard and automatic verification | 2026-10-30 | Structure of the standard (2026-10-23); `pytest` 8 passed, `ruff check .` clean and pre-commit installed (2026-10-24). History without secrets and `/security-audit` with no open findings (2026-10-24). Render for the agent (2026-10-24). Viewer in the browser (2026-10-25). Local web catalog (2026-10-26). Critical-measures helper `common/measure.py` (2026-10-30): `pytest` green with all the parts, render, viewer, catalog and measures |
-| 🚧 | Phase 2 — Calibrate my printer | | In progress since 2026-11-04: test pieces modelled and criterion written; prints and caliper measurements missing |
+| 🚧 | Phase 2 — Calibrate my printer | | Optional since 2026-12-09: partial calibration done and prints are coming out well; does not block phase 3; full 3-coupon probe run remains optional |
 | 🔲 | Phase 3 — First useful part designed with AI | | |
 | 🔲 | Phase 4 — Compare AI approaches for CAD | | |
 | 🔲 | Phase 5 — Common library and catalog | | |
@@ -82,7 +84,7 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     `projects/calibration-walls/` (walls and ribs from 0.4 to 2 mm); the criterion of the probe
     [`fit-calibration`](probes/fit-calibration.md) written with the concrete values before
     printing. `projects/calibration-fit/` was not touched (see [decisions.md](decisions.md)).
-11b. 👤 Print and measure with calipers, according to the probe: the three test pieces in the same
+11b. 👤 *(Optional since 2026-12-09)* Print and measure with calipers, according to the probe: the three test pieces in the same
     job, 3 times, with PLA (the PETG run, separately). Fill in the probe's results sheet and the
     print log in each test piece's README. With the numbers, update
     `common/tolerances.py` citing the probe, and then design the verification part (pin with

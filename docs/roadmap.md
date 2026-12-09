@@ -19,7 +19,9 @@ Why this order and not another. These five decide everything else:
    than Fusion and the phase 4 comparison measures nothing.
 2. **Calibrate before designing fits.** A part that does not fit can fail because of the design or
    because of the printer. Without the real clearances of *my* printer in `common/tolerances.py`,
-   there is no way to know which of the two failed, and the AI probe would measure noise.
+   there is no way to know which of the two failed, and the AI probe would measure noise. *(As of
+   2026-12-09, completing the full 3-coupon calibration is optional rather than a hard gate to
+   phase 3; see Phase 2 and [decisions.md](decisions.md).)*
 3. **The specification is the prompt and the acceptance criterion.** Each part starts with a
    README with its critical measures and fits. It is what is given to the LLM and what is measured
    with the calipers. Without it, "it did it well" is an opinion.
@@ -77,13 +79,15 @@ high findings. Verified on 2026-10-30 (detail in [status.md](status.md)).
 
 ---
 
-## Phase 2 — Calibrate my printer · in progress (since 2026-11-04)
+## Phase 2 — Calibrate my printer · optional (in progress since 2026-11-04)
 
 The tolerances in `common/tolerances.py` stop being textbook values.
 
 What can be done without a printer is done (2026-11-04): the three test pieces modelled and with
-tests, and the probe criterion written with its values. **Printing and measuring is missing**; the
-phase cannot be closed without printed parts.
+tests, and the probe criterion written with its values. **Marked optional on 2026-12-09**: partial
+calibration is already done and current printed parts are coming out well, so phase 3 can start
+without waiting for the full 3-coupon probe run; the full calibration remains ready if fit issues
+show up later.
 
 ### What it includes
 
@@ -154,6 +158,21 @@ decision is in `docs/decisions.md`: which approach is the default and for what t
 
 **Closed when:** two new parts are designed using only blocks from `common/` and parameters, with
 no repeated geometry.
+
+---
+
+## Printing and catalog improvements · backlog
+
+Optional workflow improvements independent of the main phases. Concepts are inspired by
+`xiao-villamor/PrintStash` (see [references.md](references.md)): ideas only, never copy code,
+since PrintStash is ELv2 and `light-cad` is MIT.
+
+| Item | What it adds | How to verify |
+| --- | --- | --- |
+| Slicer settings diff & print outcome link | Show the effective diff between base profiles (`printer/bambu-studio/`) and `projects/<part>/print.json`, and compare slicer settings across print attempts (good vs failed) to feed `/print-issue` | Unit tests on diff calculation + visual check in the catalog print panel on a part with `print.json` |
+| G-code layer preview in the catalog | Inspect layers, supports, seams and first layer in the browser using vendored `three.js` (`web/vendor/`), reading `Metadata/plate_1.gcode` from the sliced `.gcode.3mf` produced by `scripts/slice.py` without opening Bambu Studio | Browser check in the catalog after slicing a part, scrubbing layers and toggling travel/extrusion moves with no new dependencies |
+| Post-print log pre-fill from the A1 | Optional CLI flag or command using `common/printer.py` MQTT state plus the slice `.report.json` to draft a row in the part README's "Prints" table (date, material, estimated time/grams, `print.json` used), leaving only caliper measurements for the user | Unit tests against mocked MQTT/report data checking no existing README rows are corrupted and no caliper numbers are invented |
+| Filament cost estimate | Optional price per kg by material in `docs/printer.md` so `scripts/slice.py` and the catalog print panel show approximate filament cost alongside time and grams | Unit test on cost calculation (and graceful omission when no price is configured) + check in the catalog print panel |
 
 ---
 

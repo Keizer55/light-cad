@@ -40,6 +40,7 @@
 | Parts | [Ruudjhuu/gridfinity_build123d](https://github.com/Ruudjhuu/gridfinity_build123d) | MIT | Native Gridfinity baseplates and bins in `build123d` |
 | LLM skills & docs | [gumyr/build123d (llms.txt)](https://build123d.readthedocs.io/llms.txt) | Apache-2.0 | Official `llms.txt` and `llms-full.txt` maintained per `build123d` release; source of truth alongside our local `scripts/sync_build123d_skill.py` |
 | LLM skills & docs | [earthtojake/text-to-cad](https://github.com/earthtojake/text-to-cad), [cyberchitta/cad-khana](https://github.com/cyberchitta/cad-khana), [rawwerks/VibeCAD](https://github.com/rawwerks/VibeCAD) | MIT · Apache-2.0 · MIT | `build123d` agent skills, assembly/printability checks and CAD recipes. Tied to their own CLIs/servers (`cadgen`, custom DSL), so do not install raw over `CLAUDE.md`; read periodically for patterns to adopt into our own skills |
+| Print library & slicer workflow | [xiao-villamor/PrintStash](https://github.com/xiao-villamor/PrintStash) | ELv2 | Concepts only (never copy code into this MIT repo): slicer-settings diff between good/failed runs, browser G-code layer preview, post-print log capture, and filament cost estimation |
 | List | [hypery11/awesome-bambu-lab](https://github.com/hypery11/awesome-bambu-lab) | CC0 | ~290 Bambu tools; where to look for new ones |
 | List | [phillipthelen/awesome-build123d](https://github.com/phillipthelen/awesome-build123d) | — | Curated index of `build123d` libraries, viewers and tools |
 
