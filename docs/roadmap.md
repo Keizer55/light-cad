@@ -136,7 +136,7 @@ Is Claude + build123d the best way for an AI to design my parts, or just the fir
 | Item | Note |
 | --- | --- |
 | Fixed battery of cases | The phase 3 specifications plus 2–3 new ones of increasing difficulty (fits, threads, parts with curves) |
-| Candidates | Claude + build123d (reference) · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP (Fusion-style parametric CAD; a candidate, it does not reopen the parked MCP) · a text-to-parametric-CAD service · Fusion 360 by hand as the human reference. Text to mesh (generative models) only for decorative parts, outside the fit comparison |
+| Candidates | Claude + build123d (reference) · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP (Fusion-style parametric CAD; a candidate, it does not reopen the parked MCP) · Claude + Sculta (declarative language for agents, mesh kernel) · a text-to-parametric-CAD service · Fusion 360 by hand as the human reference. Text to mesh (generative models) only for decorative parts, outside the fit comparison |
 | Metrics | Valid solid · critical measures within tolerance · iterations until printable · human minutes · fits on the first print |
 | Suite | If the comparison is repeated, add the `probe-suite` module of the standard (`benchmarks/suite.yaml`, `candidates.yaml`, results in CSV) |
 | Probe | [`ai-cad-workflow`](probes/ai-cad-workflow.md) with a verdict and its experiment IDs |

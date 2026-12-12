@@ -26,7 +26,7 @@ experiments: [LC-E03, LC-E05]
 
 Is it worth designing my parts by describing them to an LLM instead of drawing them? And with
 which language or tool: Claude + build123d, Claude + OpenSCAD, Claude + CadQuery, Claude driving
-SolidCraft through MCP or a text-to-CAD service?
+SolidCraft through MCP, Claude + Sculta or a text-to-CAD service?
 
 ## What the result would decide
 
@@ -46,7 +46,7 @@ Written before measuring (2026-10-23).
 | **Data** | Specifications of the phase 3 parts + 2–3 new ones of increasing difficulty |
 | **Machine** | Local machine; printer from `docs/printer.md` |
 | **Versions** | Claude model and versions of each tool, fixed when measuring |
-| **Alternatives** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP · text-to-CAD service · Fusion 360 by hand (reference) |
+| **Alternatives** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP · Claude + Sculta · text-to-CAD service · Fusion 360 by hand (reference) |
 
 **SolidCraft** (added 2026-10-26): open-source parametric CAD in Rust, with constrained sketches
 and an operation history in the style of Fusion, and an MCP server with which an agent models. It
@@ -55,6 +55,15 @@ it measures whether that iterates better than writing code. Each round in which 
 the part and asks for a change counts as one iteration, as with the others. Before measuring it,
 it has to be checked that it exports STEP and its version fixed (v0.13 on 2026-10-26, still
 early), and `/security-review` run when adding it to the environment.
+
+**Sculta** (added 2026-12-12): [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta), a Rust
+modelling engine made for agents, with its own short declarative language, a CLI and an MCP server.
+It measures whether a language designed for LLMs needs fewer iterations than Python. What is known
+comes from its docs; nothing was installed or run. Its kernel works on polyhedral meshes: STEP
+keeps exact surfaces only in some cases and falls back to flat facets in the rest, so before
+measuring it, check the diameter of a hole and a fit in its STEP and STL against build123d. Its
+published benchmarks are its own and compare with Blender, not with build123d. Very young (repo
+created 2026-12-02, v0.4.6): fix the version and run `/security-review` before adding it.
 
 ## Metrics
 
