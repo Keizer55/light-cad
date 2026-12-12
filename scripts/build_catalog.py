@@ -42,6 +42,7 @@ from common.parts import (
 )
 from common.plate import BED_X, BED_Y, BED_Z, print_shapes
 from common.printfacts import block_facts
+from common.versions import VERSIONS_DIR, list_versions, record_snapshot
 from scripts.render import (
     _project_all,
     block_dimensions,
@@ -149,7 +150,12 @@ def print_panel(piece: str, module, readme_text: str, piece_dir: Path = PROJECTS
     }
 
 
-def build_piece(piece: str, out: Path) -> dict:
+def build_piece(
+    piece: str,
+    out: Path,
+    versions_dir: Path | None = None,
+    snapshot: bool = True,
+) -> dict:
     """GLB por bloque, renders y README de una pieza; devuelve su entrada del manifiesto."""
     module = cache_builders(load_module(piece))
     if not hasattr(module, "build"):
@@ -258,12 +264,26 @@ def build_piece(piece: str, out: Path) -> dict:
         seen.add(name)
         references.append({"path": f"parts/{piece}/{name}", "name": name})
 
+    versions_count = 0
+    if versions_dir is not None:
+        if snapshot:
+            record_snapshot(
+                piece,
+                source="catalog",
+                projects_dir=PROJECTS_DIR,
+                versions_dir=versions_dir,
+            )
+        versions_count = len(
+            list_versions(piece, versions_dir=versions_dir, projects_dir=PROJECTS_DIR)
+        )
+
     return {
         "id": piece,
         "title": meta["title"] or piece,
         "description": meta["description"],
         "status": meta["status"],
         "script": Path(module.__file__).name,
+        "versions_count": versions_count,
         "params": [
             {
                 "name": param.name,
@@ -350,7 +370,44 @@ def build_docs(out: Path) -> list[dict]:
     return entries
 
 
-def build_catalog(out: Path, piece: str | None = None, workers: int | None = None) -> dict:
+def rebuild_piece_in_site(
+    piece: str,
+    out: Path,
+    versions_dir: Path | None = None,
+    snapshot: bool = False,
+) -> dict:
+    """Rebuild one piece in an existing site `out` and update its entry in manifest.json."""
+    entry = build_piece(piece, out, versions_dir=versions_dir, snapshot=snapshot)
+    manifest_path = out / "manifest.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    else:
+        manifest = {
+            "generated": date.today().isoformat(),
+            "pieces": [],
+            "illustrations": [],
+            "docs": [],
+        }
+    pieces = [item for item in manifest.get("pieces", []) if item.get("id") != piece]
+    pieces.append(entry)
+    pieces.sort(key=lambda item: item.get("id", ""))
+    manifest["pieces"] = pieces
+    manifest["generated"] = date.today().isoformat()
+    tmp_path = manifest_path.with_name("manifest.json.tmp")
+    tmp_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    os.replace(tmp_path, manifest_path)
+    return entry
+
+
+def build_catalog(
+    out: Path,
+    piece: str | None = None,
+    workers: int | None = None,
+    versions_dir: Path | None = None,
+    snapshot: bool = True,
+) -> dict:
     """Construye el catálogo completo en `out` y devuelve su manifiesto."""
     if not WEB_SRC.is_dir():
         raise SystemExit(f"Falta la fuente del front-end: {WEB_SRC}")
@@ -367,10 +424,16 @@ def build_catalog(out: Path, piece: str | None = None, workers: int | None = Non
         from scripts.build_catalog import build_piece as worker_build_piece
 
         with ProcessPoolExecutor(max_workers=max_workers) as pool:
-            futures = [pool.submit(worker_build_piece, name, out) for name in wanted]
+            futures = [
+                pool.submit(worker_build_piece, name, out, versions_dir, snapshot)
+                for name in wanted
+            ]
             entries = [future.result() for future in futures]
     else:
-        entries = [build_piece(name, out) for name in wanted]
+        entries = [
+            build_piece(name, out, versions_dir=versions_dir, snapshot=snapshot)
+            for name in wanted
+        ]
     anatomy = build_anatomy(out)
     docs = build_docs(out)
 
@@ -401,9 +464,35 @@ def main():
         default=None,
         help="procesos en paralelo (por defecto automático; 1 = en serie)",
     )
+    parser.add_argument(
+        "--update-piece",
+        help="reconstruir una sola pieza y actualizar manifest.json sin regenerar todo",
+    )
+    parser.add_argument(
+        "--no-snapshot",
+        action="store_true",
+        help="no guardar snapshots locales en artifacts/versions/",
+    )
     args = parser.parse_args()
 
-    manifest = build_catalog(args.out.resolve(), args.piece, workers=args.workers)
+    vdir = None if args.no_snapshot else VERSIONS_DIR
+    if args.update_piece:
+        entry = rebuild_piece_in_site(
+            args.update_piece,
+            args.out.resolve(),
+            versions_dir=vdir,
+            snapshot=not args.no_snapshot,
+        )
+        print(f"Pieza actualizada: {entry['id']} ({len(entry['blocks'])} bloques)")
+        return
+
+    manifest = build_catalog(
+        args.out.resolve(),
+        args.piece,
+        workers=args.workers,
+        versions_dir=vdir,
+        snapshot=not args.no_snapshot,
+    )
     for entry in manifest["pieces"]:
         print(f"Pieza: {entry['id']} ({len(entry['blocks'])} bloques)")
     print(

@@ -113,6 +113,7 @@ The three reusable workflows live as standard skills in `.agents/skills/` (`new-
 | Change bed placement (orientation, margins, 3MF) or Bambu Studio invocation | `common/plate.py` (and `PRINT_ROTATIONS` in the script, matching its README) · `common/bambu.py` |
 | Start a new part | `projects/_template/` |
 | Browse parts and docs in the browser | `web/` (source) and `scripts/build_catalog.py` |
+| Manage local per-part version snapshots and rollbacks | `common/versions.py` and `scripts/versions.py` |
 | Find a document | `docs/README.md` |
 | Delegate a task or check task cards | `docs/tasks/README.md` |
 | See which open-source projects solve similar needs first | `docs/references.md` |
@@ -126,6 +127,7 @@ The three reusable workflows live as standard skills in `.agents/skills/` (`new-
 | Render a part (4 PNG views) | `.\.venv\Scripts\python.exe scripts\render.py <part>` |
 | Web catalog (static site) | `.\.venv\Scripts\python.exe scripts\build_catalog.py` |
 | Open the catalog in the browser | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (`127.0.0.1:3940`) |
+| List, save, diff, pin, or restore local part versions | `.\.venv\Scripts\python.exe scripts\versions.py list [part]` |
 | A1 bed in 3MF, and open in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [...] --open` |
 | Slice without opening Bambu Studio (time, grams, warnings) | `.\.venv\Scripts\python.exe scripts\slice.py <part> [...]` |
 | Print geometry facts (overhangs, bed contact, holes, walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |

@@ -559,11 +559,15 @@ function createViewer(canvas, piece) {
       disposeRoot(root);
     });
     ghosts = [];
-    if (had) canvas.dispatchEvent(new CustomEvent("ghost-changed", { detail: { available: false } }));
+    if (had) {
+      canvas.dispatchEvent(
+        new CustomEvent("ghost-changed", { detail: { available: false, label: "" } })
+      );
+    }
   }
 
   /** Muestra `blocks` como modelo anterior; una carga más nueva descarta a la anterior. */
-  function loadGhost(blocks) {
+  function loadGhost(blocks, label = "") {
     const token = ++ghostToken;
     return Promise.all(
       blocks.map(async (block) => {
@@ -595,7 +599,9 @@ function createViewer(canvas, piece) {
           return { name, root, origin: root.position.clone() };
         });
         placeGhosts();
-        canvas.dispatchEvent(new CustomEvent("ghost-changed", { detail: { available: true } }));
+        canvas.dispatchEvent(
+          new CustomEvent("ghost-changed", { detail: { available: true, label } })
+        );
       })
       .catch(() => {
         if (token === ghostToken) clearGhost();
@@ -760,6 +766,8 @@ function createViewer(canvas, piece) {
     setView,
     setExplode,
     loadBlocks,
+    loadGhost,
+    clearGhost,
     getSize: () => modelSize,
     setDimension,
     setGhost(visible) {
@@ -1242,13 +1250,21 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   // Una URL con valores solo rellena los campos: regenerar es cosa del usuario.
   if (query) params.fill(query);
   const downloads = buildDownloads(piece);
+  const versions = buildVersionsPanel(piece);
   const modelPane = el(
     "div",
     {},
     el(
       "div",
       { class: "piece-layout" },
-      el("div", { class: "main-col" }, viewerPanel, params.node, buildPrintPanel(piece, params)),
+      el(
+        "div",
+        { class: "main-col" },
+        viewerPanel,
+        params.node,
+        buildPrintPanel(piece, params),
+        versions.node
+      ),
       el(
         "div",
         { class: "side-panel" },
@@ -1329,6 +1345,12 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
       loadBlocks: (blocks, options) => viewer.loadBlocks(blocks, options),
       setDimensions: dimensions.update,
       setDownload: downloads.setCustom,
+    });
+    versions.bind({
+      loadGhost: (blocks, label) => viewer.loadGhost(blocks, label),
+      clearGhost: () => viewer.clearGhost(),
+      scrollViewer: () => viewerPanel.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+      canvas,
     });
     dimensions.bind(viewer, canvas);
     blockControls.className = "viewer-controls";
@@ -1437,13 +1459,15 @@ function buildViewControls(viewer, canvas) {
     ghostHint
   );
   canvas.addEventListener("ghost-changed", (event) => {
-    const { available } = event.detail;
+    const { available, label } = event.detail;
     ghostBox.disabled = !available;
     ghostBox.checked = available;
     ghostToggle.title = available
-      ? "Superpone el modelo de antes de regenerar, en ámbar y translúcido"
-      : "Disponible tras regenerar con otros parámetros";
-    ghostHint.textContent = available ? "ámbar; el corte lo recorta sin tapa" : "";
+      ? "Superpone el modelo anterior o una versión guardada, en ámbar y translúcido"
+      : "Disponible tras regenerar o al comparar una versión";
+    ghostHint.textContent = available
+      ? `${label ? `${label} en ` : ""}ámbar; el corte lo recorta sin tapa`
+      : "";
   });
   const axisButtons = [
     ["Sin corte", null],
@@ -1843,6 +1867,435 @@ function buildSlice(piece) {
       detail
     ),
     result,
+  };
+}
+
+/**
+ * Historial local de versiones de la pieza (`artifacts/versions/<piece>/`).
+ * Permite guardar notas/fijar, comparar parámetros y código, superponer en 3D,
+ * descargar STL/STEP históricos y restaurar con respaldo automático previo.
+ */
+function buildVersionsPanel(piece) {
+  const SOURCE_LABELS = {
+    manual: "manual",
+    export: "export",
+    slice: "laminar",
+    catalog: "catálogo",
+    "pre-restore": "respaldo",
+  };
+
+  let viewerHooks = null;
+  let activeCompareLabel = "";
+  const previewCache = new Map();
+
+  const countBadge = el("span", { class: "count" }, String(piece.versions_count || 0));
+  const noteInput = el("input", {
+    type: "text",
+    maxlength: "240",
+    placeholder: "Nota de la versión (p. ej. v2 impresa, encaje justo)",
+    "aria-label": "Nota de la versión",
+  });
+  const pinInput = el("input", { type: "checkbox" });
+  const saveButton = el("button", { class: "btn primary", type: "submit" }, "Guardar versión");
+  const status = el("p", { class: "params-status muted", role: "status" });
+
+  const compareLabel = el("span", {});
+  const clearCompareBtn = el(
+    "button",
+    {
+      class: "btn",
+      type: "button",
+      onclick: () => {
+        activeCompareLabel = "";
+        compareBanner.hidden = true;
+        if (viewerHooks) viewerHooks.clearGhost();
+      },
+    },
+    "Quitar comparación"
+  );
+  const compareBanner = el(
+    "div",
+    { class: "version-banner", hidden: "hidden" },
+    compareLabel,
+    clearCompareBtn
+  );
+  const listNode = el(
+    "div",
+    { class: "versions-list" },
+    el("p", { class: "muted small" }, "Cargando versiones…")
+  );
+
+  function setStatus(text, kind = "") {
+    status.textContent = text;
+    status.className = `params-status ${kind || "muted"}`;
+  }
+
+  async function apiJson(url, options) {
+    const response = await fetch(url, options);
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      /* respuesta no JSON */
+    }
+    if (!response.ok) {
+      throw new Error(
+        data?.error ||
+          `${response.status}: esta función requiere abrir el catálogo con scripts/serve_catalog.py`
+      );
+    }
+    return data;
+  }
+
+  async function loadPreview(versionId) {
+    if (previewCache.has(versionId)) return previewCache.get(versionId);
+    const data = await apiJson("/api/versions/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ piece: piece.id, version_id: versionId }),
+    });
+    previewCache.set(versionId, data);
+    return data;
+  }
+
+  function formatVersionDate(iso) {
+    return String(iso || "").slice(0, 16).replace("T", " ");
+  }
+
+  function renderVersions(versions) {
+    countBadge.textContent = String(versions.length);
+    if (!versions.length) {
+      listNode.replaceChildren(
+        el(
+          "p",
+          { class: "muted small" },
+          "Todavía no hay versiones guardadas para esta pieza. Se crean automáticamente al exportar, laminar o reconstruir el catálogo."
+        )
+      );
+      return;
+    }
+
+    const items = versions.map((ver) => {
+      const label = `v${ver.rev}`;
+      const badges = [
+        el("strong", {}, label),
+        el("span", { class: "muted small" }, formatVersionDate(ver.created_at)),
+        el("span", { class: "badge" }, SOURCE_LABELS[ver.source] || ver.source),
+      ];
+      if (ver.is_current) badges.push(el("span", { class: "badge printed" }, "Actual"));
+      if (ver.pinned) badges.push(el("span", { class: "badge calibration" }, "Fijada"));
+      if (ver.git_commit) badges.push(el("code", { class: "small muted" }, ver.git_commit));
+
+      const chips = (ver.param_changes || []).length
+        ? el(
+            "div",
+            { class: "version-chips" },
+            ver.param_changes.map((chg) => {
+              const unit = chg.unit ? ` ${chg.unit}` : "";
+              const before = chg.before === null ? "—" : fmtNumber(chg.before);
+              const after = chg.after === null ? "—" : fmtNumber(chg.after);
+              return el(
+                "span",
+                { class: "version-chip" },
+                el("code", {}, chg.name),
+                `: ${before} → ${after}${unit}`
+              );
+            })
+          )
+        : null;
+
+      const downloadsBox = el("div", { class: "version-downloads", hidden: "hidden" });
+      const diffBox = el("div", { class: "version-diff", hidden: "hidden" });
+
+      const compareBtn = el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          disabled: viewerHooks ? null : "disabled",
+          onclick: async () => {
+            if (!viewerHooks) return;
+            compareBtn.disabled = true;
+            setStatus(`Construyendo ${label} para comparar en 3D…`);
+            try {
+              const data = await loadPreview(ver.id);
+              activeCompareLabel = label;
+              await viewerHooks.loadGhost(data.blocks, label);
+              compareLabel.textContent = `Comparando con ${label} en ámbar`;
+              compareBanner.hidden = false;
+              viewerHooks.scrollViewer();
+              setStatus(`Mostrando ${label} en ámbar sobre el modelo actual.`, "ok");
+            } catch (error) {
+              setStatus(error.message, "error");
+            } finally {
+              compareBtn.disabled = false;
+            }
+          },
+        },
+        "Comparar 3D"
+      );
+
+      const downloadBtn = el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: async () => {
+            if (!downloadsBox.hidden) {
+              downloadsBox.hidden = true;
+              return;
+            }
+            downloadBtn.disabled = true;
+            setStatus(`Preparando STL y STEP de ${label}…`);
+            try {
+              const data = await loadPreview(ver.id);
+              const links = (data.downloads || []).map((file) =>
+                el(
+                  "a",
+                  { class: "btn", href: file.path, download: file.name },
+                  `${file.name} (${fmtBytes(file.bytes)})`
+                )
+              );
+              downloadsBox.replaceChildren(...links);
+              downloadsBox.hidden = false;
+              setStatus(`Descargas listas para ${label}.`, "ok");
+            } catch (error) {
+              setStatus(error.message, "error");
+            } finally {
+              downloadBtn.disabled = false;
+            }
+          },
+        },
+        "Descargar"
+      );
+
+      const diffBtn = el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: async () => {
+            if (!diffBox.hidden) {
+              diffBox.hidden = true;
+              return;
+            }
+            diffBtn.disabled = true;
+            setStatus(`Calculando diferencias de ${label} frente a la versión actual…`);
+            try {
+              const diff = await apiJson("/api/versions/diff", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ piece: piece.id, version_id: ver.id }),
+              });
+              const parts = [];
+              if (diff.params && diff.params.length) {
+                parts.push(
+                  el(
+                    "div",
+                    { class: "version-chips" },
+                    diff.params.map((chg) => {
+                      const unit = chg.unit ? ` ${chg.unit}` : "";
+                      const before = chg.before === null ? "—" : fmtNumber(chg.before);
+                      const after = chg.after === null ? "—" : fmtNumber(chg.after);
+                      return el(
+                        "span",
+                        { class: "version-chip" },
+                        el("code", {}, chg.name),
+                        `: ${before} → ${after}${unit} (actual)`
+                      );
+                    })
+                  )
+                );
+              }
+              const fileEntries = Object.entries(diff.files || {});
+              if (fileEntries.length) {
+                for (const [fname, patch] of fileEntries) {
+                  parts.push(
+                    el("p", { class: "small muted" }, fname),
+                    el("pre", {}, el("code", {}, patch))
+                  );
+                }
+              } else {
+                parts.push(
+                  el("p", { class: "small muted" }, "Sin diferencias respecto al código actual.")
+                );
+              }
+              diffBox.replaceChildren(...parts);
+              diffBox.hidden = false;
+              setStatus("");
+            } catch (error) {
+              setStatus(error.message, "error");
+            } finally {
+              diffBtn.disabled = false;
+            }
+          },
+        },
+        "Diff"
+      );
+
+      const pinBtn = el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: async () => {
+            pinBtn.disabled = true;
+            try {
+              const data = await apiJson("/api/versions/update", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  piece: piece.id,
+                  version_id: ver.id,
+                  pinned: !ver.pinned,
+                }),
+              });
+              renderVersions(data.versions || []);
+              setStatus(ver.pinned ? `Versión ${label} soltada.` : `Versión ${label} fijada.`, "ok");
+            } catch (error) {
+              setStatus(error.message, "error");
+              pinBtn.disabled = false;
+            }
+          },
+        },
+        ver.pinned ? "Soltar" : "Fijar"
+      );
+
+      const actions = [compareBtn, downloadBtn, diffBtn, pinBtn];
+      if (!ver.is_current) {
+        const restoreBtn = el(
+          "button",
+          {
+            class: "btn",
+            type: "button",
+            onclick: async () => {
+              const confirmed = window.confirm(
+                `¿Restaurar ${label} (${formatVersionDate(ver.created_at)}) en projects/${piece.id}/?\n` +
+                  "Se guardará primero una copia automática del estado actual antes de restaurar."
+              );
+              if (!confirmed) return;
+              restoreBtn.disabled = true;
+              setStatus(`Restaurando ${label} y reconstruyendo el catálogo…`);
+              try {
+                await apiJson("/api/versions/restore", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    piece: piece.id,
+                    version_id: ver.id,
+                    include_readme: false,
+                  }),
+                });
+                manifest = await (await fetch("manifest.json", { cache: "no-store" })).json();
+                piecePage = null;
+                route();
+              } catch (error) {
+                setStatus(error.message, "error");
+                restoreBtn.disabled = false;
+              }
+            },
+          },
+          "Restaurar"
+        );
+        actions.push(restoreBtn);
+      }
+
+      return el(
+        "article",
+        { class: `version-item${ver.is_current ? " current" : ""}` },
+        el("div", { class: "version-head" }, ...badges),
+        ver.note ? el("p", { class: "version-note" }, ver.note) : null,
+        chips,
+        el("div", { class: "version-actions" }, ...actions),
+        downloadsBox,
+        diffBox
+      );
+    });
+
+    listNode.replaceChildren(...items);
+  }
+
+  async function refresh() {
+    try {
+      const data = await apiJson(`/api/versions?piece=${encodeURIComponent(piece.id)}`);
+      renderVersions(data.versions || []);
+    } catch {
+      listNode.replaceChildren(
+        el(
+          "p",
+          { class: "muted small" },
+          "Historial interactivo disponible al abrir el catálogo con scripts/serve_catalog.py."
+        )
+      );
+    }
+  }
+
+  const saveForm = el(
+    "form",
+    {
+      class: "versions-save",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        saveButton.disabled = true;
+        setStatus("Guardando versión…");
+        try {
+          const data = await apiJson("/api/versions/save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              piece: piece.id,
+              note: noteInput.value.trim(),
+              pinned: pinInput.checked,
+            }),
+          });
+          noteInput.value = "";
+          pinInput.checked = false;
+          renderVersions(data.versions || []);
+          const ver = data.version || {};
+          if (ver.created) setStatus(`Guardada la versión v${ver.rev}.`, "ok");
+          else if (ver.updated) setStatus(`Actualizada la nota/fijado de v${ver.rev}.`, "ok");
+          else setStatus(`El modelo coincide con v${ver.rev}; sin cambios nuevos.`);
+        } catch (error) {
+          setStatus(error.message, "error");
+        } finally {
+          saveButton.disabled = false;
+        }
+      },
+    },
+    noteInput,
+    el("label", { class: "versions-pin" }, pinInput, "Fijar"),
+    saveButton
+  );
+
+  const node = el(
+    "details",
+    { class: "params-card versions-card" },
+    el("summary", {}, "Versiones ", countBadge),
+    el(
+      "p",
+      { class: "muted small" },
+      "Snapshots locales de esta pieza (últimas 10 sin fijar, más todas las fijadas)."
+    ),
+    saveForm,
+    compareBanner,
+    status,
+    listNode
+  );
+
+  refresh();
+
+  return {
+    node,
+    bind(hooks) {
+      viewerHooks = hooks;
+      hooks.canvas.addEventListener("ghost-changed", (event) => {
+        const { available, label } = event.detail;
+        if (!available || !activeCompareLabel || label !== activeCompareLabel) {
+          activeCompareLabel = "";
+          compareBanner.hidden = true;
+        }
+      });
+    },
   };
 }
 

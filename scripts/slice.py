@@ -44,6 +44,7 @@ from common.bambu import (
     system_profile_dirs,
 )
 from common.parts import ROOT, piece_ids
+from common.versions import VERSIONS_DIR, record_snapshot
 from scripts.plate import PLATES_DIR, make_plates
 
 SLICES_DIR = ROOT / "artifacts" / "slices"
@@ -110,6 +111,15 @@ def material_warnings(found: dict, filament: Path) -> list[str]:
     ]
 
 
+def _snapshot_piece(piece: str, versions_dir: Path = VERSIONS_DIR) -> None:
+    """Record a local version snapshot when `piece` exists under projects/."""
+    if not (ROOT / "projects" / piece).is_dir():
+        return
+    snap = record_snapshot(piece, source="slice", versions_dir=versions_dir)
+    if snap["created"]:
+        print(f"Snapshot saved: {snap['id']} ({piece})")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("pieces", nargs="+", help="folders under projects/")
@@ -121,6 +131,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--no-overrides", action="store_true", help="ignore projects/<piece>/print.json"
+    )
+    parser.add_argument(
+        "--no-snapshot", action="store_true", help="do not record local version snapshots"
     )
     args = parser.parse_args()
 
@@ -162,6 +175,9 @@ def main() -> None:
             print(f"{plate.stem} · {report.summary()}")
         print(f"Sliced: {out}")
         sliced.append(out)
+    if not args.no_snapshot:
+        for piece in args.pieces:
+            _snapshot_piece(piece)
     if args.open:
         open_in_studio(sliced, studio)
         print("Opened in Bambu Studio")

@@ -58,6 +58,7 @@ import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 # Permite importar common/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -65,7 +66,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common.bambu import SLICE_TIMEOUT
 from common.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
 from common.newpiece import NewPieceError, create_draft
-from common.parts import ROOT, RequestError, validate_request
+from common.parts import ROOT, RequestError, piece_ids, validate_request
+from common.versions import (
+    MAX_NOTE_LEN,
+    VERSION_ID_RE,
+    VERSIONS_DIR,
+    current_model_hash,
+    diff_versions,
+    get_version,
+    list_versions,
+    record_snapshot,
+    restore_version,
+    update_version,
+)
 
 # Solo IPv4 de loopback: el servidor no escucha en IPv6, y aceptar "::1" aquí
 # daría un error de bind poco claro en vez de uno entendible.
@@ -79,6 +92,12 @@ STUDIO_PATH = "/api/open-in-studio"
 SLICE_PATH = "/api/slice"
 PLATE_PRESET_PATH = "/api/plate-preset"
 NEW_PIECE_PATH = "/api/new-piece"
+VERSIONS_PATH = "/api/versions"
+VERSIONS_SAVE_PATH = "/api/versions/save"
+VERSIONS_UPDATE_PATH = "/api/versions/update"
+VERSIONS_PREVIEW_PATH = "/api/versions/preview"
+VERSIONS_DIFF_PATH = "/api/versions/diff"
+VERSIONS_RESTORE_PATH = "/api/versions/restore"
 PRESET_PLATES = {
     "calibration": ("calibration-holes", "calibration-clearance", "calibration-walls"),
 }
@@ -88,6 +107,8 @@ PROJECTS = ROOT / "projects"
 REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
 WORKER = ROOT / "scripts" / "regenerate.py"
+VERSION_PREVIEW_WORKER = ROOT / "scripts" / "version_preview.py"
+BUILD_CATALOG_WORKER = ROOT / "scripts" / "build_catalog.py"
 # Environment variables the worker gets: what Python needs to start, and nothing else (no
 # secrets or tokens that happen to be set in this shell).
 WORKER_ENV = ("SYSTEMROOT", "PATH", "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA")
@@ -110,7 +131,7 @@ def _build_catalog(out: Path) -> None:
     y solo hacen falta cuando hay que construir."""
     from scripts.build_catalog import build_catalog
 
-    build_catalog(out)
+    build_catalog(out, versions_dir=VERSIONS_DIR)
 
 
 def ensure_site(rebuild: bool = False) -> Path:
@@ -337,6 +358,235 @@ def run_new_piece(request: object, projects_dir: Path = PROJECTS) -> dict:
         raise RequestError(str(error), error.status) from error
 
 
+def _validate_piece_id(piece: object) -> str:
+    if not isinstance(piece, str) or not piece:
+        raise RequestError("piece must be a string", 400)
+    matches = [known for known in piece_ids() if known == piece]
+    if not matches:
+        raise RequestError("unknown piece", 404)
+    return matches[0]
+
+
+def _validate_version_id(version_id: object) -> str:
+    if not isinstance(version_id, str) or not VERSION_ID_RE.fullmatch(version_id):
+        raise RequestError("invalid version_id", 400)
+    return version_id
+
+
+def run_list_versions(
+    piece: str,
+    versions_dir: Path = VERSIONS_DIR,
+    projects_dir: Path = PROJECTS,
+) -> dict:
+    """List stored snapshots and current working hash for `piece`."""
+    piece = _validate_piece_id(piece)
+    return {
+        "piece": piece,
+        "current_hash": current_model_hash(piece, projects_dir=projects_dir),
+        "versions": list_versions(
+            piece, versions_dir=versions_dir, projects_dir=projects_dir
+        ),
+    }
+
+
+def run_save_version(
+    piece: str,
+    note: str = "",
+    pinned: bool = False,
+    versions_dir: Path = VERSIONS_DIR,
+    projects_dir: Path = PROJECTS,
+) -> dict:
+    """Record a manual snapshot for `piece` and return the updated version list."""
+    piece = _validate_piece_id(piece)
+    try:
+        meta = record_snapshot(
+            piece,
+            source="manual",
+            note=note,
+            pinned=pinned,
+            projects_dir=projects_dir,
+            versions_dir=versions_dir,
+        )
+    except FileNotFoundError as error:
+        raise RequestError(str(error), 404) from error
+    except ValueError as error:
+        raise RequestError(str(error), 400) from error
+    return {"version": meta, **run_list_versions(piece, versions_dir, projects_dir)}
+
+
+def run_update_version(
+    piece: str,
+    version_id: str,
+    note: str | None = None,
+    pinned: bool | None = None,
+    versions_dir: Path = VERSIONS_DIR,
+    projects_dir: Path = PROJECTS,
+) -> dict:
+    """Update `note` and/or `pinned` on a snapshot and return the updated list."""
+    piece = _validate_piece_id(piece)
+    version_id = _validate_version_id(version_id)
+    try:
+        meta = update_version(
+            piece,
+            version_id,
+            note=note,
+            pinned=pinned,
+            versions_dir=versions_dir,
+        )
+    except FileNotFoundError as error:
+        raise RequestError(str(error), 404) from error
+    except ValueError as error:
+        raise RequestError(str(error), 400) from error
+    return {"version": meta, **run_list_versions(piece, versions_dir, projects_dir)}
+
+
+def run_diff_version(
+    piece: str,
+    version_id: str,
+    against: str | None = None,
+    versions_dir: Path = VERSIONS_DIR,
+    projects_dir: Path = PROJECTS,
+) -> dict:
+    """Compare a snapshot against another snapshot or the current working copy."""
+    piece = _validate_piece_id(piece)
+    version_id = _validate_version_id(version_id)
+    if against is not None:
+        against = _validate_version_id(against)
+    try:
+        return diff_versions(
+            piece,
+            version_id,
+            against,
+            projects_dir=projects_dir,
+            versions_dir=versions_dir,
+        )
+    except FileNotFoundError as error:
+        raise RequestError(str(error), 404) from error
+    except ValueError as error:
+        raise RequestError(str(error), 400) from error
+
+
+def run_preview_version(
+    piece: str,
+    version_id: str,
+    cache_dir: Path,
+    versions_dir: Path = VERSIONS_DIR,
+) -> dict:
+    """Build GLB/STL/STEP for a stored snapshot in a subprocess and return site-relative URLs."""
+    piece = _validate_piece_id(piece)
+    version_id = _validate_version_id(version_id)
+    try:
+        get_version(piece, version_id, versions_dir=versions_dir)
+    except FileNotFoundError as error:
+        raise RequestError(str(error), 404) from error
+    except ValueError as error:
+        raise RequestError(str(error), 400) from error
+
+    out = cache_dir / piece / version_id
+    if not (out / "result.json").is_file():
+        shutil.rmtree(out, ignore_errors=True)
+        env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
+        try:
+            done = subprocess.run(  # no shell; fixed argument list
+                [
+                    sys.executable,
+                    "-I",
+                    str(VERSION_PREVIEW_WORKER),
+                    "--out",
+                    str(out),
+                    "--versions-dir",
+                    str(versions_dir),
+                ],
+                input=json.dumps({"piece": piece, "version_id": version_id}),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=REGEN_TIMEOUT,
+                cwd=ROOT,
+                env=env,
+            )
+        except subprocess.TimeoutExpired as error:
+            shutil.rmtree(out, ignore_errors=True)
+            raise RequestError(
+                f"the version took more than {REGEN_TIMEOUT} s to build", 504
+            ) from error
+        if done.returncode != 0 or not (out / "result.json").is_file():
+            shutil.rmtree(out, ignore_errors=True)
+            last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+            raise RequestError(f"could not build this version ({last})", 422)
+        _prune(cache_dir)
+
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    prefix = f"versions/{piece}/{version_id}/"
+    for block in result["blocks"]:
+        block["glb"] = prefix + block["glb"]
+    for item in result.get("downloads", []):
+        item["path"] = prefix + item["path"]
+    return result
+
+
+def run_restore_version(
+    piece: str,
+    version_id: str,
+    include_readme: bool,
+    site_dir: Path,
+    versions_dir: Path = VERSIONS_DIR,
+    projects_dir: Path = PROJECTS,
+) -> dict:
+    """Restore `version_id` with pre-restore backup and update the piece in `site_dir`."""
+    piece = _validate_piece_id(piece)
+    version_id = _validate_version_id(version_id)
+    try:
+        restored = restore_version(
+            piece,
+            version_id,
+            include_readme=include_readme,
+            backup=True,
+            projects_dir=projects_dir,
+            versions_dir=versions_dir,
+        )
+    except FileNotFoundError as error:
+        raise RequestError(str(error), 404) from error
+    except ValueError as error:
+        raise RequestError(str(error), 400) from error
+
+    env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list
+            [
+                sys.executable,
+                "-I",
+                str(BUILD_CATALOG_WORKER),
+                "--out",
+                str(site_dir),
+                "--update-piece",
+                piece,
+                "--no-snapshot",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=REGEN_TIMEOUT,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(
+            f"rebuilding {piece} took more than {REGEN_TIMEOUT} s", 504
+        ) from error
+    if done.returncode != 0:
+        last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+        raise RequestError(
+            f"restored files, but catalog rebuild failed ({last})", 422
+        )
+    return {
+        "restored": restored["restored"],
+        "backup_id": restored["backup_id"],
+        "files": restored["files"],
+        **run_list_versions(piece, versions_dir, projects_dir),
+    }
+
+
 def _prune(regen_dir: Path) -> None:
     """Keep the newest REGEN_KEEP rebuilds."""
     folders = [
@@ -490,11 +740,189 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def do_GET(self):
+        parsed = urlsplit(self.path)
+        if parsed.path != VERSIONS_PATH:
+            return super().do_GET()
+        if self.headers.get("Host", "") not in self._own_hosts():
+            return self._reply_json(403, {"error": "host not allowed"})
+        if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            return self._reply_json(403, {"error": "cross-site request"})
+        query = parse_qs(parsed.query)
+        piece_values = query.get("piece") or []
+        if len(piece_values) != 1 or not piece_values[0]:
+            return self._reply_json(400, {"error": "piece query parameter required"})
+        try:
+            piece = _validate_piece_id(piece_values[0])
+            result = self.server.list_versions(piece)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        return self._reply_json(200, result)
+
+    def _versions_save(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        if not isinstance(request, dict) or not set(request).issubset({"piece", "note", "pinned"}):
+            return self._reply_json(400, {"error": "invalid request body"})
+        if "piece" not in request:
+            return self._reply_json(400, {"error": "piece is required"})
+        note = request.get("note", "")
+        pinned = request.get("pinned", False)
+        if not isinstance(note, str) or len(note) > MAX_NOTE_LEN:
+            return self._reply_json(400, {"error": f"note must be <= {MAX_NOTE_LEN} chars"})
+        if not isinstance(pinned, bool):
+            return self._reply_json(400, {"error": "pinned must be a boolean"})
+        try:
+            piece = _validate_piece_id(request["piece"])
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            result = self.server.save_version(piece, note, pinned)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
+    def _versions_update(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        allowed = {"piece", "version_id", "note", "pinned"}
+        if not isinstance(request, dict) or not set(request).issubset(allowed):
+            return self._reply_json(400, {"error": "invalid request body"})
+        if "piece" not in request or "version_id" not in request:
+            return self._reply_json(400, {"error": "piece and version_id are required"})
+        note = request.get("note")
+        pinned = request.get("pinned")
+        if note is None and pinned is None:
+            return self._reply_json(400, {"error": "send note or pinned"})
+        if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE_LEN):
+            return self._reply_json(400, {"error": f"note must be <= {MAX_NOTE_LEN} chars"})
+        if pinned is not None and not isinstance(pinned, bool):
+            return self._reply_json(400, {"error": "pinned must be a boolean"})
+        try:
+            piece = _validate_piece_id(request["piece"])
+            version_id = _validate_version_id(request["version_id"])
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            result = self.server.update_version(piece, version_id, note, pinned)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
+    def _versions_diff(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        allowed = {"piece", "version_id", "against"}
+        if not isinstance(request, dict) or not set(request).issubset(allowed):
+            return self._reply_json(400, {"error": "invalid request body"})
+        if "piece" not in request or "version_id" not in request:
+            return self._reply_json(400, {"error": "piece and version_id are required"})
+        against = request.get("against")
+        try:
+            piece = _validate_piece_id(request["piece"])
+            version_id = _validate_version_id(request["version_id"])
+            if against is not None:
+                against = _validate_version_id(against)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        try:
+            result = self.server.diff_version(piece, version_id, against)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        self._reply_json(200, result)
+
+    def _versions_preview(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        if not isinstance(request, dict) or set(request) != {"piece", "version_id"}:
+            return self._reply_json(400, {"error": 'send {"piece": ..., "version_id": ...}'})
+        try:
+            piece = _validate_piece_id(request["piece"])
+            version_id = _validate_version_id(request["version_id"])
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another rebuild is running; try again"})
+        try:
+            result = self.server.preview_version(
+                piece, version_id, Path(self.directory) / "versions"
+            )
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
+    def _versions_restore(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        allowed = {"piece", "version_id", "include_readme"}
+        if not isinstance(request, dict) or not set(request).issubset(allowed):
+            return self._reply_json(400, {"error": "invalid request body"})
+        if "piece" not in request or "version_id" not in request:
+            return self._reply_json(400, {"error": "piece and version_id are required"})
+        include_readme = request.get("include_readme", False)
+        if not isinstance(include_readme, bool):
+            return self._reply_json(400, {"error": "include_readme must be a boolean"})
+        try:
+            piece = _validate_piece_id(request["piece"])
+            version_id = _validate_version_id(request["version_id"])
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            result = self.server.restore_version(
+                piece, version_id, include_readme, Path(self.directory)
+            )
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def do_POST(self):
         if self.path == NEW_PIECE_PATH:
             return self._new_piece()
         if self.path == PLATE_PRESET_PATH:
             return self._plate_preset()
+        if self.path == VERSIONS_SAVE_PATH:
+            return self._versions_save()
+        if self.path == VERSIONS_UPDATE_PATH:
+            return self._versions_update()
+        if self.path == VERSIONS_DIFF_PATH:
+            return self._versions_diff()
+        if self.path == VERSIONS_PREVIEW_PATH:
+            return self._versions_preview()
+        if self.path == VERSIONS_RESTORE_PATH:
+            return self._versions_restore()
         if self.path not in (API_PATH, STUDIO_PATH, SLICE_PATH):
             return self._reply_json(404, {"error": "not found"})
         request = self._check_request()
@@ -533,6 +961,12 @@ def make_server(
     slice_piece=run_slice,
     new_piece=run_new_piece,
     plate_preset=run_plate_preset,
+    list_versions=run_list_versions,
+    save_version=run_save_version,
+    update_version=run_update_version,
+    diff_version=run_diff_version,
+    preview_version=run_preview_version,
+    restore_version=run_restore_version,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -558,6 +992,12 @@ def make_server(
     server.slice_piece = slice_piece
     server.new_piece = new_piece
     server.plate_preset = plate_preset
+    server.list_versions = list_versions
+    server.save_version = save_version
+    server.update_version = update_version
+    server.diff_version = diff_version
+    server.preview_version = preview_version
+    server.restore_version = restore_version
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

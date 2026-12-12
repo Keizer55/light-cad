@@ -649,6 +649,119 @@ button.dim-pick:focus-visible { outline: 2px solid var(--accent); outline-offset
 .dim-note:empty { display: none; }
 .dim-note.warn { color: var(--warn); }
 
+/* ---------- panel de versiones ---------- */
+.versions-card { margin-top: 1rem; }
+.versions-card summary .count {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.versions-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+.versions-save input[type="text"] {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.versions-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+.version-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--ghost);
+  background: color-mix(in srgb, var(--ghost) 12%, var(--panel));
+  font-size: 0.85rem;
+}
+.versions-list {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.6rem;
+  max-height: 28rem;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+.version-item {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+}
+.version-item.current { border-left: 3px solid var(--ok); }
+.version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.version-note { margin: 0.35rem 0 0; font-size: 0.86rem; }
+.version-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+.version-chip {
+  font-size: 0.78rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+.version-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.version-diff {
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.version-diff pre {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 0.76rem;
+  overflow-x: auto;
+  max-height: 16rem;
+}
+
 /* ---------- panel de impresión ---------- */
 .print-panel h3 { margin: 1rem 0 0.4rem; font-size: 0.95rem; }
 .print-panel h4 { margin: 0.8rem 0 0.3rem; font-size: 0.85rem; }

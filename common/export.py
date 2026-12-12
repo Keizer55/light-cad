@@ -22,12 +22,30 @@ def exports_dir(script_file: str) -> Path:
     return folder
 
 
+def _maybe_snapshot_export(script_file: str) -> None:
+    """Record a local snapshot when exporting a part under projects/<piece>/."""
+    script_path = Path(script_file).resolve()
+    projects_dir = Path(__file__).resolve().parents[1] / "projects"
+    if (
+        script_path.is_file()
+        and script_path.parent.parent == projects_dir
+        and not script_path.parent.name.startswith(("_", "."))
+    ):
+        from common.versions import record_snapshot
+
+        result = record_snapshot(script_path.parent.name, source="export")
+        if result["created"]:
+            print(f"Snapshot saved: {result['id']}")
+
+
 def export_all(shape: Shape, script_file: str, name: str) -> list[Path]:
     """Exporta `shape` a exports/<name>.step y exports/<name>.stl.
 
     Devuelve las rutas de los archivos generados.
     """
-    return export_to(shape, exports_dir(script_file), name)
+    paths = export_to(shape, exports_dir(script_file), name)
+    _maybe_snapshot_export(script_file)
+    return paths
 
 
 def export_to(shape: Shape, folder: Path, name: str) -> list[Path]:
