@@ -1,7 +1,8 @@
 # References: open-source repos for the same needs
 
 > Researched on 2026-12-02 (addendum on 2026-12-08 for `build123d` part libraries and LLM CAD
-> skills; GitHub search API/docs for stars, last push and licence; README and doc files for what
+> skills, and on 2026-12-15 for generative design; GitHub search API/docs for stars, last push and
+> licence; README and doc files for what
 > each one does). Nothing was cloned or run. Many are young, single-maintainer repos: **read them,
 > don't depend on them**. AGPL/GPL code is read and re-implemented, never copied into this MIT
 > repo. Check again before relying on any line here.
@@ -34,6 +35,7 @@
 | Compare LLM-CAD | [Pan-Chera/Multi-Agent-CAD](https://github.com/Pan-Chera/Multi-Agent-CAD), [Adam-CAD/CADAM](https://github.com/Adam-CAD/CADAM), [jmwright/cadquery-llm-skill](https://github.com/jmwright/cadquery-llm-skill) | MIT · GPL · Apache | A visual judge, an OpenSCAD baseline, CadQuery prompt content |
 | Compare LLM-CAD | [CAD-bench/cad-bench](https://github.com/CAD-bench/cad-bench), [zalo/Fusion360GalleryDataset-build123d](https://github.com/zalo/Fusion360GalleryDataset-build123d) | — | Benchmark suite for `build123d` agents (methodology reference for phase 4 `ai-cad-workflow`) and Fusion 360 models translated to `build123d` scripts |
 | Compare LLM-CAD, print checks | [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) (added 2026-12-12) | GPL-3.0 | Candidate for phase 4 (`ai-cad-workflow`). Its optional `sculta-print` crate documents a `check` command that accepts STL, so it might check our `build123d` exports as a separate program: wall thickness, overhangs, bridges, floating islands, bed fit, with a Bambu A1 profile. Also worth reading: its auto-orientation criteria and its table of heat-set inserts. Read only, never copy code; not tried |
+| Compare LLM-CAD | [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) (added 2026-12-15) | MIT or Apache-2.0 | Candidate for phase 4 (`ai-cad-workflow`): parametric CAD in Rust with a built-in MCP server, CLI and Python scripting, STEP and 3MF in and out. Not tried |
 | Parts | [build123d/bd_warehouse](https://github.com/build123d/bd_warehouse) | Apache | Fasteners, threads, gears: before modelling one in `light_cad/` |
 | Parts (FDM) | [x0pherl/b3dkit](https://github.com/x0pherl/b3dkit) | MIT | Dovetails/snugtails, click-fits, twist-snaps, ball-and-socket joints, bolt/nut traps, heat-set insert recesses, hexwall venting, and sliding-lid boxes for `build123d`. Read or adapt patterns into `light_cad/` before hand-modelling joints |
 | Parts (FDM) | [kevmasajedi/123DScrew](https://github.com/kevmasajedi/123DScrew) | MIT | 3D-printable trapezoidal/ACME screws, nuts and inserts with configurable clearance in `build123d` (more reliable on a 0.4 mm nozzle than fine ISO threads) |
@@ -44,6 +46,27 @@
 | Print library & slicer workflow | [xiao-villamor/PrintStash](https://github.com/xiao-villamor/PrintStash) | ELv2 | Concepts only (never copy code into this MIT repo): slicer-settings diff between good/failed runs, browser G-code layer preview, post-print log capture, and filament cost estimation |
 | List | [hypery11/awesome-bambu-lab](https://github.com/hypery11/awesome-bambu-lab) | CC0 | ~290 Bambu tools; where to look for new ones |
 | List | [phillipthelen/awesome-build123d](https://github.com/phillipthelen/awesome-build123d) | — | Curated index of `build123d` libraries, viewers and tools |
+
+## Pending review
+
+Repos queued for inspection before deciding whether they belong in `## By need`, a skill, or a
+phase 4/backlog item. Do not install, run, or copy code before checking the licence and running
+`/security-review`.
+
+| Added | Repo | Area | Why it looks interesting & what to check |
+| --- | --- | --- | --- |
+| 2026-12-13 | [gaberdiel3d/Voxwerk](https://github.com/gaberdiel3d/Voxwerk) | FDM topology optimization | Python topology optimization built for FDM printing: takes STEP/STL, models the weaker bond between layers, limits overhang angles and checks strength. **Docs read on 2026-12-15, not run; verdict: try it on the first load-bearing part of phase 3.** Licence Apache-2.0 (name and logo excluded). Command line driven by YAML (`python -m voxwerk rechne <file>.yaml`). Areas can be protected, and the README says STEP export keeps them as exact CAD geometry. About 3 GB in its own Python 3.12 environment (never in our `.venv`) and roughly 10 GB of RAM per million elements. Limits: before 1.0, assumes near-solid infill, strength not calibrated against physical tests. **Still to check**: whether STEP export works without the GUI (the documented command-line run writes STL only), and whether protected faces stay within caliper tolerance |
+
+## Reviewed, not adopted
+
+Docs and repo metadata read, nothing run. Listed so they are not evaluated again by accident.
+
+| Reviewed | Repo | Licence | Why not now | What would reopen it |
+| --- | --- | --- | --- | --- |
+| 2026-12-15 | [FreeCAD/FreeCAD](https://github.com/FreeCAD/FreeCAD) | LGPL-2.1 | `build123d` already defines the geometry and exports STEP; this would be a second CAD system | A need `build123d` cannot cover |
+| 2026-12-15 | [Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX) | GPL-2.0 | Finite element solver: could answer whether a part holds its load, but no part needs it yet. Only as an external program, never copied code. Voxwerk's docs report that Windows Smart App Control blocks their conda build | A load-bearing part that needs a stress check independent of Voxwerk |
+| 2026-12-15 | [pytorch/pytorch](https://github.com/pytorch/pytorch) | BSD-3-Clause text (GitHub reports `NOASSERTION`) | A framework, not an optimizer: the shape optimization would have to be written here | Voxwerk falls short and writing our own optimizer is justified |
+| 2026-12-15 | [SpatiaOS/Procedura](https://github.com/SpatiaOS/Procedura) | MIT | Outputs OpenSCAD source and meshes, not STEP; its setup script supports only Linux x86_64 | Phase 4 needs another OpenSCAD-based candidate |
 
 ## Findings that change our design
 
