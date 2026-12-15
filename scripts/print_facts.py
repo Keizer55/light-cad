@@ -10,11 +10,11 @@ import json
 import sys
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.parts import piece_ids
-from common.printfacts import piece_facts, to_markdown
+from light_cad.parts import piece_ids
+from light_cad.printfacts import piece_facts, to_markdown
 
 
 def main() -> None:

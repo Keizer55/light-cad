@@ -9,7 +9,7 @@ que en esa máquina. Sin git, no se excluye nada.
 import subprocess
 from pathlib import Path
 
-from common.parts import piece_ids
+from light_cad.parts import piece_ids
 
 ROOT = Path(__file__).resolve().parents[1]
 

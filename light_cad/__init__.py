@@ -1,0 +1,48 @@
+"""light-cad: parts designed as code (build123d), measured and exported for FDM printing.
+
+The public API is loaded lazily (PEP 562), so `import light_cad` does not import build123d.
+Submodules (`light_cad.measure`, `light_cad.tolerances`, ...) import as usual.
+"""
+
+import importlib
+from importlib import metadata
+
+try:
+    __version__ = metadata.version("light-cad")
+except metadata.PackageNotFoundError:  # a plain clone, not installed
+    __version__ = "0+unknown"
+
+# name -> submodule that defines it
+_LAZY = {
+    "Assembly": "parts",
+    "Param": "parts",
+    "RequestError": "parts",
+    "piece_ids": "parts",
+    "discover_params": "parts",
+    "validate_request": "parts",
+    "load_module": "parts",
+    "load_part": "parts",
+    "load_assembly": "parts",
+    "cache_builders": "parts",
+    "part_blocks": "parts",
+    "export_all": "export",
+    "export_to": "export",
+    "export_glb": "export",
+    "create_draft": "newpiece",
+    "NewPieceError": "newpiece",
+}
+
+__all__ = ["__version__", *_LAZY]
+
+
+def __getattr__(name: str):
+    module = _LAZY.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(f"{__name__}.{module}"), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted([*globals(), *_LAZY])

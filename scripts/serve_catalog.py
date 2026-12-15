@@ -21,16 +21,16 @@ Las tres ejecutan programas aquí, así que:
   application/json`, que desde otra web obliga a un preflight CORS que este servidor no
   contesta: una web abierta en el navegador no puede lanzarla;
 - solo acepta piezas y parámetros descubiertos en projects/
-  (`common.parts.validate_request`), con valores numéricos dentro de sus límites; nada de
+  (`light_cad.parts.validate_request`), con valores numéricos dentro de sus límites; nada de
   la petición llega a ningún código ni ruta salvo como número;
 - cada una corre en un subproceso (`scripts/regenerate.py`, `scripts/plate.py --request`) con
   tiempo límite, de una en una, y escribe solo bajo `<sitio>/regen/` (artifacts/web/regen/) o
   artifacts/plates/catalog/, nunca en exports/ ni en un script de pieza; el ejecutable que se
-  abre es el de `common.bambu.find_studio`, nunca uno que diga la petición.
+  abre es el de `light_cad.bambu.find_studio`, nunca uno que diga la petición.
 
 `POST /api/new-piece` (decisión 2026-12-02) escribe el borrador de una pieza nueva desde el
 formulario «Nueva pieza»: `projects/<slug>/README.md`, las imágenes y los modelos 3D de
-`modelos/` (2026-12-04), nada más (sin script), con `common/newpiece.py`. No ejecuta nada, pero
+`modelos/` (2026-12-04), nada más (sin script), con `light_cad/newpiece.py`. No ejecuta nada, pero
 escribe en projects/, así que pasa por las mismas comprobaciones de `Host`, `Origin`,
 `Sec-Fetch-Site` y `Content-Type`; solo cambia el tope del cuerpo (MAX_NEW_BODY, con las imágenes
 y los modelos en base64, frente a los 4096 bytes de las otras rutas), y se comprueba con
@@ -60,14 +60,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-# Permite importar common/ al ejecutar el script directamente.
+# Permite importar light_cad/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.bambu import SLICE_TIMEOUT
-from common.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
-from common.newpiece import NewPieceError, create_draft
-from common.parts import ROOT, RequestError, piece_ids, validate_request
-from common.versions import (
+from light_cad.bambu import SLICE_TIMEOUT
+from light_cad.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
+from light_cad.newpiece import NewPieceError, create_draft
+from light_cad.parts import ROOT, RequestError, piece_ids, validate_request
+from light_cad.versions import (
     MAX_NOTE_LEN,
     VERSION_ID_RE,
     VERSIONS_DIR,
@@ -112,13 +112,13 @@ BUILD_CATALOG_WORKER = ROOT / "scripts" / "build_catalog.py"
 # Environment variables the worker gets: what Python needs to start, and nothing else (no
 # secrets or tokens that happen to be set in this shell).
 WORKER_ENV = ("SYSTEMROOT", "PATH", "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA")
-# The plate worker also has to find and start Bambu Studio (common/bambu.py).
+# The plate worker also has to find and start Bambu Studio (light_cad/bambu.py).
 STUDIO_ENV = WORKER_ENV + ("BAMBU_STUDIO", "PROGRAMFILES", "PROGRAMFILES(X86)", "APPDATA")
 PLATE_WORKER = ROOT / "scripts" / "plate.py"
 PLATES = ROOT / "artifacts" / "plates" / "catalog"
 SLICE_WORKER = ROOT / "scripts" / "slice.py"
 SLICES = ROOT / "artifacts" / "slices"
-SLICE_MARGIN = 60  # s, on top of common.bambu.SLICE_TIMEOUT, for the build and the profiles
+SLICE_MARGIN = 60  # s, on top of light_cad.bambu.SLICE_TIMEOUT, for the build and the profiles
 SLICE_LOG_LINES = 20  # lines of the worker's output returned with the reports
 
 # Fuentes que build_catalog.py copia al sitio; si alguna es más nueva que el
@@ -163,7 +163,7 @@ def stale_sources(directory: Path, root: Path = ROOT) -> list[Path]:
 
 def _source_stamp(piece: str) -> list:
     """Name, size and mtime of the piece's files, so edited sources do not reuse old results."""
-    folders = [ROOT / "projects" / piece, ROOT / "common"]
+    folders = [ROOT / "projects" / piece, ROOT / "light_cad"]
     return [
         (path.parent.name, path.name, path.stat().st_size, path.stat().st_mtime_ns)
         for folder in folders
@@ -348,7 +348,7 @@ def run_plate_preset(
 
 
 def run_new_piece(request: object, projects_dir: Path = PROJECTS) -> dict:
-    """Write the draft of a new piece (common/newpiece.py); returns where it was saved.
+    """Write the draft of a new piece (light_cad/newpiece.py); returns where it was saved.
 
     Raises RequestError with the status to answer with when the request is refused.
     """

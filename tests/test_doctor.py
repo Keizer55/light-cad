@@ -23,7 +23,7 @@ def doctor():
 @pytest.fixture(autouse=True)
 def _no_real_secrets_file(monkeypatch):
     """Never read the repo's real secrets file: the printer check sees an empty one."""
-    printer = pytest.importorskip("common.printer")
+    printer = pytest.importorskip("light_cad.printer")
     monkeypatch.setattr(printer, "read_secrets_file", lambda path: {})
 
 
@@ -201,7 +201,7 @@ def test_printer_env_never_leaks_code(doctor, monkeypatch):
 
 
 def test_printer_env_also_reads_the_secrets_file_like_send(doctor, monkeypatch):
-    import common.printer as printer
+    import light_cad.printer as printer
 
     for name in (doctor.IP_VAR, doctor.SERIAL_VAR, doctor.CODE_VAR):
         monkeypatch.delenv(name, raising=False)

@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("build123d")
 
-from common import measure  # noqa: E402
-from common.parts import load_module  # noqa: E402
+from light_cad import measure  # noqa: E402
+from light_cad.parts import load_module  # noqa: E402
 
 Z = (0, 0, 1)
 

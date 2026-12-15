@@ -11,8 +11,8 @@ pytest.importorskip("build123d")
 
 from build123d import Box, Cylinder, Pos, Rotation  # noqa: E402
 
-from common import measure, spec  # noqa: E402
-from common.parts import ROOT, cache_builders, load_module  # noqa: E402
+from light_cad import measure, spec  # noqa: E402
+from light_cad.parts import ROOT, cache_builders, load_module  # noqa: E402
 from tests.pieces import public_piece_ids  # noqa: E402
 
 X = (1, 0, 0)
@@ -44,7 +44,7 @@ def plate():
     return part
 
 
-# ---------- common/measure.py ----------
+# ---------- light_cad/measure.py ----------
 
 
 def test_thickness_segment_runs_from_face_to_face(plate):
@@ -98,14 +98,14 @@ def test_trimmed_moves_each_end_inwards_or_outwards():
     assert coords(segment.trimmed(start=3).start) == pytest.approx((0, 0, 3))
 
 
-# ---------- common/spec.py ----------
+# ---------- light_cad/spec.py ----------
 
 
 def test_a_segment_gives_the_value_and_the_ends_and_a_number_gives_no_ends(tmp_path):
     folder = tmp_path / "projects" / "demo"
     folder.mkdir(parents=True)
     (folder / "spec_measures.py").write_text(
-        "from common.measure import Segment, Vector\n"
+        "from light_cad.measure import Segment, Vector\n"
         "def modelled(part, shape):\n"
         "    far = Segment(Vector(1, 2, 3), Vector(1, 2, 8.5))\n"
         "    return {'Located': lambda: far, 'Plain': lambda: 2.0, 'Direct': far}\n",

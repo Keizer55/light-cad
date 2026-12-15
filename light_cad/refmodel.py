@@ -14,7 +14,7 @@ and numpy:
 - `bounding_box` gives the minimum and maximum corners;
 - `check_step` does the cheap STEP sanity checks (framing only, no geometry).
 
-`common/newpiece.py` wires these in; nothing here touches the filesystem.
+`light_cad/newpiece.py` wires these in; nothing here touches the filesystem.
 """
 
 import re

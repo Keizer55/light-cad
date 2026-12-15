@@ -18,10 +18,10 @@ import argparse
 import sys
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.versions import (
+from light_cad.versions import (
     DEFAULT_KEEP,
     ROOT,
     VERSIONS_DIR,

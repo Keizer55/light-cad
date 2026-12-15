@@ -89,7 +89,7 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 ```
 .agents/             cross-agent CAD & workflow skills (build123d, fdm-part-design, new-piece, print-setup, print-issue)
 .claude/             Claude Code commands, mirrored CAD skills, .env hook, launch config
-common/              shared utilities
+light_cad/           the installable package: shared utilities
   export.py          export to STEP, STL and GLB (export_all, export_glb)
   tolerances.py      FDM print tolerances: clearances, holes, minimum walls
   parts.py           loads a part's build() from projects/ (load_part)
@@ -122,10 +122,10 @@ scripts/
   probes/            harness for each probe
 printer/bambu-studio/ your exported Bambu Studio profiles, for slice.py
 web/                 catalog front-end source (three.js and marked vendored in web/vendor/)
-tests/               every part builds a valid solid; common/, render, viewer and catalog work
+tests/               every part builds a valid solid; light_cad/, render, viewer and catalog work
 docs/                status, roadmap, decisions, probes
 ```
 
 A part script defines its parameters at the top, a `build()` function that returns the solid
-and, when run directly, exports with `common.export.export_all`. Tests import `build()` without
+and, when run directly, exports with `light_cad.export.export_all`. Tests import `build()` without
 exporting.

@@ -13,13 +13,13 @@ Ejecutar desde la raíz del repo:
 import sys
 from pathlib import Path
 
-# Permite importar common/ al ejecutar el script directamente.
+# Permite importar light_cad/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from build123d import Align, Box, Cylinder, Pos, Rot
 
-from common.export import export_all
-from common.label import raised_text
+from light_cad.export import export_all
+from light_cad.label import raised_text
 
 # --- Parámetros de diseño (mm) ---
 FIRST_DIAMETER = 2.0  # mm, agujero más pequeño

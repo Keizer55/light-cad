@@ -1,5 +1,32 @@
-# Solo configuración de herramientas: light-cad no se instala como paquete.
-# Las dependencias están en requirements.txt y requirements-dev.txt.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "light-cad"
+version = "0.1.0"
+description = "Small 3D-printable parts designed as code (build123d), measured and exported for FDM printing"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "build123d>=0.13,<0.14",
+  "numpy>=2.5,<3",
+  "pillow>=13,<14",
+]
+
+[project.optional-dependencies]
+viewer = ["ocp-vscode>=4.2,<5", "ocp_viewer>=1.2,<2"]
+printer = ["paho-mqtt>=2.1,<3"]
+
+[project.urls]
+Repository = "https://github.com/Keizer55/light-cad"
+
+# Only the light_cad package ships; scripts/, projects/, tests/, web/ and the printer profiles
+# need a clone. The exact tested pins for a clone live in requirements.txt.
+[tool.setuptools.packages.find]
+include = ["light_cad*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -17,6 +44,6 @@ extend-exclude = [".venv"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-# Los scripts de pieza y los de scripts/ añaden la raíz al sys.path antes de importar common/.
+# Los scripts de pieza y los de scripts/ añaden la raíz al sys.path antes de importar light_cad/.
 "projects/**/*.py" = ["E402"]
 "scripts/**/*.py" = ["E402"]

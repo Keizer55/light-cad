@@ -18,7 +18,7 @@ Why this order and not another. These five decide everything else:
    *see* it. If every iteration needs me to open a viewer to look, the AI workflow is no faster
    than Fusion and the phase 4 comparison measures nothing.
 2. **Calibrate before designing fits.** A part that does not fit can fail because of the design or
-   because of the printer. Without the real clearances of *my* printer in `common/tolerances.py`,
+   because of the printer. Without the real clearances of *my* printer in `light_cad/tolerances.py`,
    there is no way to know which of the two failed, and the AI probe would measure noise. *(As of
    2026-12-09, completing the full 3-coupon calibration is optional rather than a hard gate to
    phase 3; see Phase 2 and [decisions.md](decisions.md).)*
@@ -28,15 +28,15 @@ Why this order and not another. These five decide everything else:
 4. **Real parts before comparisons.** The comparison of approaches (phase 4) uses the
    specifications of parts that have already been printed and are in use (phase 3), not demos
    invented for the occasion.
-5. **`common/` grows by extraction.** A utility enters `common/` when two parts repeat it, not
+5. **`light_cad/` grows by extraction.** A utility enters `light_cad/` when two parts repeat it, not
    before. The library comes out of the parts, not the other way round.
 
 ---
 
 ## Phase 0 — Repo base · **done** (2026-10-23)
 
-build123d 0.13 environment with Python 3.14, `common/export.py` (STEP + STL),
-`common/tolerances.py` (FDM starting values, uncalibrated) and the example part
+build123d 0.13 environment with Python 3.14, `light_cad/export.py` (STEP + STL),
+`light_cad/tolerances.py` (FDM starting values, uncalibrated) and the example part
 `projects/example-box/`.
 
 **Closed when:** `python projects\example-box\box.py` generates `example-box.step` and
@@ -65,7 +65,7 @@ wrong or that it has an odd shape, without me opening anything until it is worth
 | Viewer | `ocp_viewer` pinned in `requirements.txt`, `.claude/launch.json` to open it in the preview panel and `scripts/view.py <part>` to send a part to the browser. **Done on 2026-10-25**: verified with a real browser (headless Chrome): the part is seen with its hole and its chamfer and rotates with the drag; the `launch.json` command brings the viewer up at `127.0.0.1:3939` |
 | Local web catalog | `scripts/build_catalog.py` generates the static site in `artifacts/web/` (GLB per block, renders, anatomies, docs) and `scripts/serve_catalog.py` serves it over localhost: SPA with a grid of parts, 3D viewer with explode and toggles, STL/STEP downloads and documents. **Done on 2026-10-26**: verified with a real browser (13 checks, screenshots in `artifacts/verify/catalog/`) **Extended on 2026-11-04**: editable parameters that regenerate the model (`POST /api/regenerate`, subprocess, validated), modelled/specified critical measures, print log per part and a search box with filters; verified with a real browser. |
 | Render for the agent | `scripts/render.py <part>`: isometric, front, top and side views as PNG in `artifacts/renders/<part>/`, which Claude can read. The method is decided with the probe [`agent-render`](probes/agent-render.md). **Done on 2026-10-24**: projected edges + Pillow; the `example-box` PNG are identical to those the blind agent of the probe described correctly |
-| Measurement check | A helper in `tests/` (or `common/`) to assert critical measures (`bounding_box`, diameters, positions) from each part's test. **Done on 2026-10-30**: `common/measure.py` (`size`, `thickness`, `gap`, `holes`, `hole_at`), used by the tests of `example-box` and the lamp |
+| Measurement check | A helper in `tests/` (or `light_cad/`) to assert critical measures (`bounding_box`, diameters, positions) from each part's test. **Done on 2026-10-30**: `light_cad/measure.py` (`size`, `thickness`, `gap`, `holes`, `hole_at`), used by the tests of `example-box` and the lamp |
 | Part template | `projects/_template/`. **Done on 2026-10-23** |
 
 ### What it does NOT include, on purpose
@@ -81,7 +81,7 @@ high findings. Verified on 2026-10-30 (detail in [status.md](status.md)).
 
 ## Phase 2 — Calibrate my printer · optional (in progress since 2026-11-04)
 
-The tolerances in `common/tolerances.py` stop being textbook values.
+The tolerances in `light_cad/tolerances.py` stop being textbook values.
 
 What can be done without a printer is done (2026-11-04): the three test pieces modelled and with
 tests, and the probe criterion written with its values. **Marked optional on 2026-12-09**: partial
@@ -99,7 +99,7 @@ show up later.
 | Minimum wall and detail | `projects/calibration-walls/`: a strip with walls and reliefs from 0.4 to 2 mm. **Modelled on 2026-11-04**; it still has to be printed and measured |
 | Probe | [`fit-calibration`](probes/fit-calibration.md): it is printed, measured with calipers and each value is decided. **Criterion with the concrete values written on 2026-11-04**, before printing; results sheet empty. First run with PLA; PETG needs its own |
 | Plate and slicing | The three test pieces as one 3MF on the A1 bed (`scripts/plate.py`) and sliced with the versioned profile (`scripts/slice.py`, profiles in `printer/bambu-studio/`), so the 3 runs are the same job. **Built and checked against Bambu Studio 2.9.2.62 on 2026-12-02** |
-| Update tolerances | Each value changed in `common/tolerances.py` cites the probe and the date. None changed yet |
+| Update tolerances | Each value changed in `light_cad/tolerances.py` cites the probe and the date. None changed yet |
 | Verification part | The pin and socket with `CLEARANCE_SLIDE` and the M3 hole of the closing criterion. **It is designed after updating the tolerances**, not before: it would test the textbook values |
 
 **Closed when:** a pin and a socket designed with `CLEARANCE_SLIDE`, and an M3 hole with
@@ -152,11 +152,11 @@ decision is in `docs/decisions.md`: which approach is the default and for what t
 
 | Item | Note |
 | --- | --- |
-| Extract to `common/` | Whatever has been repeated in two or more parts: boxes with a lid, housings for threaded inserts, clips, hinges |
+| Extract to `light_cad/` | Whatever has been repeated in two or more parts: boxes with a lid, housings for threaded inserts, clips, hinges |
 | README of each part with a render | To find a part without opening the script |
 | Decide whether to publish | Whether it goes into the portfolio and how. **User's decision** |
 
-**Closed when:** two new parts are designed using only blocks from `common/` and parameters, with
+**Closed when:** two new parts are designed using only blocks from `light_cad/` and parameters, with
 no repeated geometry.
 
 ---
@@ -171,7 +171,7 @@ since PrintStash is ELv2 and `light-cad` is MIT.
 | --- | --- | --- |
 | Slicer settings diff & print outcome link | Show the effective diff between base profiles (`printer/bambu-studio/`) and `projects/<part>/print.json`, and compare slicer settings across print attempts (good vs failed) to feed `/print-issue` | Unit tests on diff calculation + visual check in the catalog print panel on a part with `print.json` |
 | G-code layer preview in the catalog | Inspect layers, supports, seams and first layer in the browser using vendored `three.js` (`web/vendor/`), reading `Metadata/plate_1.gcode` from the sliced `.gcode.3mf` produced by `scripts/slice.py` without opening Bambu Studio | Browser check in the catalog after slicing a part, scrubbing layers and toggling travel/extrusion moves with no new dependencies |
-| Post-print log pre-fill from the A1 | Optional CLI flag or command using `common/printer.py` MQTT state plus the slice `.report.json` to draft a row in the part README's "Prints" table (date, material, estimated time/grams, `print.json` used), leaving only caliper measurements for the user | Unit tests against mocked MQTT/report data checking no existing README rows are corrupted and no caliper numbers are invented |
+| Post-print log pre-fill from the A1 | Optional CLI flag or command using `light_cad/printer.py` MQTT state plus the slice `.report.json` to draft a row in the part README's "Prints" table (date, material, estimated time/grams, `print.json` used), leaving only caliper measurements for the user | Unit tests against mocked MQTT/report data checking no existing README rows are corrupted and no caliper numbers are invented |
 | Filament cost estimate | Optional price per kg by material in `docs/printer.md` so `scripts/slice.py` and the catalog print panel show approximate filament cost alongside time and grams | Unit test on cost calculation (and graceful omission when no price is configured) + check in the catalog print panel |
 
 ---

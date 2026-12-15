@@ -6,7 +6,7 @@ opinion. Template: [`_template.md`](_template.md).
 | Probe | Question | Verdict | Read it when |
 | --- | --- | --- | --- |
 | [`agent-render`](agent-render.md) | Which render lets Claude see the part well? | ✅ adopt: projected edges + Pillow (15/15 features, 0 new dependencies) | You are going to write or change `scripts/render.py` |
-| [`fit-calibration`](fit-calibration.md) | What clearances and hole oversizing does my printer give? | ⏳ open | You are going to touch `common/tolerances.py` or a fit fails |
+| [`fit-calibration`](fit-calibration.md) | What clearances and hole oversizing does my printer give? | ⏳ open | You are going to touch `light_cad/tolerances.py` or a fit fails |
 | [`ai-cad-workflow`](ai-cad-workflow.md) | With which approach does an AI design my parts best, compared with Fusion 360? | ⏳ open | You are going to design a part with AI or change CAD language |
 
 **Verdict**: ✅ adopt · 🟡 conditional · ❌ discard · ⏳ open.

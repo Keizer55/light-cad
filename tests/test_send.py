@@ -1,4 +1,4 @@
-"""Sending a sliced job to the printer (common/printer.py, scripts/send.py).
+"""Sending a sliced job to the printer (light_cad/printer.py, scripts/send.py).
 
 Everything runs on fakes: no socket is opened and no printer or real secrets file is touched.
 Files are written to tmp_path only.
@@ -17,10 +17,10 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("build123d")  # common.bambu, used to read the slice report, needs it
+pytest.importorskip("build123d")  # light_cad.bambu, used to read the slice report, needs it
 
-from common import printer  # noqa: E402
-from common.parts import ROOT  # noqa: E402
+from light_cad import printer  # noqa: E402
+from light_cad.parts import ROOT  # noqa: E402
 
 CODE = "s3cr3t-c0de-9917"  # fake access code; must never appear in any output
 SERIAL = "01P00A123456789"

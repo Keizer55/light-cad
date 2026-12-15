@@ -24,7 +24,7 @@ def built():
     cache = {}
 
     def get(piece: str, script: str | None = None):
-        from common.parts import load_module
+        from light_cad.parts import load_module
 
         module = load_module(piece, script)  # barato: solo define parámetros y funciones
         if module.__file__ not in cache:  # con o sin `script`, el mismo fichero es la misma pieza

@@ -19,12 +19,12 @@ read your task in `docs/tasks/`.
 ## Forbidden
 
 - Reading `.env` or any `.env.*` other than `.env.example`.
-- Changing `common/tolerances.py`, a piece's geometry or parameters, or anything in `projects/`
+- Changing `light_cad/tolerances.py`, a piece's geometry or parameters, or anything in `projects/`
   unless the task says so.
 - Inventing data: measures, dates, facts, or recording anything as printed or measured. Leave a
   `TODO data:` comment instead.
 - Adding dependencies, external calls or CDN resources.
-- Weakening a check in `scripts/serve_catalog.py`, `common/parts.py` or `common/newpiece.py`, a
+- Weakening a check in `scripts/serve_catalog.py`, `light_cad/parts.py` or `light_cad/newpiece.py`, a
   validation or a test to make something pass.
 - Rewriting code that is not part of the task.
 

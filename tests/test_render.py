@@ -36,7 +36,7 @@ def test_load_part_rejects_unknown_piece():
 
 
 def test_render_dimensioned_draws_overall_and_spec_dimensions(tmp_path, built):
-    from common.parts import load_module
+    from light_cad.parts import load_module
 
     render = load_render()
     module = load_module("lamp-truncated-triangle")

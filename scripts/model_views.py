@@ -14,13 +14,13 @@ import argparse
 import sys
 from pathlib import Path
 
-# Permite importar common/ y scripts/ al ejecutar el script directamente.
+# Permite importar light_cad/ y scripts/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-from common import refmodel
+from light_cad import refmodel
 from scripts.render import MARGIN, SIZE, VIEWS
 
 ROOT = Path(__file__).resolve().parents[1]

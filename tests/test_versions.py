@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from common import versions
-from common.parts import ROOT
+from light_cad import versions
+from light_cad.parts import ROOT
 
 PIECE = "calibration-fit"
 
@@ -307,7 +307,7 @@ def test_rebuild_piece_in_site_preserves_other_pieces(tmp_path):
 
 def test_export_all_outside_projects_does_not_snapshot_real_versions(tmp_path):
     build123d = pytest.importorskip("build123d")
-    from common.export import export_all
+    from light_cad.export import export_all
 
     real_versions = versions.VERSIONS_DIR
     before = sorted(p.name for p in real_versions.iterdir()) if real_versions.exists() else []

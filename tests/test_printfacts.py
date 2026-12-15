@@ -1,4 +1,4 @@
-"""Print facts (common/printfacts.py, scripts/print_facts.py): geometry of each block as printed.
+"""Print facts (light_cad/printfacts.py, scripts/print_facts.py): geometry of each block as printed.
 
 Known solids with exact answers, then two real pieces end to end. Nothing is written to disk.
 """
@@ -16,16 +16,16 @@ pytest.importorskip("numpy")
 
 from build123d import Align, Box, Cylinder, Face, Pos, Rot, Solid, Wire  # noqa: E402
 
-from common.parts import ROOT, cache_builders, load_module  # noqa: E402
-from common.plate import print_blocks  # noqa: E402
-from common.printfacts import (  # noqa: E402
+from light_cad.parts import ROOT, cache_builders, load_module  # noqa: E402
+from light_cad.plate import print_blocks  # noqa: E402
+from light_cad.printfacts import (  # noqa: E402
     MIN_CONTACT_RATIO,
     block_facts,
     piece_facts,
     print_shapes,
     to_markdown,
 )
-from common.tolerances import MIN_WALL  # noqa: E402
+from light_cad.tolerances import MIN_WALL  # noqa: E402
 
 LAMP = "lamp-truncated-triangle"
 

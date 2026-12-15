@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
-from common.parts import ROOT
+from light_cad.parts import ROOT
 
 ENV_VAR = "BAMBU_STUDIO"  # optional: full path to the Bambu Studio executable
 PROFILES = ROOT / "printer" / "bambu-studio"  # machine.json, process.json, filament.json
@@ -205,7 +205,7 @@ def slice_command(
 ) -> list[str]:
     """Bambu Studio command line that slices `plate` into `out` (a .gcode.3mf).
 
-    `--arrange 0` and `--orient 0` keep the layout and orientation of `common/plate.py`.
+    `--arrange 0` and `--orient 0` keep the layout and orientation of `light_cad/plate.py`.
     `--curr-bed-type` is passed always: the command line would otherwise use "Cool Plate".
     """
     if bed_type not in BED_TYPES:
@@ -372,7 +372,7 @@ def load_overrides(path: Path) -> dict | None:
     if unknown:
         raise ValueError(
             f"{path}: unknown process key(s): {', '.join(unknown)} "
-            "(allowed: see PROCESS_KEYS in common/bambu.py)"
+            "(allowed: see PROCESS_KEYS in light_cad/bambu.py)"
         )
     clean = {}
     for key, value in process.items():

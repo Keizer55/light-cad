@@ -12,7 +12,7 @@ Leaves artifacts/plates/<name>.3mf (or <name>-plate<N>.3mf). Never writes to exp
 
 The catalog's "Abrir en Bambu Studio" runs it as a worker: `--request --out <folder>` reads one
 JSON object from stdin, `{"piece": "<name>", "params": {"NAME": number}}`, checks it again with
-`common.parts.validate_request` and builds that piece with those parameters.
+`light_cad.parts.validate_request` and builds that piece with those parameters.
 """
 
 import argparse
@@ -21,12 +21,12 @@ import re
 import sys
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.bambu import arrange_plates, open_in_studio
-from common.parts import ROOT, RequestError, load_module, piece_ids, validate_request
-from common.plate import plate_files, print_blocks
+from light_cad.bambu import arrange_plates, open_in_studio
+from light_cad.parts import ROOT, RequestError, load_module, piece_ids, validate_request
+from light_cad.plate import plate_files, print_blocks
 
 PLATES_DIR = ROOT / "artifacts" / "plates"
 

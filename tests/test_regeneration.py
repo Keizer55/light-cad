@@ -13,8 +13,8 @@ import pytest
 
 pytest.importorskip("build123d")
 
-from common import spec  # noqa: E402
-from common.parts import (  # noqa: E402
+from light_cad import spec  # noqa: E402
+from light_cad.parts import (  # noqa: E402
     ROOT,
     RequestError,
     _params_from_source,

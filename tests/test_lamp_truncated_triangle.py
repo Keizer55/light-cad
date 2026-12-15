@@ -10,7 +10,7 @@ pytest.importorskip("build123d")
 
 from build123d import Pos  # noqa: E402
 
-from common import measure  # noqa: E402
+from light_cad import measure  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BED = 256.0  # mm, lado del volumen de impresión de la Bambu Lab A1

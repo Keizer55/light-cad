@@ -16,7 +16,7 @@
 
 ## Quickstart
 
-You need Windows with PowerShell, Git, Python 3.11 to 3.14 with the `py` launcher (3.15 does not
+You need Windows with PowerShell, Git, Python 3.12 to 3.14 with the `py` launcher (3.15 does not
 work: build123d 0.13 stops at 3.14), and an AI coding agent with image support — e.g.
 [Claude Code](https://claude.com/claude-code), [Antigravity](https://antigravity.google/), or
 [OpenAI Codex](https://openai.com/codex/) (developed primarily with Claude Code; ships standard
@@ -86,7 +86,7 @@ drawing, the dimensions) is in git; whatever is *generated* from it (STL, render
 | Caliper measurements of the printed part | "Prints" table in the part README | yes |
 | Fixes made with AI | "AI iterations" table in the part README | yes |
 | Your printer's data (model, nozzle, materials, profile) | `docs/printer.md` | yes |
-| Print tolerances and clearances | `common/tolerances.py` | yes |
+| Print tolerances and clearances | `light_cad/tolerances.py` | yes |
 | Raw measurement output and probe logs | `artifacts/` | no |
 
 **Images.** The catalog's **New part** button (in Spanish, «Nueva pieza») does this for you: you
@@ -135,7 +135,7 @@ opening anything:
 1. `pytest -k <part>`: checks the model is a valid solid.
 2. `python scripts/render.py <part>`: produces 4 PNG views and looks at them to check the shape
    matches the spec. Hidden edges are dashed, which is how you tell whether a hole goes through.
-3. Measures the model with `common/measure.py` (sizes, wall thickness, gaps, hole diameters) and
+3. Measures the model with `light_cad/measure.py` (sizes, wall thickness, gaps, hole diameters) and
    compares it with the critical-dimensions table; the part's test (`tests/test_<part>.py`)
    asserts those dimensions from then on.
 
@@ -165,7 +165,7 @@ in the "Prints" table of the part README and fixes the model if something does n
 The part is done when it meets all its critical dimensions.
 
 > **Until phase 2 is done, fits may fail on the first try.** The clearances in
-> `common/tolerances.py` are textbook values, not yet calibrated against your printer. If a part
+> `light_cad/tolerances.py` are textbook values, not yet calibrated against your printer. If a part
 > misses a fit by a little, note by how much: that measurement feeds the calibration.
 
 ## Seeing the parts
@@ -191,6 +191,36 @@ Details: [docs/printing.md](docs/printing.md).
 ## Documentation
 
 The index, with when to read each document, is in [docs/README.md](docs/README.md).
+
+## Use it as a library
+
+The CAD core installs as a package, `light_cad`, so another project can load, adjust and export
+parts from any folder:
+
+```
+pip install "light-cad @ git+https://github.com/Keizer55/light-cad.git@v0.1.0"
+pip install "light-cad[viewer,printer] @ git+https://github.com/Keizer55/light-cad.git@v0.1.0"
+```
+
+The extras are `viewer` (`ocp-vscode`, `ocp_viewer`) and `printer` (`paho-mqtt`).
+
+```python
+from pathlib import Path
+import light_cad
+
+mine = Path("my_parts")  # one subfolder per part, each with a script that defines build()
+module = light_cad.load_module("bracket", overrides={"WIDTH": 30}, projects_dir=mine)
+light_cad.export_to(module.build(), Path("out"), "bracket")  # out/bracket.step and .stl
+```
+
+Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
+catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
+
+## Cut a release
+
+1. Bump `version` in `pyproject.toml`.
+2. Merge to `main`.
+3. Tag **that commit on `main`** `vX.Y.Z` and push the tag. The tag must match `version`.
 
 ## License
 

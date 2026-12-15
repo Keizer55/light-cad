@@ -1,16 +1,17 @@
+# Tested versions for a clone (exact pins). The accepted ranges for `pip install` are in pyproject.toml.
 # CAD como código
 build123d==0.13.0
 
 # Render para el agente (scripts/render.py); ya llegaba con ocp-vscode, se fija porque se usa directo
 pillow==13.0.0
 
-# Lectura de STL de referencia (common/refmodel.py); ya llegaba con build123d, se fija porque se usa directo
+# Lectura de STL de referencia (light_cad/refmodel.py); ya llegaba con build123d, se fija porque se usa directo
 numpy==2.5.4
 
 # Extensión de VS Code "OCP CAD Viewer"; desde 4.2 el visor en el navegador vive en ocp_viewer
 ocp-vscode==4.2.0
 
-# Cliente MQTT para enviar trabajos a la impresora por LAN (common/printer.py, scripts/send.py)
+# Cliente MQTT para enviar trabajos a la impresora por LAN (light_cad/printer.py, scripts/send.py)
 paho-mqtt==2.1.0
 
 # Visor 3D en el navegador (scripts/view.py y el panel de vista previa de preview_start)

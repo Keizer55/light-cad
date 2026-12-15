@@ -20,14 +20,14 @@ experiments: [LC-E02]
 # Real clearances and holes of my printer
 
 > Phase 2 of the [roadmap](../roadmap.md). Its results replace the starting values in
-> `common/tolerances.py`; every value changed cites this probe.
+> `light_cad/tolerances.py`; every value changed cites this probe.
 >
 > This document is the criterion and the results sheet. **There is no measurement yet of the
 > test pieces below**: all three are modelled (2026-11-04) and waiting to be printed.
 
 ## Question
 
-`common/tolerances.py` has textbook values for a typical FDM printer with a 0.4 mm nozzle. Without
+`light_cad/tolerances.py` has textbook values for a typical FDM printer with a 0.4 mm nozzle. Without
 the values of this printer, a fit that fails does not say whether the design or the machine failed.
 
 ## What the result would decide

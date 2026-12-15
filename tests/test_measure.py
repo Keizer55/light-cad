@@ -1,4 +1,4 @@
-"""common/measure.py: medidas exactas de un sólido sobre piezas de geometría conocida."""
+"""light_cad/measure.py: medidas exactas de un sólido sobre piezas de geometría conocida."""
 
 import pytest
 
@@ -6,7 +6,7 @@ pytest.importorskip("build123d")
 
 from build123d import Box, Compound, Cylinder, Pos, Rotation  # noqa: E402
 
-from common import measure  # noqa: E402
+from light_cad import measure  # noqa: E402
 
 Z = (0, 0, 1)
 X = (1, 0, 0)

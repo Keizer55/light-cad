@@ -14,8 +14,8 @@ import pytest
 
 pytest.importorskip("build123d")
 
-from common import spec  # noqa: E402
-from common.parts import ROOT, RequestError, load_module  # noqa: E402
+from light_cad import spec  # noqa: E402
+from light_cad.parts import ROOT, RequestError, load_module  # noqa: E402
 
 PIECE = "calibration-fit"
 

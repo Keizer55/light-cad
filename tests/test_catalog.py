@@ -165,7 +165,7 @@ def test_glb_blocks_land_where_cad_says(site, manifest, built):
     en vez de y +38 (vertical). El glTF es Y-up y el CAD Z-up, así que el eje y
     del GLB es el z del CAD y el z del GLB es el y del CAD con el signo cambiado.
     """
-    from common.parts import load_module
+    from light_cad.parts import load_module
 
     for piece in manifest["pieces"]:
         module = load_module(piece["id"])

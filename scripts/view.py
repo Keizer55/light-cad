@@ -20,12 +20,12 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
-# Permite importar common/ al ejecutar el script directamente.
+# Permite importar light_cad/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ocp_viewer import show, status
 
-from common.parts import ROOT, load_assembly, load_part
+from light_cad.parts import ROOT, load_assembly, load_part
 
 HOST = "127.0.0.1"  # solo localhost: el visor no se expone a la red
 PORT = 3939  # puerto fijo, el mismo que .claude/launch.json

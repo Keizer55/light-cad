@@ -48,7 +48,7 @@ printer is not compatible with the process preset in the 3mf" (code -17); see
 The command line also ignores the printer's default bed type and uses "Cool Plate", so
 `slice.py` always passes one: **Textured PEI Plate** by default (the A1's factory plate, confirmed in
 `docs/printer.md` on 2026-12-02). Change it with `--bed-type "<name>"`; the valid names are
-`BED_TYPES` in `common/bambu.py`. The bed type is recorded in the `.report.json`.
+`BED_TYPES` in `light_cad/bambu.py`. The bed type is recorded in the `.report.json`.
 
 ### When a preset in use is a system one
 

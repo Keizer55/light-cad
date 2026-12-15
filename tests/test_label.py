@@ -1,4 +1,4 @@
-"""common/label.py: el texto en relieve se funde con la pieza y sobresale lo pedido."""
+"""light_cad/label.py: el texto en relieve se funde con la pieza y sobresale lo pedido."""
 
 import pytest
 
@@ -6,8 +6,8 @@ pytest.importorskip("build123d")
 
 from build123d import Box  # noqa: E402
 
-from common import measure  # noqa: E402
-from common.label import raised_text  # noqa: E402
+from light_cad import measure  # noqa: E402
+from light_cad.label import raised_text  # noqa: E402
 
 
 def test_raised_text_fuses_and_stands_proud_by_its_height():

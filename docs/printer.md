@@ -1,6 +1,6 @@
 # Printer
 
-> The machine every part in this repo is printed on. The tolerances in `common/tolerances.py`
+> The machine every part in this repo is printed on. The tolerances in `light_cad/tolerances.py`
 > are calibrated for it (phase 2); a part's README takes its bed size and material from here.
 
 Status of each value: ✅ given by the user · ⚠️ the printer's factory default, not confirmed ·
@@ -39,7 +39,7 @@ cannot assume the calibrated tolerances. Values below come from the exported pre
 | **Profile name in Bambu Studio** | `slow - 0.20mm Standard @BBL A1` (inherits `0.20mm Standard @BBL A1`) | ✅ 2026-12-06 (`printer/bambu-studio/process.json`) |
 | **Filament preset** | `Generic PLA @BBL A1` (nozzle 220 °C, textured PEI bed 65 °C) | ✅ 2026-12-06 (`printer/bambu-studio/filament.json`) |
 | **Elephant-foot compensation** | 0.075 mm (keep constant across all 3 calibration prints) | ✅ 2026-12-06 (inherited from `0.20mm Standard @BBL A1`) |
-| **Layer height** | 0.20 mm (initial layer 0.20 mm; matches `LAYER_HEIGHT` in `common/tolerances.py`) | ✅ 2026-12-06 (inherited from `0.20mm Standard @BBL A1`) |
+| **Layer height** | 0.20 mm (initial layer 0.20 mm; matches `LAYER_HEIGHT` in `light_cad/tolerances.py`) | ✅ 2026-12-06 (inherited from `0.20mm Standard @BBL A1`) |
 | **Walls** | 4 wall loops (`wall_loops: 4`, outer 0.42 mm / inner 0.45 mm, classic) | ✅ 2026-12-06 (`printer/bambu-studio/process.json`) |
 | **Infill** | 15 %, `alignedrectilinear` | ✅ 2026-12-06 (`process.json` + inherited density) |
 | **Supports / brim** | `enable_support: 1` (tree auto, build plate only), `brim_type: no_brim` | ✅ 2026-12-06 (`printer/bambu-studio/process.json`) |
@@ -49,7 +49,7 @@ so that `scripts/slice.py` slices with exactly what you print with.
 
 ## Calibration
 
-The values of `common/tolerances.py` are textbook values until the
+The values of `light_cad/tolerances.py` are textbook values until the
 [`fit-calibration`](probes/fit-calibration.md) probe is run on this machine, and none of them has
 been changed. Printed so far, with the material and profile not recorded:
 

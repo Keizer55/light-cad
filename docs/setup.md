@@ -9,7 +9,7 @@ the Quickstart in the [README](../README.md#quickstart); this page has the detai
 | Tool | Version | Check with |
 | --- | --- | --- |
 | Git | any recent | `git --version` |
-| Python, with the `py` launcher | **3.11 to 3.14**. 3.15 does not work yet: build123d 0.13 stops at 3.14 | `py --list` |
+| Python, with the `py` launcher | **3.12 to 3.14**. 3.15 does not work yet: build123d 0.13 stops at 3.14 | `py --list` |
 | An AI coding agent with image support | [Claude Code](https://claude.com/claude-code), [Antigravity](https://antigravity.google/), [OpenAI Codex](https://openai.com/codex/), or similar | picks up `AGENTS.md` and `.agents/skills/` automatically |
 | Bambu Studio | optional | only to slice and print |
 
@@ -38,7 +38,7 @@ cd light-cad
 ### 2. Create the virtual environment and install
 
 ```powershell
-py -3.14 -m venv .venv                       # or -3.13 / -3.12 / -3.11, whichever you have
+py -3.14 -m venv .venv                       # or -3.13 / -3.12, whichever you have
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
@@ -108,7 +108,7 @@ One test, `test_server_reports_port_in_use`, uses a Windows-only socket option a
 
 ## Troubleshooting
 
-- **`py` not found, or only 3.15 listed.** Install Python 3.11 to 3.14 with the `py` launcher
+- **`py` not found, or only 3.15 listed.** Install Python 3.12 to 3.14 with the `py` launcher
   (`py --list` shows what is there). 3.15 does not work: build123d 0.13 stops at 3.14.
 - **The shortcut shows an error box.** The venv is missing or broken: run
   `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.

@@ -113,7 +113,7 @@ larger because the bulb is closer to the camera than the ruler.
 
 ### Fits
 
-| With what | Type | Clearance (`common/tolerances.py`) |
+| With what | Type | Clearance (`light_cad/tolerances.py`) |
 | --- | --- | --- |
 | Tube inside the skirt of the bottom block | Press (first version) | `CLEARANCE_PRESS` (0.1 per side) |
 | Tube inside the skirt of the top block | Press (first version) | `CLEARANCE_PRESS` (0.1 per side) |

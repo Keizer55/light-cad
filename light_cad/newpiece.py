@@ -3,7 +3,7 @@
 `create_draft(request, projects_dir)` validates a JSON request (strict schema, unknown keys
 refused), cleans every image, checks every 3D model and writes `projects/<slug>/README.md` plus the
 images and `modelos/`. A draft has
-no script: `common.parts.piece_ids()` lists only folders with a `build()`, so a draft never
+no script: `light_cad.parts.piece_ids()` lists only folders with a `build()`, so a draft never
 reaches the catalog, the slicer or the tests until an AI agent (`new-piece` skill /
 `/new-piece <slug>`) models it.
 
@@ -17,7 +17,7 @@ Nothing in the request is a path or code:
   according to its EXIF orientation, shrunk to `MAX_SIDE` and kept under `MAX_OUT_BYTES`;
 - 3D models (decision 2026-12-04) are named here too (`modelos/modelo-1.stl`...) and recognised
   from their bytes, never from the client's file name: an STL (binary or ASCII) is parsed with
-  numpy by `common.refmodel` and rewritten as a new binary STL (the header and attributes are
+  numpy by `light_cad.refmodel` and rewritten as a new binary STL (the header and attributes are
   dropped); a STEP only has its header and trailer checked, its text is kept as sent and no CAD
   kernel reads it here. `modelos/` is in `.gitignore`: a third party's model may not be ours to
   publish, and it can weigh tens of MB;
@@ -45,7 +45,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from common import refmodel
+from light_cad import refmodel
 
 SLUG_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 MAX_SLUG = 50
@@ -559,7 +559,7 @@ def render_readme(
         "",
         "### Fits",
         "",
-        "| With what | Type | Clearance (`common/tolerances.py`) |",
+        "| With what | Type | Clearance (`light_cad/tolerances.py`) |",
         "| --- | --- | --- |",
         "| | press · sliding · loose | `CLEARANCE_…` |",
         "",

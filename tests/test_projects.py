@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("build123d")
 
-from common.parts import load_module  # noqa: E402
+from light_cad.parts import load_module  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = sorted(

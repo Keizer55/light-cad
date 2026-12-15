@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from common.refmodel import binary_stl
+from light_cad.refmodel import binary_stl
 from scripts.render import SIZE
 
 ROOT = Path(__file__).resolve().parents[1]

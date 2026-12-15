@@ -10,7 +10,7 @@ the app. With --open the sliced file opens in Bambu Studio, ready to review and 
 Leaves artifacts/slices/<plate>.gcode.3mf and <plate>.report.json next to it.
 
 A piece may carry its own process settings in projects/<piece>/print.json (see
-common.bambu.load_overrides): they are merged over the base process profile into
+light_cad.bambu.load_overrides): they are merged over the base process profile into
 artifacts/slices/<name>.process.json for that slice. One plate is one process, so pieces with
 different settings cannot share a plate. --no-overrides slices with the base profile only.
 
@@ -26,10 +26,10 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.bambu import (
+from light_cad.bambu import (
     BED_TYPE,
     BED_TYPES,
     KINDS,
@@ -43,8 +43,8 @@ from common.bambu import (
     slice_plate,
     system_profile_dirs,
 )
-from common.parts import ROOT, piece_ids
-from common.versions import VERSIONS_DIR, record_snapshot
+from light_cad.parts import ROOT, piece_ids
+from light_cad.versions import VERSIONS_DIR, record_snapshot
 from scripts.plate import PLATES_DIR, make_plates
 
 SLICES_DIR = ROOT / "artifacts" / "slices"

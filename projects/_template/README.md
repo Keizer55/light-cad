@@ -31,7 +31,7 @@ for, not assumed.
 
 ### Fits
 
-| With what | Type | Clearance (`common/tolerances.py`) |
+| With what | Type | Clearance (`light_cad/tolerances.py`) |
 | --- | --- | --- |
 | | press · sliding · loose | `CLEARANCE_…` |
 

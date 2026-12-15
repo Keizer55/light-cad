@@ -2,7 +2,7 @@
 
 The facts feed the slicer-settings proposal (brim, supports, walls...): bed contact, overhang
 areas by angle, holes, tall-and-thin hints, and a sampled minimum wall. Everything is computed
-from the block in print orientation (`common.plate.print_blocks`), resting on z = 0, so the
+from the block in print orientation (`light_cad.plate.print_blocks`), resting on z = 0, so the
 numbers describe what the slicer will see. Nothing here is a slicer result: it is geometry.
 
 Two honest limits. The overhang areas come from a tessellation (`STL_TOLERANCE`), so curved
@@ -12,15 +12,16 @@ a wall that falls between rays, or thinner than the grid spacing allows to see, 
 
 import math
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
 import numpy as np
 from build123d import Shape
 
-from common.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE
-from common.measure import holes
-from common.parts import load_module
-from common.plate import BED_X, BED_Y, BED_Z, print_shapes
-from common.tolerances import LAYER_HEIGHT, MIN_WALL, NOZZLE_DIAMETER
+from light_cad.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE
+from light_cad.measure import holes
+from light_cad.parts import load_module
+from light_cad.plate import BED_X, BED_Y, BED_Z, print_shapes
+from light_cad.tolerances import LAYER_HEIGHT, MIN_WALL, NOZZLE_DIAMETER
 
 # --- Geometry thresholds ---
 # Overhang angle is measured from vertical: 0 deg = wall, 90 deg = flat ceiling.
@@ -285,9 +286,9 @@ def _warnings(f: BlockFacts) -> list[str]:
     return out
 
 
-def piece_facts(piece: str) -> dict:
+def piece_facts(piece: str, *, projects_dir: Path | None = None) -> dict:
     """Facts of every block of `piece`; `material` is None for the caller to fill in."""
-    module = load_module(piece)
+    module = load_module(piece, projects_dir=projects_dir)
     return {
         "piece": piece,
         "material": None,

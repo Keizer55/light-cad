@@ -11,7 +11,7 @@
 
 Harness of the [`fit-calibration`](../../docs/probes/fit-calibration.md) probe, phase 2 of the
 [roadmap](../../docs/roadmap.md). It checks `MIN_WALL` (1.2 mm) and `MIN_FEATURE` (0.8 mm) of
-`common/tolerances.py` against the printer: which walls come out solid, and how thick they
+`light_cad/tolerances.py` against the printer: which walls come out solid, and how thick they
 actually are.
 
 ## Specification
@@ -64,7 +64,7 @@ override for `scripts/slice.py`; all other settings stay on the base profile in
 | --- | --- | --- | --- |
 | `enable_support` | `0` | Zero overhangs; matches the shared calibration plate process | `/print-setup 2026-12-06`, user |
 | `brim_type` | `no_brim` | Base profile; keeps bed-side base edges clean | `docs/printer.md` |
-| `layer_height` | `0.20` | Matches `LAYER_HEIGHT` in `common/tolerances.py` | `docs/printer.md` |
+| `layer_height` | `0.20` | Matches `LAYER_HEIGHT` in `light_cad/tolerances.py` | `docs/printer.md` |
 | `wall_loops` | `4` | Calibrates with the real base profile (`slow - 0.20mm Standard @BBL A1`) | `docs/printer.md` |
 | `sparse_infill_density` / `pattern` | `15%` / `alignedrectilinear` | Unchanged base profile | `docs/printer.md` |
 | `elefant_foot_compensation` | `0.075` | Keep constant across all 3 calibration prints | `docs/printer.md` |

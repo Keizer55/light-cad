@@ -12,7 +12,7 @@ param(
 )
 
 # Supported Python range: keep equal to PYTHON_MIN / PYTHON_MAX in scripts/doctor.py
-$PythonMin = [version]"3.11"
+$PythonMin = [version]"3.12"
 $PythonMax = [version]"3.14"
 
 $ErrorActionPreference = "Continue"

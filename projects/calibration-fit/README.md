@@ -48,7 +48,7 @@ For each hole write the printed diameter and how the axle behaves: *does not ent
 - the hole to put in the wheel is the one where the axle is **tight and holds**; its modelled
   diameter is the new value of the wheel's `BORE_DIAMETER`;
 - printed minus modelled, over all holes, is the real `BORE_SHRINK` (and a candidate for
-  `HOLE_OVERSIZE` in `common/tolerances.py`, only through the probe).
+  `HOLE_OVERSIZE` in `light_cad/tolerances.py`, only through the probe).
 
 ## Prints
 

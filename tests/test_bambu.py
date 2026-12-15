@@ -1,4 +1,4 @@
-"""Bambu Studio integration (common/bambu.py) and the catalog's POST /api/open-in-studio.
+"""Bambu Studio integration (light_cad/bambu.py) and the catalog's POST /api/open-in-studio.
 
 Bambu Studio is never started: subprocess calls are replaced, and the one real worker run
 points BAMBU_STUDIO at a path that does not exist. Everything is written to tmp_path.
@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("build123d")  # common.parts, which common.bambu imports, needs it
+pytest.importorskip("build123d")  # light_cad.parts, which light_cad.bambu imports, needs it
 
-from common import bambu  # noqa: E402
-from common.parts import ROOT  # noqa: E402
+from light_cad import bambu  # noqa: E402
+from light_cad.parts import ROOT  # noqa: E402
 
 SLICE_INFO = """<?xml version="1.0" encoding="UTF-8"?>
 <config>

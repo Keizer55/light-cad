@@ -7,12 +7,12 @@ Ejecutar desde la raíz del repo:
 import sys
 from pathlib import Path
 
-# Permite importar common/ al ejecutar el script directamente.
+# Permite importar light_cad/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from build123d import Box
 
-from common.export import export_all
+from light_cad.export import export_all
 
 # --- Parámetros de diseño (mm) ---
 # Cada medida crítica de la especificación (README.md) tiene aquí su parámetro.

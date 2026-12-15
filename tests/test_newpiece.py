@@ -1,4 +1,4 @@
-"""common/newpiece.py and the catalog's POST /api/new-piece.
+"""light_cad/newpiece.py and the catalog's POST /api/new-piece.
 
 Every folder is made under tmp_path: the real projects/ is never written.
 """
@@ -18,8 +18,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from common import newpiece
-from common.newpiece import NewPieceError, create_draft, escape_markdown, process_image
+from light_cad import newpiece
+from light_cad.newpiece import NewPieceError, create_draft, escape_markdown, process_image
 
 ROOT = Path(__file__).resolve().parents[1]
 TODAY = date(2026, 12, 2)
@@ -653,7 +653,7 @@ def test_control_and_invisible_characters_are_removed(projects):
 
 def test_piece_ids_ignores_drafts_and_hidden_folders(tmp_path, monkeypatch):
     pytest.importorskip("build123d")
-    from common import parts
+    from light_cad import parts
 
     root = tmp_path / "repo"
     projects = root / "projects"
@@ -679,7 +679,7 @@ def test_piece_ids_ignores_drafts_and_hidden_folders(tmp_path, monkeypatch):
 
 def test_a_folder_with_two_build_scripts_still_fails_loudly(tmp_path, monkeypatch):
     pytest.importorskip("build123d")
-    from common import parts
+    from light_cad import parts
 
     projects = tmp_path / "repo" / "projects"
     folder = projects / "double"
@@ -934,7 +934,7 @@ def box_triangles(x=10.0, y=20.0, z=30.0):
 
 
 def stl_box(header=b"exported by SecretCad for jane", **size) -> bytes:
-    from common.refmodel import binary_stl
+    from light_cad.refmodel import binary_stl
 
     raw = bytearray(binary_stl(box_triangles(**size)))
     raw[:80] = header.ljust(80, b"\0")

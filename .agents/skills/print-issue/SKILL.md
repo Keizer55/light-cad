@@ -8,7 +8,7 @@ description: Diagnose a problem with a printed part (fit, warp, layers, stringin
 The user reports a problem with a printed part: `<piece>` (a folder under `projects/`) and a short
 description of the symptom. If the piece is missing, ask. It may come with a photo pasted in chat:
 look at it. `AGENTS.md` rules apply: docs in English, absolute dates, and a part is done when
-printed and measured. Do not guess a measurement and never edit `common/tolerances.py`.
+printed and measured. Do not guess a measurement and never edit `light_cad/tolerances.py`.
 
 Python here is the repo's venv: `.\.venv\Scripts\python.exe` on Windows, `.venv/bin/python`
 elsewhere.
@@ -28,7 +28,7 @@ elsewhere.
    the evidence already in `docs/printer.md` ("Calibration") and `docs/probes/fit-calibration.md`.
 3. **Run the facts if geometry may matter**: `.\.venv\Scripts\python.exe scripts\print_facts.py <piece>`
    and `.\.venv\Scripts\python.exe scripts\render.py <piece>`. Check the model against the spec
-   with `common/measure.py`. For example, a hole that prints small might be modelled small.
+   with `light_cad/measure.py`. For example, a hole that prints small might be modelled small.
 4. **Diagnose by layer of cause, in this order, with the evidence for each** (state what supports
    it and what would rule it out):
    - **(a) Design**: the model or spec is wrong (modelled value differs from the README, a fit
@@ -41,14 +41,14 @@ elsewhere.
      draught, cold room, worn nozzle, cooling too high on PETG.
    - **(d) Tolerance not yet calibrated**: a fit or hole off by a small consistent amount, while
      (a) to (c) are clean. This is evidence for `docs/probes/fit-calibration.md`, not a reason to
-     edit `common/tolerances.py`. Say which probe row it feeds.
+     edit `light_cad/tolerances.py`. Say which probe row it feeds.
    Several layers can apply: list them, the most likely first. If the evidence cannot separate
    them, say which one measurement or test print would.
 5. **Knowledge base**: for causes and standard fixes read
    `docs/references/fdm-troubleshooting/3D-Printer-Troubleshooting-Guide-Markdown.md` (CC BY 4.0, see
    its `ATTRIBUTION.md`; generic FDM advice, resin sections do not apply). Find the entry by
    searching `^# ` for the section titles, then read only that section. Translate its advice to
-   the A1 and Bambu Studio settings (names in `PROCESS_KEYS` of `common/bambu.py`). Cite the
+   the A1 and Bambu Studio settings (names in `PROCESS_KEYS` of `light_cad/bambu.py`). Cite the
    section name when you use it. If the file is missing, use the
    upstream https://github.com/hyungjungkim/3D-printing-troubleshooting-guide and say so.
 6. **Propose fixes ranked by likelihood times cost** (cheap and likely first), **one change at a

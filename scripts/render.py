@@ -16,14 +16,14 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-# Permite importar common/ al ejecutar el script directamente.
+# Permite importar light_cad/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from build123d import GeomType, Shape, Vector
 from PIL import Image, ImageDraw, ImageFont
 
-from common import spec
-from common.parts import ROOT, load_module, load_part, part_blocks
+from light_cad import spec
+from light_cad.parts import ROOT, load_module, load_part, part_blocks
 
 RENDERS_DIR = ROOT / "artifacts" / "renders"
 
@@ -115,7 +115,7 @@ def _fmt_mm(value: float) -> str:
 
 
 def dimensions_from_rows(rows: list[dict]) -> list[Dimension]:
-    """Convierte filas de `common.spec.dimensions()` con extremos 3D en `Dimension`."""
+    """Convierte filas de `light_cad.spec.dimensions()` con extremos 3D en `Dimension`."""
     dims = []
     for row in rows:
         ends = row.get("ends")

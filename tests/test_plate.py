@@ -1,4 +1,4 @@
-"""Print plates (common/plate.py, scripts/plate.py): layout on the A1 bed and the 3MF.
+"""Print plates (light_cad/plate.py, scripts/plate.py): layout on the A1 bed and the 3MF.
 
 Everything is written to tmp_path; part scripts and projects/*/exports/ are only read.
 """
@@ -17,8 +17,8 @@ pytest.importorskip("build123d")
 
 from build123d import Box, Pos  # noqa: E402
 
-from common.parts import ROOT, load_module  # noqa: E402
-from common.plate import (  # noqa: E402
+from light_cad.parts import ROOT, load_module  # noqa: E402
+from light_cad.plate import (  # noqa: E402
     BED_X,
     BED_Y,
     PLATE_MARGIN,

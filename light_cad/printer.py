@@ -166,7 +166,7 @@ class SlicedJob:
     remote_name: str  # name in the printer's storage, always ends in .gcode.3mf
     size: int  # bytes
     md5: str
-    report: object  # common.bambu.PlateReport
+    report: object  # light_cad.bambu.PlateReport
     bed_type: str | None  # as recorded in the file, None when absent
 
 
@@ -189,7 +189,8 @@ def file_md5(path: Path) -> str:
 
 def validate_sliced(path: Path, plate: int = 1) -> SlicedJob:
     """Check that `path` is a sliced 3MF with `plate` inside the bed; raise PrinterError if not."""
-    from common.bambu import read_slice_info  # lazy: it pulls in build123d through common.parts
+    # Lazy: it pulls in build123d through light_cad.parts.
+    from light_cad.bambu import read_slice_info
 
     if not path.is_file():
         raise PrinterError(f"{path} does not exist")

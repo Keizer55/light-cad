@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("build123d")
 
-from common import measure  # noqa: E402
-from common.parts import load_module  # noqa: E402
+from light_cad import measure  # noqa: E402
+from light_cad.parts import load_module  # noqa: E402
 
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 BED = 256.0  # mm, de docs/printer.md

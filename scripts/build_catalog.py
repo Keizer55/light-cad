@@ -26,13 +26,13 @@ from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
-# Permite importar common/ al ejecutar el script directamente.
+# Permite importar light_cad/ al ejecutar el script directamente.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common import spec
-from common.bambu import load_overrides
-from common.export import export_glb, export_to
-from common.parts import (
+from light_cad import spec
+from light_cad.bambu import load_overrides
+from light_cad.export import export_glb, export_to
+from light_cad.parts import (
     ROOT,
     cache_builders,
     discover_params,
@@ -40,9 +40,9 @@ from common.parts import (
     part_blocks,
     piece_ids,
 )
-from common.plate import BED_X, BED_Y, BED_Z, print_shapes
-from common.printfacts import block_facts
-from common.versions import VERSIONS_DIR, list_versions, record_snapshot
+from light_cad.plate import BED_X, BED_Y, BED_Z, print_shapes
+from light_cad.printfacts import block_facts
+from light_cad.versions import VERSIONS_DIR, list_versions, record_snapshot
 from scripts.render import (
     _project_all,
     block_dimensions,
@@ -126,7 +126,7 @@ def _copy_readme(readme: Path, dest: Path) -> None:
 def print_panel(piece: str, module, readme_text: str, piece_dir: Path = PROJECTS_DIR) -> dict:
     """What the print panel shows: geometry facts, print.json, and the README print tables.
 
-    The facts are `common.printfacts.piece_facts` computed on the already loaded module, so the
+    The facts are `light_cad.printfacts.piece_facts` computed on the already loaded module, so the
     piece is not imported twice. A failure in one part becomes {"error": ...} and the build
     goes on.
     """

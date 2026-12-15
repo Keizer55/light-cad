@@ -22,13 +22,13 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common import bambu  # noqa: E402
-from common.parts import ROOT, piece_ids  # noqa: E402
+from light_cad import bambu  # noqa: E402
+from light_cad.parts import ROOT, piece_ids  # noqa: E402
 
-PYTHON_MIN = (3, 11)  # first Python the repo supports
+PYTHON_MIN = (3, 12)  # first Python the repo supports
 PYTHON_MAX = (3, 14)  # last Python build123d 0.13 supports
 REQUIREMENT_FILES = ("requirements.txt", "requirements-dev.txt")  # pinned dependencies
 FALLBACK_PORT = 3940  # catalog port if scripts/serve_catalog.py cannot be read
@@ -70,7 +70,7 @@ def check_python(version=None, prefix=None, root: Path = ROOT) -> Check:
             "Python",
             FAIL,
             f"Python {text}; {venv}",
-            "Create the venv with `py -3.14 -m venv .venv` (build123d 0.13 needs 3.11-3.14).",
+            "Create the venv with `py -3.14 -m venv .venv` (build123d 0.13 needs 3.12-3.14).",
         )
     if not in_venv:
         return Check(
@@ -436,7 +436,7 @@ def _printer_values() -> dict[str, str]:
     Only presence and the non-secret parts are ever reported; the access code value is not.
     """
     try:
-        from common.printer import SECRETS_FILE, read_secrets_file
+        from light_cad.printer import SECRETS_FILE, read_secrets_file
 
         values = read_secrets_file(ROOT / SECRETS_FILE)
     except ImportError:  # send.py's dependency is not installed: environment only
@@ -478,7 +478,7 @@ def probe_port(host: str, port: int, timeout: float = CONNECT_TIMEOUT) -> str:
             return "reachable"
     except ConnectionRefusedError:
         return "refused"
-    except (TimeoutError, socket.timeout):
+    except TimeoutError:
         return "timeout"
     except OSError as error:
         return f"error: {error.strerror or error}"

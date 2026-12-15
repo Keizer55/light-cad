@@ -13,7 +13,7 @@ from types import ModuleType
 
 from build123d import Mesher, Pos, Rot, Shape
 
-from common.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE, bake_location
+from light_cad.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE, bake_location
 
 # The bed, from docs/printer.md (Bambu Lab A1, 256 × 256 × 256 mm). Coordinates as in Bambu
 # Studio: origin at the front-left corner of the plate, X to the right, Y to the back.

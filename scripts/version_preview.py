@@ -13,12 +13,12 @@ import re
 import sys
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common.export import export_glb, export_to
-from common.parts import RequestError, cache_builders, part_blocks, piece_ids
-from common.versions import VERSION_ID_RE, VERSIONS_DIR, load_version_module
+from light_cad.export import export_glb, export_to
+from light_cad.parts import RequestError, cache_builders, part_blocks, piece_ids
+from light_cad.versions import VERSION_ID_RE, VERSIONS_DIR, load_version_module
 
 
 def preview_version(

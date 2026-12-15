@@ -3,7 +3,7 @@
 This is the worker behind the catalog's `POST /api/regenerate` (scripts/serve_catalog.py), run
 in its own process so a slow or broken build cannot take the server down. It reads one JSON
 object from stdin, `{"piece": "<name>", "params": {"NAME": number}}`, checks it again with
-`common.parts.validate_request` (the caller is trusted no more than the browser is), builds the
+`light_cad.parts.validate_request` (the caller is trusted no more than the browser is), builds the
 piece with `load_module(overrides=...)` and writes GLB per block, an STL of the whole piece and
 `result.json` (the blocks and the dimensions panel) into `--out`.
 
@@ -19,14 +19,14 @@ import re
 import sys
 from pathlib import Path
 
-# Allows importing common/ when the script is run directly.
+# Allows importing light_cad/ when the script is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from build123d import export_stl
 
-from common import spec
-from common.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE, export_glb
-from common.parts import RequestError, cache_builders, load_module, part_blocks, validate_request
+from light_cad import spec
+from light_cad.export import STL_ANGULAR_TOLERANCE, STL_TOLERANCE, export_glb
+from light_cad.parts import RequestError, cache_builders, load_module, part_blocks, validate_request
 
 STL_NAME = "part.stl"
 

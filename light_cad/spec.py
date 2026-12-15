@@ -5,7 +5,7 @@ with other parameters), so both show the same table.
 
 The specified values are the ones written in the README's critical-measures table. The modelled
 values come from an optional `projects/<piece>/spec_measures.py` that defines
-`modelled(part, shape) -> {row label: number or function}`, measured with `common/measure.py`.
+`modelled(part, shape) -> {row label: number or function}`, measured with `light_cad/measure.py`.
 A row with no such value is shown as specified only: nothing is estimated.
 
 A measure that is a distance between two points of the model may give a `measure.Segment`
@@ -19,8 +19,8 @@ import re
 from pathlib import Path
 from types import ModuleType
 
-from common.measure import Segment
-from common.parts import ROOT
+from light_cad.measure import Segment
+from light_cad.parts import ROOT
 
 CRITICAL_HEADING = re.compile(r"^(critical (measures|dimensions)|medidas cr[ií]ticas)\b", re.I)
 PRINTS_HEADING = re.compile(r"^(prints|impresiones)$", re.I)

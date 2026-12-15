@@ -10,7 +10,7 @@ from types import ModuleType
 
 from build123d import Shape
 
-# Raíz del repo. Los scripts la añaden al sys.path antes de importar common/.
+# Raíz del repo. Los scripts la añaden al sys.path antes de importar light_cad/.
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -30,22 +30,40 @@ def _build_scripts(folder: Path) -> list[Path]:
     )
 
 
-def piece_ids() -> list[str]:
-    """The pieces of projects/, sorted: folders with at least one script that defines build().
+def _projects_root(projects_dir: Path | None) -> Path:
+    """The folder that holds the pieces: `projects_dir`, or `ROOT / "projects"` (read per call).
+
+    Raises FileNotFoundError, naming the folder and `projects_dir`, when it does not exist.
+    """
+    root = Path(projects_dir) if projects_dir is not None else ROOT / "projects"
+    if not root.is_dir():
+        raise FileNotFoundError(
+            f"projects folder not found: {root} (pass projects_dir= with the folder that holds "
+            "your parts, one subfolder per part)"
+        )
+    return root
+
+
+def piece_ids(*, projects_dir: Path | None = None) -> list[str]:
+    """The pieces of projects/ (or of `projects_dir`), sorted.
+
+    A piece is a folder with at least one script that defines build().
 
     Folders starting with an underscore or a dot (the template, a draft being written) and
-    drafts without a script (a README and images, see `common/newpiece.py`) are not pieces.
+    drafts without a script (a README and images, see `light_cad/newpiece.py`) are not pieces.
     A folder with two scripts with build() is listed: `_script_path` fails loudly on it.
     """
     return sorted(
         entry.name
-        for entry in (ROOT / "projects").iterdir()
+        for entry in _projects_root(projects_dir).iterdir()
         if entry.is_dir() and not entry.name.startswith(("_", ".")) and _build_scripts(entry)
     )
 
 
-def _script_path(piece: str, script: str | None = None) -> Path:
-    folder = ROOT / "projects" / piece
+def _script_path(
+    piece: str, script: str | None = None, *, projects_dir: Path | None = None
+) -> Path:
+    folder = _projects_root(projects_dir) / piece
     candidates = [folder / script] if script else _build_scripts(folder)
     if len(candidates) != 1 or not candidates[0].is_file():
         found = ", ".join(path.name for path in candidates) or "ninguno"
@@ -54,7 +72,11 @@ def _script_path(piece: str, script: str | None = None) -> Path:
 
 
 def load_module(
-    piece: str, script: str | None = None, overrides: dict[str, float] | None = None
+    piece: str,
+    script: str | None = None,
+    overrides: dict[str, float] | None = None,
+    *,
+    projects_dir: Path | None = None,
 ) -> ModuleType:
     """Importa el script de projects/<piece>/ que define build().
 
@@ -64,7 +86,7 @@ def load_module(
     is compiled and run, so derived constants are computed from the new values. Without
     `overrides` the script loads exactly as before.
     """
-    path = _script_path(piece, script)
+    path = _script_path(piece, script, projects_dir=projects_dir)
     name = f"lc_{piece}_{path.stem}".replace("-", "_")
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -172,14 +194,17 @@ def _params_from_source(source: str) -> list[Param]:
     return params
 
 
-def discover_params(piece: str, script: str | None = None) -> list[Param]:
+def discover_params(
+    piece: str, script: str | None = None, *, projects_dir: Path | None = None
+) -> list[Param]:
     """Design parameters of a piece, read from its script without running it.
 
     A parameter is a module-level `NAME = <number>` with an uppercase name; its comment, if
     any, gives the unit and description (`# mm, what it is`). Constants computed from other
     constants are derived values, not parameters, and are left out.
     """
-    return _params_from_source(_script_path(piece, script).read_text(encoding="utf-8"))
+    path = _script_path(piece, script, projects_dir=projects_dir)
+    return _params_from_source(path.read_text(encoding="utf-8"))
 
 
 class RequestError(ValueError):
@@ -190,7 +215,9 @@ class RequestError(ValueError):
         self.status = status
 
 
-def validate_request(piece: object, values: object) -> tuple[str, dict[str, float]]:
+def validate_request(
+    piece: object, values: object, *, projects_dir: Path | None = None
+) -> tuple[str, dict[str, float]]:
     """Check a regeneration request and return (piece, {parameter: number}).
 
     The piece must be one of `piece_ids()` (the request string is only compared against that
@@ -200,13 +227,13 @@ def validate_request(piece: object, values: object) -> tuple[str, dict[str, floa
     """
     if not isinstance(piece, str):
         raise RequestError("piece must be a string")
-    matches = [known for known in piece_ids() if known == piece]
+    matches = [known for known in piece_ids(projects_dir=projects_dir) if known == piece]
     if not matches:
         raise RequestError("unknown piece", 404)
     piece = matches[0]
     if not isinstance(values, dict):
         raise RequestError("params must be an object")
-    known = {param.name: param for param in discover_params(piece)}
+    known = {param.name: param for param in discover_params(piece, projects_dir=projects_dir)}
     clean: dict[str, float] = {}
     for key, value in values.items():
         param = known.get(key)
@@ -235,9 +262,11 @@ def validate_request(piece: object, values: object) -> tuple[str, dict[str, floa
     return piece, clean
 
 
-def load_part(piece: str, script: str | None = None) -> Shape:
+def load_part(
+    piece: str, script: str | None = None, *, projects_dir: Path | None = None
+) -> Shape:
     """Construye la pieza de projects/<piece>/ llamando al build() de su script."""
-    return load_module(piece, script).build()
+    return load_module(piece, script, projects_dir=projects_dir).build()
 
 
 def cache_builders(module: ModuleType) -> ModuleType:
@@ -285,13 +314,15 @@ def part_blocks(module: ModuleType) -> tuple[dict[str, Shape], dict[str, str], d
     return {"part": module.build()}, {}, {}
 
 
-def load_assembly(piece: str, script: str | None = None) -> Assembly | None:
+def load_assembly(
+    piece: str, script: str | None = None, *, projects_dir: Path | None = None
+) -> Assembly | None:
     """Los bloques de la pieza por separado, o None si su script no define `assembly()`.
 
     `assembly()` devuelve {nombre: sólido} con cada bloque en su posición de montaje. El script
     puede definir además `VIEW_COLORS` y `VIEW_ALPHAS` ({nombre: valor}) para el visor.
     """
-    module = load_module(piece, script)
+    module = load_module(piece, script, projects_dir=projects_dir)
     if not hasattr(module, "assembly"):
         return None
     return Assembly(

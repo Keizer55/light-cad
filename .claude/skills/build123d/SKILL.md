@@ -1,6 +1,6 @@
 ---
 name: build123d
-description: Write and debug build123d Python B-rep CAD code in this repo without API hallucinations or OCCT topology errors. Use whenever creating or editing build123d geometry in projects/, common/, or scripts/.
+description: Write and debug build123d Python B-rep CAD code in this repo without API hallucinations or OCCT topology errors. Use whenever creating or editing build123d geometry in projects/, light_cad/, or scripts/.
 ---
 
 # build123d CAD Modeling
@@ -62,7 +62,7 @@ Rules and patterns for writing clean, valid `build123d` B-rep Python code in `li
 ## 6. Reference Geometry Imports
 
 - Import reference STEP models with `build123d.import_step`.
-- Read reference STL meshes safely with `common.refmodel.read_stl`.
+- Read reference STL meshes safely with `light_cad.refmodel.read_stl`.
 
 ## 7. Keeping This Skill Up to Date
 

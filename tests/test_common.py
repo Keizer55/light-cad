@@ -1,10 +1,10 @@
-"""Utilidades de common/: tolerancias, exportación y caché de constructores."""
+"""Utilidades de light_cad/: tolerancias, exportación y caché de constructores."""
 
 import types
 
 import pytest
 
-from common import parts, tolerances
+from light_cad import parts, tolerances
 
 
 def test_hole_diameter_adds_oversize():
@@ -24,7 +24,7 @@ def test_screw_holes_include_oversize_and_grow_with_size():
 
 def test_export_all_writes_step_and_stl(tmp_path):
     build123d = pytest.importorskip("build123d")
-    from common.export import export_all
+    from light_cad.export import export_all
 
     paths = export_all(build123d.Box(10, 10, 10), str(tmp_path / "part.py"), "cube")
 

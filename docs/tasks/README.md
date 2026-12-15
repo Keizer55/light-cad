@@ -43,3 +43,4 @@ scope and supplies real data and measurements.
 | T06 One-command setup and a launcher that never fails silently | Sonnet (`implementer`) | done |
 | T07 README: a quickstart first, the reference in docs/ | Sonnet (`implementer`) | done |
 | T08 Tests that do not depend on the pieces kept out of the public repo | Sonnet (`implementer`) | done |
+| T09 Installable package, `light_cad` | Sonnet (`implementer`) | done |

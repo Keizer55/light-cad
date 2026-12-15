@@ -31,7 +31,7 @@ def _maybe_snapshot_export(script_file: str) -> None:
         and script_path.parent.parent == projects_dir
         and not script_path.parent.name.startswith(("_", "."))
     ):
-        from common.versions import record_snapshot
+        from light_cad.versions import record_snapshot
 
         result = record_snapshot(script_path.parent.name, source="export")
         if result["created"]:

@@ -1,4 +1,4 @@
-"""Modelled values for the README's critical-measures table (read by common/spec.py).
+"""Modelled values for the README's critical-measures table (read by light_cad/spec.py).
 
 The middle tube is inset from the footprint and goes inside both neighbours, so its height is
 its whole printed length. The heights are drawn along the wall of a long face, away from the
@@ -7,7 +7,7 @@ cable notch and the vent slots, so both ends of each height sit on material.
 
 from build123d import GeomType
 
-from common import measure
+from light_cad import measure
 
 
 def _horizontal_edge_at_y(shape, target_y: float):

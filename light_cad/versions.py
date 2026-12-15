@@ -140,7 +140,7 @@ def current_model_hash(piece: str, projects_dir: Path = ROOT / "projects") -> st
 
 def extract_params(source_bytes: bytes) -> tuple[dict[str, float | int], dict[str, str]]:
     """Extract uppercase numeric design parameters and units from a script without running it."""
-    from common.parts import _params_from_source
+    from light_cad.parts import _params_from_source
 
     try:
         source = source_bytes.decode("utf-8")

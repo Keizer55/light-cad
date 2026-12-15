@@ -1,4 +1,4 @@
-"""common/refmodel.py: reading and checking 3D reference models (STL, STEP).
+"""light_cad/refmodel.py: reading and checking 3D reference models (STL, STEP).
 
 Every input is built inside the test (no fixture files) and nothing is written to disk.
 """
@@ -6,8 +6,8 @@ Every input is built inside the test (no fixture files) and nothing is written t
 import numpy as np
 import pytest
 
-from common import refmodel
-from common.refmodel import (
+from light_cad import refmodel
+from light_cad.refmodel import (
     binary_stl,
     bounding_box,
     check_step,

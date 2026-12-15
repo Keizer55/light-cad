@@ -14,13 +14,13 @@ it is printed and measured, not when it looks right.
 
 1. **Read, before proposing anything**: `projects/<piece>/README.md` (critical measures, fits,
    Printing table, material), `docs/printer.md` (what is confirmed and what is a default),
-   `common/tolerances.py`, the README's "Print issues" section, and `docs/print-issues.md`.
+   `light_cad/tolerances.py`, the README's "Print issues" section, and `docs/print-issues.md`.
    If the README has no critical measures, stop and write them with the user first (spec before
-   code). Read `PROCESS_KEYS` in `common/bambu.py`: only those keys may go into `print.json`.
+   code). Read `PROCESS_KEYS` in `light_cad/bambu.py`: only those keys may go into `print.json`.
 2. **Facts**: run `.\.venv\Scripts\python.exe scripts\print_facts.py <piece>` and
    `.\.venv\Scripts\python.exe scripts\render.py <piece>`, then read the 4 PNGs in
    `artifacts/renders/<piece>/` (dashed lines are hidden edges). Use the facts for bed contact,
-   overhang area, hole axes, thin walls and tip ratio. Use `common/measure.py` for any number the
+   overhang area, hole axes, thin walls and tip ratio. Use `light_cad/measure.py` for any number the
    facts do not give. Never invent a measured value.
 3. **Decide in this order**: orientation, then supports, then process settings (guidance below).
    Each setting gets a one-line reason tied to a fact or a spec line. Anything that is a default
@@ -45,7 +45,7 @@ it is printed and measured, not when it looks right.
      PC, and ask them to paste back time, grams and warnings. Use
      `.\.venv\Scripts\python.exe scripts\plate.py <piece> --open` to check the orientation on the
      bed.
-6. **Never edit `common/tolerances.py`** from this workflow. If a value looks wrong, say it is
+6. **Never edit `light_cad/tolerances.py`** from this workflow. If a value looks wrong, say it is
    evidence for `docs/probes/fit-calibration.md`.
 7. The part is not done until it is printed and measured: finish by reminding the user to record
    the print in "Prints" and, if anything is off, to run the `print-issue` workflow
@@ -89,7 +89,7 @@ elsewhere.
 - **Layer height**: 0.20 for most parts; 0.12 for small threads, fine detail, curved surfaces,
   or fits that depend on Z; 0.28 only for large hidden or draft parts. Taller than 0.28 is
   not worth it with a 0.4 mm nozzle. The tolerances were set at `LAYER_HEIGHT` in
-  `common/tolerances.py`; a different layer height means the calibration may not apply, say so.
+  `light_cad/tolerances.py`; a different layer height means the calibration may not apply, say so.
 - **Walls** (`wall_loops`): 3 matches `MIN_WALL` (1.2 mm). Press fits, snap arms, screw
   bosses and small shafts: 4 walls and more. Thin features under 0.8 mm (`MIN_FEATURE`) will
   merge or vanish: warn rather than set the slicer to fix them (`detect_thin_wall`).

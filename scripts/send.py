@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from common import printer  # noqa: E402
+from light_cad import printer  # noqa: E402
 
 CONFIRM_CHARS = 4  # characters of the serial the user must type to start a print
 EXIT_REFUSED = 1  # the send was refused or failed

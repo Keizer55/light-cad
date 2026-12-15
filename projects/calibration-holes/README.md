@@ -11,7 +11,7 @@
 
 Harness of the [`fit-calibration`](../../docs/probes/fit-calibration.md) probe, phase 2 of the
 [roadmap](../../docs/roadmap.md): it gives the number behind `HOLE_OVERSIZE` in
-`common/tolerances.py` (a textbook 0.3 mm today), separately for vertical and horizontal holes.
+`light_cad/tolerances.py` (a textbook 0.3 mm today), separately for vertical and horizontal holes.
 [`calibration-fit`](../calibration-fit/README.md) already covered the 1.0 to 2.0 mm range
 (printed 2026-11-01); this one covers 2 to 10 mm, the sizes of screws, bearings and pins.
 
@@ -64,7 +64,7 @@ override for `scripts/slice.py`; all other settings stay on the base profile in
 | --- | --- | --- | --- |
 | `enable_support` | `0` | Base `process.json` has `enable_support=1`; horizontal holes must bridge unsupported because droop is part of what the gauge measures | `/print-setup 2026-12-06`, user |
 | `brim_type` | `no_brim` | Base profile; keeps bed-side hole edges clean | `docs/printer.md` |
-| `layer_height` | `0.20` | Matches `LAYER_HEIGHT` in `common/tolerances.py` | `docs/printer.md` |
+| `layer_height` | `0.20` | Matches `LAYER_HEIGHT` in `light_cad/tolerances.py` | `docs/printer.md` |
 | `wall_loops` | `4` | Calibrates with the real base profile (`slow - 0.20mm Standard @BBL A1`) | `docs/printer.md` |
 | `sparse_infill_density` / `pattern` | `15%` / `alignedrectilinear` | Unchanged base profile | `docs/printer.md` |
 | `elefant_foot_compensation` | `0.075` | Keep constant across all 3 calibration prints | `docs/printer.md` |

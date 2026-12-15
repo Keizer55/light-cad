@@ -1,6 +1,6 @@
-"""Modelled values for the README's critical-measures table (read by common/spec.py)."""
+"""Modelled values for the README's critical-measures table (read by light_cad/spec.py)."""
 
-from common import measure
+from light_cad import measure
 
 X = (1, 0, 0)
 Z = (0, 0, 1)

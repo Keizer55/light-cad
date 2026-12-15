@@ -6,7 +6,7 @@
 > `/print-setup` before proposing a print.
 
 A lesson is written after a measured print confirms it, not before. A tolerance that turns out
-wrong is not edited here or in `common/tolerances.py`: it goes to the
+wrong is not edited here or in `light_cad/tolerances.py`: it goes to the
 [`fit-calibration`](probes/fit-calibration.md) probe.
 
 ## Cause layer

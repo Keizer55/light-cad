@@ -1744,7 +1744,7 @@ function buildPrintIssues(issues) {
   return compactTable(issues.columns, issues.rows.map((row) => issues.columns.map((_, i) => PLAIN(row[i]))));
 }
 
-/** Resumen en texto de una cama laminada (`PlateReport` de common/bambu.py). */
+/** Resumen en texto de una cama laminada (`PlateReport` de light_cad/bambu.py). */
 function plateSummary(plate) {
   const time =
     plate.seconds === null || plate.seconds === undefined
@@ -2482,7 +2482,7 @@ function buildDimensions(piece) {
         el(
           "p",
           { class: "muted small" },
-          `${measured} de ${rows.length} medidas se comprueban sobre el sólido (common/measure.py); ` +
+          `${measured} de ${rows.length} medidas se comprueban sobre el sólido (light_cad/measure.py); ` +
             "el resto es solo la especificación, a comprobar con calibre sobre la impresión."
         ),
         dimensions.error
@@ -3337,7 +3337,7 @@ function pageMissing(message) {
 
 /* ---------- nueva pieza ---------- */
 
-// Mismas reglas que common/newpiece.py (el servidor es quien decide; esto solo avisa antes).
+// Mismas reglas que light_cad/newpiece.py (el servidor es quien decide; esto solo avisa antes).
 const NEW_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const NEW_SLUG_MAX = 50;
 const NEW_RESERVED = new Set([

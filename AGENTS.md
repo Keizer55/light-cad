@@ -17,7 +17,7 @@ far an LLM can design them instead of drawing them by hand in Fusion 360.
 be spotless and still not fit: what decides are the critical measures from the specification (the
 part's `README.md`) checked with calipers on the printed part. Therefore:
 
-- Every critical measure and every fit comes from the spec or `common/tolerances.py`; never a
+- Every critical measure and every fit comes from the spec or `light_cad/tolerances.py`; never a
   loose magic number inside `build()`.
 - An AI-designed part logs its iterations in its `README.md` (what was asked or corrected, what
   was wrong); that log is the evidence for the `ai-cad-workflow` probe.
@@ -29,13 +29,13 @@ part's `README.md`) checked with calipers on the printed part. Therefore:
   Spanish comments inside existing part scripts stay as they are.)
 - **One part = one folder** `projects/<part>/` with `README.md` (specification) and a script with
   `build()` that returns the solid without exporting. Export only under `if __name__ == "__main__":`
-  with `common.export.export_all`. Start from `projects/_template/`.
+  with `light_cad.export.export_all`. Start from `projects/_template/`.
 - **Parameters at the top, with units**: every design parameter is an uppercase constant with
   `# mm, what it is` on its line.
 - **Spec before code**: if a part does not have critical measures written in its `README.md`, write
   them (or ask the user) before modelling.
-- **`common/` grows by extraction**: something enters `common/` when it is repeated across two parts.
-- **Tolerances change only with evidence**: changing a value in `common/tolerances.py` requires a
+- **`light_cad/` grows by extraction**: something enters `light_cad/` when it is repeated across two parts.
+- **Tolerances change only with evidence**: changing a value in `light_cad/tolerances.py` requires a
   calibration probe backing it, cited in the value's comment.
 - **Secrets**: live in `.env`, which agents must never read (nor any `.env.*` other than
   `.env.example`). If a value is needed, ask the user. `.env.example` documents every variable and
@@ -48,7 +48,7 @@ part's `README.md`) checked with calipers on the printed part. Therefore:
   goes in `tmp_path`. A missing optional dependency skips the test (`pytest.importorskip`), rather
   than failing it.
 - **Tiered tests (`slow`)**: when editing a part, run `pytest -k <part>`; before committing,
-  `pytest -m "not slow"`; when touching `common/`, tolerances, or `scripts/`, run the full suite
+  `pytest -m "not slow"`; when touching `light_cad/`, tolerances, or `scripts/`, run the full suite
   (`pytest`). Tests that build the whole catalog, start the real viewer server, or pack multiple
   real parts into 3MF carry `@pytest.mark.slow`.
 - **Measure before choosing**: any decision between alternatives that can be measured (which CAD
@@ -69,8 +69,8 @@ part):
 
 | Skill | Purpose |
 | --- | --- |
-| `build123d` (`.agents/skills/build123d/`: `SKILL.md` and `references/api.md`, auto-generated from the installed version) | Write and debug `build123d` code without hallucinating APIs or breaking OCCT, in `projects/`, `common/`, or `scripts/` |
-| `fdm-part-design` (`.agents/skills/fdm-part-design/SKILL.md`) | Design, structure, and verify printable parts in `projects/`: FDM rules for the A1, `common/tolerances.py`, `common/measure.py`, `spec_measures.py`, renders, and `print_facts.py` |
+| `build123d` (`.agents/skills/build123d/`: `SKILL.md` and `references/api.md`, auto-generated from the installed version) | Write and debug `build123d` code without hallucinating APIs or breaking OCCT, in `projects/`, `light_cad/`, or `scripts/` |
+| `fdm-part-design` (`.agents/skills/fdm-part-design/SKILL.md`) | Design, structure, and verify printable parts in `projects/`: FDM rules for the A1, `light_cad/tolerances.py`, `light_cad/measure.py`, `spec_measures.py`, renders, and `print_facts.py` |
 
 1. Copy `projects/_template/` to `projects/<part>/` and fill in the specification with the user.
    If the user sends a sketch or photo, the specification comes from it: copy the dimensions it
@@ -84,7 +84,7 @@ part):
    the part with `.\.venv\Scripts\python.exe scripts\render.py <part>`, reading all 4 PNGs in
    `artifacts/renders/<part>/`. Hidden edges are dashed: that is how you tell whether a hole goes
    through.
-4. Compare model measures against the spec with `common/measure.py` (`size`, `thickness`, `gap`,
+4. Compare model measures against the spec with `light_cad/measure.py` (`size`, `thickness`, `gap`,
    `hole_at`) before asking for a print, and assert the critical measures in the part's test
    (`tests/test_<part>.py`).
 5. After printing, log what was measured and what is corrected in the part's `README.md`.
@@ -107,13 +107,13 @@ The three reusable workflows live as standard skills in `.agents/skills/` (`new-
 | Know where the project stands and what comes next | `docs/status.md` |
 | See the phased plan and closing criteria | `docs/roadmap.md` |
 | Know why something was done this way | `docs/decisions.md` |
-| Change a clearance, screw diameter, or minimum wall | `common/tolerances.py` |
-| Assert a critical measure in a test or measure before printing | `common/measure.py` |
-| Change export formats or precision (STEP, STL, GLB) | `common/export.py` |
-| Change bed placement (orientation, margins, 3MF) or Bambu Studio invocation | `common/plate.py` (and `PRINT_ROTATIONS` in the script, matching its README) · `common/bambu.py` |
+| Change a clearance, screw diameter, or minimum wall | `light_cad/tolerances.py` |
+| Assert a critical measure in a test or measure before printing | `light_cad/measure.py` |
+| Change export formats or precision (STEP, STL, GLB) | `light_cad/export.py` |
+| Change bed placement (orientation, margins, 3MF) or Bambu Studio invocation | `light_cad/plate.py` (and `PRINT_ROTATIONS` in the script, matching its README) · `light_cad/bambu.py` |
 | Start a new part | `projects/_template/` |
 | Browse parts and docs in the browser | `web/` (source) and `scripts/build_catalog.py` |
-| Manage local per-part version snapshots and rollbacks | `common/versions.py` and `scripts/versions.py` |
+| Manage local per-part version snapshots and rollbacks | `light_cad/versions.py` and `scripts/versions.py` |
 | Find a document | `docs/README.md` |
 | Delegate a task or check task cards | `docs/tasks/README.md` |
 | See which open-source projects solve similar needs first | `docs/references.md` |
@@ -137,7 +137,7 @@ The three reusable workflows live as standard skills in `.agents/skills/` (`new-
 | Propose print settings / diagnose a printed part | `print-setup` · `print-issue` skills (`.agents/skills/`) |
 | Part tests (when editing one part) | `.\.venv\Scripts\python.exe -m pytest -k <part>` |
 | Fast tests (before committing) | `.\.venv\Scripts\python.exe -m pytest -m "not slow"` |
-| Full test suite (`common/`, tolerances, `scripts/`) | `.\.venv\Scripts\python.exe -m pytest` |
+| Full test suite (`light_cad/`, tolerances, `scripts/`) | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 | Sync `build123d` skill API reference after upgrading version | `.\.venv\Scripts\python.exe scripts\sync_build123d_skill.py` |
 | Install secret scanner (once per clone) | `.\.venv\Scripts\pip.exe install -r requirements-dev.txt` and `.\.venv\Scripts\pre-commit.exe install` |
