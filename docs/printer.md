@@ -44,6 +44,29 @@ cannot assume the calibrated tolerances. Values below come from the exported pre
 | **Infill** | 15 %, `alignedrectilinear` | ✅ 2026-12-06 (`process.json` + inherited density) |
 | **Supports / brim** | `enable_support: 1` (tree auto, build plate only), `brim_type: no_brim` | ✅ 2026-12-06 (`printer/bambu-studio/process.json`) |
 
+### Speed and acceleration
+
+`slow` is the profile the user normally prints with, made to lower speed and acceleration: it
+prints slower and with fewer jerky movements (2026-12-15). Compared with
+`0.20mm Standard @BBL A1`, it changes these values:
+
+| Setting | Standard | `slow` |
+| --- | --- | --- |
+| Default acceleration (`default_acceleration`) | 6000 mm/s² | **2500 mm/s²** |
+| Outer wall acceleration (`outer_wall_acceleration`) | 5000 mm/s² | **2500 mm/s²** |
+| Travel acceleration (`travel_acceleration`) | 10000 mm/s² | **2500 mm/s²** |
+| First-layer travel acceleration (`initial_layer_travel_acceleration`) | 6000 mm/s² | **2500 mm/s²** |
+| Travel speed (`travel_speed`) | 700 mm/s | **300 mm/s** |
+
+The printing speeds are still the standard ones: outer wall 200 mm/s, inner wall 300 mm/s, sparse
+infill 270 mm/s, internal solid infill and gap infill 250 mm/s, top surface 200 mm/s, first layer
+50 mm/s (its infill 105 mm/s). Also unchanged: first-layer acceleration 500 mm/s² and top-surface
+acceleration 2000 mm/s². On a small part, slicing with `slow` instead of the standard speeds took
+the estimate from 22 min 49 s to 25 min 21 s (about 11 % longer), with the same filament.
+
+Checked on 2026-12-15: the preset in Bambu Studio and `printer/bambu-studio/process.json` are
+identical.
+
 The same profiles, exported as JSON, go in [`printer/bambu-studio/`](../printer/bambu-studio/README.md)
 so that `scripts/slice.py` slices with exactly what you print with.
 
