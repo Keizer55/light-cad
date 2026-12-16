@@ -91,14 +91,15 @@ part):
 
 ### Agent compatibility
 
-The three reusable workflows live as standard skills in `.agents/skills/` (`new-piece`,
-`print-setup`, `print-issue`) and work across agents:
+The four reusable workflows live as standard skills in `.agents/skills/` (`new-piece`,
+`print-setup`, `print-issue`, `threads-gears`) and work across agents:
 
 | Workflow | Claude Code | OpenAI Codex | Antigravity |
 | --- | --- | --- | --- |
 | Finish & model a catalog draft | `/new-piece <slug>` | `$new-piece <slug>` | Auto-discovered `new-piece` skill (e.g. `Follow the new-piece skill for projects/<slug>/`) |
 | Propose orientation & slicer settings | `/print-setup <part>` | `$print-setup <part>` | Auto-discovered `print-setup` skill |
 | Diagnose a printed-part problem | `/print-issue <part> <symptom>` | `$print-issue <part> <symptom>` | Auto-discovered `print-issue` skill |
+| Add a thread or a gear (ask, propose, then model) | `/threads-gears <part>` | `$threads-gears <part>` | Auto-discovered `threads-gears` skill |
 
 ## Where everything lives
 
@@ -135,6 +136,7 @@ The three reusable workflows live as standard skills in `.agents/skills/` (`new-
 | Check the setup in one report | `.\.venv\Scripts\python.exe scripts\doctor.py` |
 | Finish & model a «Nueva pieza» catalog draft | `new-piece` skill (`.agents/skills/new-piece/SKILL.md`) |
 | Propose print settings / diagnose a printed part | `print-setup` · `print-issue` skills (`.agents/skills/`) |
+| Add a thread (`bd_warehouse`) or a gear (`py_gearworks`) to a part | `threads-gears` skill (`.agents/skills/threads-gears/SKILL.md`) |
 | Part tests (when editing one part) | `.\.venv\Scripts\python.exe -m pytest -k <part>` |
 | Fast tests (before committing) | `.\.venv\Scripts\python.exe -m pytest -m "not slow"` |
 | Full test suite (`light_cad/`, tolerances, `scripts/`) | `.\.venv\Scripts\python.exe -m pytest` |

@@ -14,9 +14,16 @@ CLAUDE_COMMANDS_DIR = ROOT / ".claude" / "commands"
 AGENTS_API_REFERENCE = AGENTS_SKILLS_DIR / "build123d" / "references" / "api.md"
 CLAUDE_API_REFERENCE = CLAUDE_SKILLS_DIR / "build123d" / "references" / "api.md"
 
-ALL_SKILLS = ("build123d", "fdm-part-design", "new-piece", "print-setup", "print-issue")
+ALL_SKILLS = (
+    "build123d",
+    "fdm-part-design",
+    "new-piece",
+    "print-setup",
+    "print-issue",
+    "threads-gears",
+)
 CAD_SKILLS = ("build123d", "fdm-part-design")
-WORKFLOW_COMMANDS = ("new-piece", "print-setup", "print-issue")
+WORKFLOW_COMMANDS = ("new-piece", "print-setup", "print-issue", "threads-gears")
 
 
 def load_sync_module():
