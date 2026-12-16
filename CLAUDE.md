@@ -16,7 +16,8 @@ asking:
 
 ## Claude Code commands & tools
 
-- **Slash commands**: `/new-piece <slug>`, `/print-setup <part>`, and `/print-issue <part> <symptom>`
+- **Slash commands**: `/new-piece <slug>`, `/print-setup <part>`, `/print-issue <part> <symptom>`, and
+  `/threads-gears <part>`
   in `.claude/commands/` wrap the canonical skills in `.agents/skills/` with Claude Code
   `allowed-tools`.
 - **CAD skills**: `.claude/skills/build123d/` and `.claude/skills/fdm-part-design/` mirror

@@ -53,6 +53,7 @@ agent-skills convention, alongside `.claude/` wrappers so Claude Code keeps its 
 | Complete a catalog draft and model it | `/new-piece <part>` | `$new-piece <part>` | Auto-discovered `new-piece` skill |
 | Propose print orientation & slicer settings | `/print-setup <part>` | `$print-setup <part>` | Auto-discovered `print-setup` skill |
 | Diagnose a printed-part issue | `/print-issue <part> <symptom>` | `$print-issue <part> <symptom>` | Auto-discovered `print-issue` skill |
+| Add a thread or a gear to a part | `/threads-gears <part>` | `$threads-gears <part>` | Auto-discovered `threads-gears` skill |
 
 ---
 

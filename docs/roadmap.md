@@ -163,6 +163,8 @@ no repeated geometry.
 
 ## Threads and gears · in progress (started 2026-12-16)
 
+Proposed and started on 2026-12-16; the user approved the coupon sizes the same day.
+
 A guided way to put a thread or a gear on a part: a skill that **asks** what the feature has to do,
 **proposes** printable parameters with the reason for each, waits for confirmation and only then
 generates the geometry with an existing library. Not a generator written from scratch:
@@ -174,8 +176,6 @@ pattern as `print-setup`: read, propose a table, wait, write.
 Independent of the main phases. Threads and gears are fits, so principle 2 applies: the skill can
 be written now, but its clearance and backlash values stay "guess" until the coupons below are
 printed and measured.
-
-The user approved the coupon sizes on 2026-12-16.
 
 ### What it includes
 

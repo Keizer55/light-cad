@@ -16,3 +16,8 @@ paho-mqtt==2.1.0
 
 # Visor 3D en el navegador (scripts/view.py y el panel de vista previa de preview_start)
 ocp_viewer==1.2.0
+
+# Threads and gears in part scripts (probe docs/probes/threads-gears-library.md, 2026-12-16):
+# bd_warehouse for ISO and trapezoidal threads, py_gearworks for gears with backlash (pre-1.0: exact pin)
+bd_warehouse==0.4.0
+py_gearworks==0.0.25

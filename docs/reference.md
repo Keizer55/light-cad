@@ -81,13 +81,14 @@ From the repo root, in PowerShell. `<part>` is the folder name under `projects/`
 | Geometry facts for printing (overhangs, bed contact, holes, thin walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
 | Agent finishes the spec of a draft made with the catalog's New part form, then models it | `new-piece` skill (`.agents/skills/new-piece/SKILL.md`, or `/new-piece <part>` in Claude Code) |
 | Agent proposes how to print a part / diagnoses a printed part | `print-setup` · `print-issue` skills (`.agents/skills/`, or `/print-setup` · `/print-issue` in Claude Code) |
+| Agent adds a thread or a gear to a part (asks, proposes, then models) | `threads-gears` skill (`.agents/skills/`, or `/threads-gears` in Claude Code) |
 | Check that the parts build | `.\.venv\Scripts\python.exe -m pytest` |
 | Lint | `.\.venv\Scripts\ruff.exe check .` |
 
 ## Architecture
 
 ```
-.agents/             cross-agent CAD & workflow skills (build123d, fdm-part-design, new-piece, print-setup, print-issue)
+.agents/             cross-agent CAD & workflow skills (build123d, fdm-part-design, new-piece, print-setup, print-issue, threads-gears)
 .claude/             Claude Code commands, mirrored CAD skills, .env hook, launch config
 light_cad/           the installable package: shared utilities
   export.py          export to STEP, STL and GLB (export_all, export_glb)

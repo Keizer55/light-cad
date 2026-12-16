@@ -47,7 +47,8 @@ Follow this workflow whenever creating or modifying a printable part in `project
   insert recesses, printable ACME threads, gears, or Gridfinity bins, check the MIT/Apache
   references in `docs/references.md` (`x0pherl/b3dkit`, `kevmasajedi/123DScrew`,
   `build123d/bd_warehouse`, `GarryBGoode/py_gearworks`, `Ruudjhuu/gridfinity_build123d`). Promote
-  helpers into `light_cad/` only when repeated across two parts.
+  helpers into `light_cad/` only when repeated across two parts. For a thread or a gear, follow
+  the `threads-gears` skill (`bd_warehouse` and `py_gearworks` are already pinned).
 
 ## 4. Verification Checklist Before Asking for a Print
 
