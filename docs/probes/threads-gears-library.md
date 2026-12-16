@@ -5,13 +5,14 @@ title: Which library draws threads and gears
 question: >-
   Which library gives valid, non-interfering thread and gear pairs with clearance or backlash as a
   parameter, next to the pinned build123d 0.13, with the fewest new packages?
-status: en-curso
+status: medido
 started: 2026-12-16
-decided:
-verdict: abierto
-evidence:
+decided: 2026-12-16
+verdict: adoptar
+evidence: A
 headline: >-
-  (pending)
+  bd_warehouse passes every hard criterion on M8 and Tr10x2 threads; for gears only py_gearworks
+  has backlash (0.200 mm measured for 0.20 asked; bd_warehouse 0.000). One new package each
 harness: scripts/probes/threads-gears-library.py
 run: python scripts/probes/threads-gears-library.py
 raw: artifacts/probes/threads-gears-library/   # ignored by git
@@ -85,12 +86,63 @@ packages each candidate brings (`pip install` into a copy of the project environ
 
 ## Results
 
-(pending)
+Run on 2026-12-16 (experiment LC-E06), `build123d` 0.13.0, Python 3.13.18, Linux container. H2–H4,
+H6 and the backlash come from the harness; H1, H5 and H7 were checked by hand.
+
+| Library | Case | H1 install | H2 valid solids | H3 overlap (mm³) | H4 build (s) | H5 clearance / backlash | H6 export | H7 licence |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `bd_warehouse` 0.4.0 | T1 M8×1.25 | ✅ +1 package | ✅ 1 + 1 | ✅ 0.0000 | ✅ 2.4 | ✅ `manufacturing_compensation` | ✅ | ✅ Apache-2.0 |
+| `bd_warehouse` 0.4.0 | T2 Tr10×2 | ✅ | ✅ 1 + 1 | ✅ 0.0000 | ✅ 1.4 | ✅ same | ✅ | ✅ |
+| `bd_warehouse` 0.4.0 | G1 | ✅ | ✅ 1 + 1 | ✅ 0.0001 | ✅ 0.3 | ❌ no parameter; measured backlash 0.000 mm | ✅ | ✅ |
+| `py_gearworks` 0.0.25 | G1 | ✅ +1 package | ✅ 1 + 1 | ✅ 0.0000 | ✅ 0.4 | ✅ `backlash` (× module); measured 0.200 mm | ✅ | ✅ Apache-2.0 |
+| `123DScrew` (commit `c54fb3e`) | T2 | ❌ a single script with no package metadata: pip cannot install it, not even from git | not run | | | ❌ tolerance is a scale factor; default flank 75°, not ISO 2904 | | ✅ MIT |
+
+New packages are counted against a fresh environment with `requirements.txt`: `bd_materials` and
+`scipy` already come with `build123d`, so each library adds only itself. Both installed together
+pass `pip check` with `build123d` still at 0.13.0.
+
+## What it says
+
+1. `bd_warehouse` meets every hard criterion for both thread cases, with a parameter made for
+   exactly this (`manufacturing_compensation`, "radial allowance for vertically printed FDM
+   threads"), and it has the ISO 2904 trapezoidal sizes (`MetricTrapezoidalThread("10x2")`).
+2. Its spur gears are valid and mesh at the theoretical centre distance, but with zero backlash and
+   no way to ask for any: on a printer that is a pair that binds.
+3. `py_gearworks` gives the backlash it is asked for (0.200 mm measured on the line of action for
+   0.20 mm asked) at the nominal 37.5 mm, by thinning the teeth, and `mesh_to()` places and phases
+   the pair by itself.
+4. A thread only fuses into a bolt or a nut when the core or bore surface sits inside the thread's
+   `interference` band (the harness uses the middle of it). A surface that coincides with the
+   thread root makes OCCT return an empty or wrong solid **without an error**: the first harness run
+   got a nut with 0 solids that way. This goes into the skill.
+
+## Hypotheses
+
+- `py_gearworks` being pre-1.0 means its API may change between releases. What would refute it:
+  two releases in a row that keep `SpurGear(..., backlash=)` and `mesh_to()` as used here.
+- The probe machine is Linux with Python 3.13; both libraries are pure Python, so they should behave
+  the same on Windows with Python 3.14. What would refute it: the same harness failing there.
+
+## Decision (2026-12-16)
+
+By the rules written before measuring: **threads with `bd_warehouse`** (the only candidate that
+passes T1 and T2) and **gears with `py_gearworks`** (the only candidate that passes H5 on G1;
+`bd_warehouse` gears would add no package but fail a hard criterion). `123DScrew` is left out:
+it cannot be installed as a package, and its profile is not the standard one. Pinning both
+packages waits for the user's confirmation and `/security-review`.
+
+**What would reopen it:** a `bd_warehouse` release with a backlash parameter (one dependency
+instead of two), a `py_gearworks` release that breaks the API used here, or the harness failing
+on the user's Windows / Python 3.14 environment.
 
 ## How to repeat
 
+In a scratch environment (not the project `.venv`, until the packages are pinned):
+
 ```bash
-python scripts/probes/threads-gears-library.py
+python -m venv <scratch-venv>
+<scratch-venv>/bin/pip install -r requirements.txt bd_warehouse==0.4.0 py_gearworks==0.0.25
+<scratch-venv>/bin/python scripts/probes/threads-gears-library.py
 ```
 
 The raw output is left in `artifacts/probes/threads-gears-library/<YYYYMMDD_HHMMSS>/`.

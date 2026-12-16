@@ -8,7 +8,7 @@ opinion. Template: [`_template.md`](_template.md).
 | [`agent-render`](agent-render.md) | Which render lets Claude see the part well? | ✅ adopt: projected edges + Pillow (15/15 features, 0 new dependencies) | You are going to write or change `scripts/render.py` |
 | [`fit-calibration`](fit-calibration.md) | What clearances and hole oversizing does my printer give? | ⏳ open | You are going to touch `light_cad/tolerances.py` or a fit fails |
 | [`ai-cad-workflow`](ai-cad-workflow.md) | With which approach does an AI design my parts best, compared with Fusion 360? | ⏳ open | You are going to design a part with AI or change CAD language |
-| [`threads-gears-library`](threads-gears-library.md) | Which library draws printable thread and gear pairs next to build123d 0.13? | ⏳ open | You are going to add a thread or a gear, or touch the `threads-gears` skill |
+| [`threads-gears-library`](threads-gears-library.md) | Which library draws printable thread and gear pairs next to build123d 0.13? | ✅ adopt: `bd_warehouse` for threads, `py_gearworks` for gears (only one with backlash: 0.200 mm measured) | You are going to add a thread or a gear, or touch the `threads-gears` skill |
 
 **Verdict**: ✅ adopt · 🟡 conditional · ❌ discard · ⏳ open.
 
