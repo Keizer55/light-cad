@@ -135,6 +135,24 @@ packages waits for the user's confirmation and `/security-review`.
 instead of two), a `py_gearworks` release that breaks the API used here, or the harness failing
 on the user's Windows / Python 3.14 environment.
 
+## Re-check on the user's machine (2026-12-17)
+
+The reopen condition about Windows was checked with the same harness, unchanged, in the project
+`.venv` (Windows 11, Python 3.14.3, Ryzen 5 3600, both pins from `requirements.txt`, `pip check`
+clean). It holds: nothing to reopen.
+
+| Library | Case | H2 | H3 overlap (mm³) | H4 build (s) | Backlash | H6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `bd_warehouse` 0.4.0 | T1 M8×1.25 | ✅ | ✅ 0.0000 | ✅ 3.3 | — | ✅ |
+| `bd_warehouse` 0.4.0 | T2 Tr10×2 | ✅ | ✅ 0.0000 | ✅ 2.5 | — | ✅ |
+| `bd_warehouse` 0.4.0 | G1 | ✅ | ✅ 0.0001 | ✅ 0.5 | 0.000 mm | ✅ |
+| `py_gearworks` 0.0.25 | G1 | ✅ | ✅ 0.0000 | ✅ 0.9 | 0.200 mm | ✅ |
+
+One thing H2 and H3 do not catch, found on 2026-12-17: **they pass a nut with no usable thread.**
+Running the skill's M8 snippet with the bore at the thread root (without `interference / 2`) and
+square ends gave 1 valid solid of 165 mm³ instead of about 1,880 mm³, with 0.0000 mm³ overlap with
+the bolt. A nut that is missing material cannot interfere. Part tests have to assert the volume.
+
 ## How to repeat
 
 In a scratch environment (not the project `.venv`, until the packages are pinned):
