@@ -161,7 +161,9 @@ no repeated geometry.
 
 ---
 
-## Threads and gears · backlog (proposed 2026-12-16)
+## Threads and gears · in progress (started 2026-12-16)
+
+Proposed and started on 2026-12-16; the user approved the coupon sizes the same day.
 
 A guided way to put a thread or a gear on a part: a skill that **asks** what the feature has to do,
 **proposes** printable parameters with the reason for each, waits for confirmation and only then
