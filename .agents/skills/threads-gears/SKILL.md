@@ -70,7 +70,10 @@ Judgement (general FDM practice, "guess" until a coupon or print confirms it):
 - **Clearance**: `manufacturing_compensation` is a radial allowance per printed part. A positive
   value moves an external thread inward and an internal one outward. Printed-to-printed: split
   the pair's clearance between both. Printed part on metal hardware: all of it on the printed
-  part. Until `calibration-thread` is measured there is no `THREAD_CLEARANCE` in
+  part. It is radial: the gap on each flank is the pair's radial clearance times
+  `tan(half the thread angle)`, so 0.20 mm radial is 0.115 mm per flank on ISO (60 degrees) but only
+  0.054 mm on a trapezoidal (30 degrees). Never carry a clearance over from one profile to the
+  other. Until `calibration-thread` is measured there is no `THREAD_CLEARANCE` in
   `light_cad/tolerances.py`: start from `CLEARANCE_SLIDE / 2` (0.1 mm) per printed part and mark
   it "guess".
 - **Ends**: `end_finishes=("fade", "fade")` or `"chamfer"` so the first turn starts cleanly, plus a
@@ -120,8 +123,10 @@ Judgement (general practice, "guess" until a coupon or print confirms it):
   the bottom edge of the teeth (or use elephant-foot compensation) so the first layer does not
   bind the mesh.
 - **Backlash**: `backlash=` is a coefficient of the module **per gear**, and `mesh_to()` adds both
-  gears' coefficients. Until `calibration-gear` is measured there is no `GEAR_BACKLASH`: start from
-  0.2 mm for the pair and mark it "guess".
+  gears' coefficients. It is measured along the line of action: the play at the pitch circle is
+  that divided by `cos(pressure angle)` (0.200 is 0.213 at 20 degrees), so say which one a number
+  is. Until `calibration-gear` is measured there is no `GEAR_BACKLASH`: start from 0.2 mm for the
+  pair and mark it "guess".
 - **Centre distance**: comes from the gears (`mesh_to()`), and the part that holds the shafts must
   match it. It is a critical measure of that part.
 - **Bore**: a sliding fit on a metal shaft is `hole_diameter(d)` plus the clearance from
@@ -160,6 +165,10 @@ centre_distance = ((wheel.center[0] - pinion.center[0]) ** 2
 ## Verify
 
 - One valid solid per block (`is_valid` and `len(solids()) == 1`).
+- **A thread is asserted by volume.** A failed thread boolean can leave one valid solid with most
+  of the material gone, and that solid also passes the no-interference check below. Assert that
+  the bolt is heavier than its bare core and the nut heavier than the plain bored body, by about
+  the volume of the thread (or pin the known-good volume within 1 %).
 - `light_cad.measure.size` for the outside diameter, `hole_at` for a bore.
 - A mating pair modelled in the same repo: assert that the intersection volume is under
   0.01 mm³ in the assembled position (a thread pair needs the nut rotated to its phase). For a
