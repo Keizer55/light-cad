@@ -163,7 +163,8 @@ no repeated geometry.
 
 ## Threads and gears · in progress (started 2026-12-16)
 
-Proposed and started on 2026-12-16; the user approved the coupon sizes the same day.
+Proposed and started on 2026-12-16; the user approved the coupon sizes the same day. Done on 2026-12-16: library probe, both packages pinned, the skill, and both coupons modelled
+with the probe [`thread-gear-fit`](probes/thread-gear-fit.md) criterion written. Waiting to be printed.
 
 A guided way to put a thread or a gear on a part: a skill that **asks** what the feature has to do,
 **proposes** printable parameters with the reason for each, waits for confirmation and only then
