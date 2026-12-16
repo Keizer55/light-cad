@@ -161,6 +161,37 @@ no repeated geometry.
 
 ---
 
+## Threads and gears · backlog (proposed 2026-12-16)
+
+A guided way to put a thread or a gear on a part: a skill that **asks** what the feature has to do,
+**proposes** printable parameters with the reason for each, waits for confirmation and only then
+generates the geometry with an existing library. Not a generator written from scratch:
+`bd_warehouse` and `py_gearworks` (see [references.md](references.md)) already draw the profiles.
+What is missing is the judgement: what a 0.4 mm nozzle can resolve, which fit this printer needs,
+and when a thread should not be printed at all (a heat-set insert or a nut trap instead). Same
+pattern as `print-setup`: read, propose a table, wait, write.
+
+Independent of the main phases. Threads and gears are fits, so principle 2 applies: the skill can
+be written now, but its clearance and backlash values stay "guess" until the coupons below are
+printed and measured.
+
+### What it includes
+
+| Item | Note |
+| --- | --- |
+| Choose libraries | Probe `threads-gears-library`, criterion written before trying: valid solid, build time, clearance or backlash exposed as a parameter, installs next to the pinned `build123d` 0.13. Threads: `bd_warehouse` 0.4.0 (`thread.py`, ISO fasteners; requires `build123d>=0.12,<0.14`) against `kevmasajedi/123DScrew` (trapezoidal/ACME with FDM clearance). Gears: `bd_warehouse` (`gear.py`) against `py_gearworks` 0.0.25 (spur and helical with backlash; pre-1.0, adds `scipy`). A new dependency goes through `/security-review` and an entry in [decisions.md](decisions.md) |
+| Skill `threads-gears` | `.agents/skills/threads-gears/SKILL.md`, with `/threads-gears <part>` in `.claude/commands/` like the other workflows. (1) **Ask**: what it mates with (printed–printed, a metal screw, a bought gear or a motor shaft), load, how often it is screwed, axis relative to the bed, ratio or centre distance. (2) **Propose** a table (setting, value, why, source): for a thread, standard or trapezoidal, pitch, clearance, lead-in chamfer, orientation, or an insert instead; for a gear, module, teeth, pressure angle, face width, backlash, bore fit. (3) **Wait.** (4) Write the parameters at the top of the script, the critical measures in the README and the test that asserts them. No fit value is invented: it comes from `light_cad/tolerances.py`, a probe, or is marked "guess" |
+| Calibration coupons | `projects/calibration-thread/` (one bolt, nuts at 3–4 clearances, a coarse ISO and a trapezoidal size) and `projects/calibration-gear/` (a gear pair on a plate at 2–3 backlash values). Measured in a probe; values such as `THREAD_CLEARANCE` or `GEAR_BACKLASH` enter `light_cad/tolerances.py` only with it |
+| Extract to `light_cad/` | Thin `light_cad/threads.py` / `gears.py` wrappers only when two parts use them (principle 5); until then the code lives in the part script |
+| Phase 4 note | In [`ai-cad-workflow`](probes/ai-cad-workflow.md) the skill counts as part of the Claude + build123d candidate; say so in the results so the comparison stays fair |
+
+**Closed when:** a printed–printed thread pair and a gear pair, designed through the skill, work on
+the first print (the nut runs the full length by hand without binding; the gears turn a full
+revolution without binding or skipping), with the coupon values in a probe and the skill's
+questions and proposal logged in the part's README.
+
+---
+
 ## Printing and catalog improvements · backlog
 
 Optional workflow improvements independent of the main phases. Concepts are inspired by
