@@ -1,0 +1,13 @@
+{
+  "proposed": "2026-12-17",
+  "by": "/threads-gears",
+  "material": "PLA",
+  "process": {
+    "layer_height": "0.12",
+    "enable_support": "0"
+  },
+  "notes": {
+    "layer_height": "0.20 mm gives only 7.5 layers per turn on the M10; the clearances found are valid for 0.12 mm.",
+    "enable_support": "Thread axes are vertical, so the 60 and 30 degree flanks stay within the overhang limit."
+  }
+}
