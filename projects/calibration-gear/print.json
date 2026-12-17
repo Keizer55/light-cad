@@ -1,0 +1,11 @@
+{
+  "proposed": "2026-12-17",
+  "by": "/threads-gears",
+  "material": "PLA",
+  "process": {
+    "enable_support": "0"
+  },
+  "notes": {
+    "enable_support": "Gears and plate are prismatic and print flat; the base profile is otherwise unchanged."
+  }
+}
