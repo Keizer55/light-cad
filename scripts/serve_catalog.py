@@ -37,6 +37,14 @@ y los modelos en base64, frente a los 4096 bytes de las otras rutas), y se compr
 `Content-Length` antes de leer. El esquema es estricto, el slug no puede ser una ruta, el nombre de
 cada fichero lo genera el servidor, y nunca sobrescribe una carpeta existente.
 
+`POST /api/trash`, `GET /api/trash`, `POST /api/trash/restore` y `POST /api/trash/empty`
+(decisión 2026-12-17) mueven `projects/<pieza>/` a `artifacts/trash/` y de vuelta, con
+`light_cad/trash.py`: nunca borran. Solo `empty` borra de verdad, y solo carpetas de la papelera
+(nombre `<pieza>-<fecha>`, sin enlaces); pide `{"confirm": "empty"}`. El nombre de la pieza o de la
+entrada pasa por una expresión regular estricta (sin separadores ni puntos), `_template` y las
+carpetas ocultas se rechazan y restaurar nunca sobrescribe una carpeta. Pasan por las mismas
+comprobaciones de `Host`, `Origin`, `Sec-Fetch-Site` y `Content-Type` y por el mismo cerrojo.
+
 Si el sitio es más viejo que las piezas o los docs, lo avisa al arrancar; la
 reconstrucción es --rebuild, para que sirviendo no se pague el build de build123d.
 
@@ -67,6 +75,14 @@ from light_cad.bambu import SLICE_TIMEOUT
 from light_cad.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
 from light_cad.newpiece import NewPieceError, create_draft
 from light_cad.parts import ROOT, RequestError, piece_ids, validate_request
+from light_cad.trash import (
+    TRASH_DIR,
+    TrashError,
+    empty_trash,
+    list_trash,
+    restore_piece,
+    trash_piece,
+)
 from light_cad.versions import (
     MAX_NOTE_LEN,
     VERSION_ID_RE,
@@ -98,6 +114,9 @@ VERSIONS_UPDATE_PATH = "/api/versions/update"
 VERSIONS_PREVIEW_PATH = "/api/versions/preview"
 VERSIONS_DIFF_PATH = "/api/versions/diff"
 VERSIONS_RESTORE_PATH = "/api/versions/restore"
+TRASH_PATH = "/api/trash"
+TRASH_RESTORE_PATH = "/api/trash/restore"
+TRASH_EMPTY_PATH = "/api/trash/empty"
 PRESET_PLATES = {
     "calibration": ("calibration-holes", "calibration-clearance", "calibration-walls"),
 }
@@ -587,6 +606,87 @@ def run_restore_version(
     }
 
 
+def _write_manifest(site_dir: Path, mutate) -> None:
+    """Apply `mutate(manifest)` to `<site>/manifest.json`, replacing it atomically if it exists."""
+    manifest_path = site_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    mutate(manifest)
+    tmp_path = manifest_path.with_name("manifest.json.tmp")
+    tmp_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp_path, manifest_path)
+
+
+def run_trash_piece(
+    piece: object,
+    site_dir: Path,
+    projects_dir: Path = PROJECTS,
+    trash_dir: Path = TRASH_DIR,
+) -> dict:
+    """Move `piece` to the trash and take it out of the catalog's manifest."""
+    try:
+        entry = trash_piece(piece, projects_dir, trash_dir)
+    except TrashError as error:
+        raise RequestError(str(error), error.status) from error
+
+    def drop(manifest: dict) -> None:
+        gone = entry["piece"]
+        manifest["pieces"] = [p for p in manifest.get("pieces", []) if p.get("id") != gone]
+        manifest["illustrations"] = [
+            i for i in manifest.get("illustrations", []) if i.get("piece") != gone
+        ]
+
+    _write_manifest(site_dir, drop)
+    return {"trashed": entry, "trash": list_trash(trash_dir)}
+
+
+def run_list_trash(trash_dir: Path = TRASH_DIR) -> dict:
+    return {"trash": list_trash(trash_dir)}
+
+
+def run_restore_trash(
+    entry_id: object,
+    site_dir: Path,
+    projects_dir: Path = PROJECTS,
+    trash_dir: Path = TRASH_DIR,
+) -> dict:
+    """Put a trashed piece back and, when it has a script, rebuild its catalog entry."""
+    try:
+        restored = restore_piece(entry_id, projects_dir, trash_dir)
+    except TrashError as error:
+        raise RequestError(str(error), error.status) from error
+    piece = restored["piece"]
+    rebuilt = None
+    if piece in piece_ids(projects_dir=projects_dir):  # a draft has no script: not in the catalog
+        env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
+        try:
+            done = subprocess.run(  # no shell; fixed argument list
+                [
+                    sys.executable, "-I", str(BUILD_CATALOG_WORKER),
+                    "--out", str(site_dir), "--update-piece", piece, "--no-snapshot",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=REGEN_TIMEOUT,
+                cwd=ROOT,
+                env=env,
+            )
+            rebuilt = done.returncode == 0
+        except subprocess.TimeoutExpired:
+            rebuilt = False
+    return {
+        "restored": piece,
+        "catalog_rebuilt": rebuilt,  # None: a draft, not in the catalog; False: rebuild failed
+        "trash": list_trash(trash_dir),
+    }
+
+
+def run_empty_trash(trash_dir: Path = TRASH_DIR) -> dict:
+    return {**empty_trash(trash_dir), "trash": list_trash(trash_dir)}
+
+
 def _prune(regen_dir: Path) -> None:
     """Keep the newest REGEN_KEEP rebuilds."""
     folders = [
@@ -742,12 +842,14 @@ class CatalogHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
-        if parsed.path != VERSIONS_PATH:
+        if parsed.path not in (VERSIONS_PATH, TRASH_PATH):
             return super().do_GET()
         if self.headers.get("Host", "") not in self._own_hosts():
             return self._reply_json(403, {"error": "host not allowed"})
         if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
             return self._reply_json(403, {"error": "cross-site request"})
+        if parsed.path == TRASH_PATH:
+            return self._reply_json(200, self.server.list_trash())
         query = parse_qs(parsed.query)
         piece_values = query.get("piece") or []
         if len(piece_values) != 1 or not piece_values[0]:
@@ -908,7 +1010,38 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _trash_route(self) -> None:
+        """POST /api/trash, /api/trash/restore and /api/trash/empty: strict one-key bodies."""
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        keys = {TRASH_PATH: "piece", TRASH_RESTORE_PATH: "id", TRASH_EMPTY_PATH: "confirm"}
+        key = keys[self.path]
+        if not isinstance(request, dict) or set(request) != {key}:
+            return self._reply_json(400, {"error": f'send {{"{key}": ...}}'})
+        if self.path == TRASH_EMPTY_PATH and request["confirm"] != "empty":
+            return self._reply_json(400, {"error": 'confirm must be "empty"'})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            if self.path == TRASH_PATH:
+                result = self.server.trash_piece(request["piece"], Path(self.directory))
+            elif self.path == TRASH_RESTORE_PATH:
+                result = self.server.restore_trash(request["id"], Path(self.directory))
+            else:
+                result = self.server.empty_trash()
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def do_POST(self):
+        if self.path in (TRASH_PATH, TRASH_RESTORE_PATH, TRASH_EMPTY_PATH):
+            return self._trash_route()
         if self.path == NEW_PIECE_PATH:
             return self._new_piece()
         if self.path == PLATE_PRESET_PATH:
@@ -967,6 +1100,10 @@ def make_server(
     diff_version=run_diff_version,
     preview_version=run_preview_version,
     restore_version=run_restore_version,
+    trash_piece=run_trash_piece,
+    list_trash=run_list_trash,
+    restore_trash=run_restore_trash,
+    empty_trash=run_empty_trash,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -998,6 +1135,10 @@ def make_server(
     server.diff_version = diff_version
     server.preview_version = preview_version
     server.restore_version = restore_version
+    server.trash_piece = trash_piece
+    server.list_trash = list_trash
+    server.restore_trash = restore_trash
+    server.empty_trash = empty_trash
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

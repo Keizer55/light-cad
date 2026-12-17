@@ -1323,7 +1323,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   app.replaceChildren(
     ...[
       el("a", { class: "back", href: "#/" }, "← Todas las piezas"),
-      el("h1", {}, piece.title),
+      el("div", { class: "page-head" }, el("h1", {}, piece.title), buildTrashButton(piece)),
       lead,
       tabs,
       ...Object.values(panes),
@@ -3327,6 +3327,177 @@ async function pageDoc(id) {
   }
 }
 
+/* ---------- papelera ---------- */
+
+/** POST/GET de la papelera (light_cad/trash.py); el servidor valida todo, esto solo muestra. */
+async function trashApi(url, body) {
+  const response = await fetch(
+    url,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+  );
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    /* respuesta que no es JSON */
+  }
+  if (!response.ok) {
+    throw new Error(
+      data?.error || `${response.status}: requiere abrir el catálogo con scripts/serve_catalog.py`
+    );
+  }
+  return data;
+}
+
+async function reloadManifest() {
+  manifest = await (await fetch("manifest.json", { cache: "no-store" })).json();
+  piecePage = null;
+}
+
+/** Botón «Eliminar» de la ficha: confirma y mueve la pieza a la papelera (se puede restaurar). */
+function buildTrashButton(piece) {
+  const status = el("span", { class: "params-status", role: "status" });
+  const button = el(
+    "button",
+    {
+      class: "btn danger",
+      type: "button",
+      onclick: async () => {
+        const confirmed = window.confirm(
+          `¿Eliminar «${piece.title}»?\n\n` +
+            `La carpeta projects/${piece.id}/ se mueve a la papelera (artifacts/trash/): no se borra y ` +
+            "se puede restaurar desde Papelera."
+        );
+        if (!confirmed) return;
+        button.disabled = true;
+        status.className = "params-status muted";
+        status.textContent = "Moviendo a la papelera…";
+        try {
+          await trashApi("/api/trash", { piece: piece.id });
+          await reloadManifest();
+          location.hash = "#/trash";
+        } catch (error) {
+          status.className = "params-status error";
+          status.textContent = error.message;
+          button.disabled = false;
+        }
+      },
+    },
+    "Eliminar"
+  );
+  return el("div", { class: "trash-action" }, button, status);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function pageTrash() {
+  setActiveNav("trash");
+  document.title = "Papelera — light-cad";
+  const status = el("p", { class: "params-status", role: "status" });
+  const list = el("div", { class: "list" });
+  const emptyButton = el("button", { class: "btn danger", type: "button" }, "Vaciar papelera");
+  const none = el(
+    "p",
+    { class: "muted" },
+    "La papelera está vacía. Al eliminar una pieza desde su ficha, aparece aquí."
+  );
+  app.replaceChildren(
+    el("div", { class: "page-head" }, el("h1", {}, "Papelera"), emptyButton),
+    el(
+      "p",
+      { class: "lead" },
+      "Piezas eliminadas del catálogo. Siguen en artifacts/trash/ (fuera de git) hasta que se vacía la papelera; restaurar nunca sobrescribe una carpeta existente."
+    ),
+    status,
+    none,
+    list
+  );
+
+  function say(text, kind = "muted") {
+    status.className = `params-status ${kind}`;
+    status.textContent = text;
+  }
+
+  function render(items) {
+    none.hidden = items.length > 0;
+    emptyButton.hidden = items.length === 0;
+    list.replaceChildren(
+      ...items.map((item) => {
+        const restore = el(
+          "button",
+          {
+            class: "btn",
+            type: "button",
+            onclick: async () => {
+              restore.disabled = true;
+              say(`Restaurando ${item.piece}…`);
+              try {
+                const data = await trashApi("/api/trash/restore", { id: item.id });
+                await reloadManifest();
+                render(data.trash);
+                say(
+                  data.catalog_rebuilt === false
+                    ? `«${item.piece}» restaurada en projects/, pero no se pudo reconstruir su ficha: ejecuta scripts/build_catalog.py.`
+                    : `«${item.piece}» restaurada en projects/${item.piece}/.`,
+                  data.catalog_rebuilt === false ? "error" : "ok"
+                );
+              } catch (error) {
+                say(error.message, "error");
+                restore.disabled = false;
+              }
+            },
+          },
+          "Restaurar"
+        );
+        const when = item.trashed_at ? new Date(item.trashed_at).toLocaleString("es-ES") : "fecha desconocida";
+        return el(
+          "div",
+          { class: "list-item trash-item" },
+          el("span", {}, el("strong", {}, item.piece), ` · eliminada ${when}`),
+          el("span", { class: "hint" }, `${item.files} ficheros, ${formatBytes(item.bytes)} · ${item.id}`),
+          restore
+        );
+      })
+    );
+  }
+
+  emptyButton.addEventListener("click", async () => {
+    const confirmed = window.confirm(
+      "¿Vaciar la papelera?\n\nSe borrarán para siempre todas las piezas que contiene. " +
+        "Esta es la única acción que borra piezas de verdad y no se puede deshacer."
+    );
+    if (!confirmed) return;
+    emptyButton.disabled = true;
+    try {
+      const data = await trashApi("/api/trash/empty", { confirm: "empty" });
+      render(data.trash);
+      say(`Papelera vaciada (${data.removed} ${data.removed === 1 ? "pieza borrada" : "piezas borradas"}).`, "ok");
+    } catch (error) {
+      say(error.message, "error");
+    } finally {
+      emptyButton.disabled = false;
+    }
+  });
+
+  try {
+    render((await trashApi("/api/trash")).trash);
+  } catch (error) {
+    emptyButton.hidden = true;
+    none.hidden = true;
+    say(error.message, "error");
+  }
+}
+
 function pageMissing(message) {
   app.replaceChildren(
     el("a", { class: "back", href: "#/" }, "← Catálogo"),
@@ -4040,6 +4211,7 @@ function route() {
   if (!segments.length) return pageCatalog();
   if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
   if (head === "new") return pageNewPiece();
+  if (head === "trash") return pageTrash();
   if (head === "illustrations") return pageIllustrations();
   if (head === "illustration") return pageIllustration(rest.join("/"));
   if (head === "docs") return pageDocs();

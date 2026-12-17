@@ -596,6 +596,12 @@ summary:focus-visible {
 button.btn.primary,
 a.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.btn:disabled { opacity: 0.6; cursor: progress; }
+button.btn.danger { color: #b91c1c; border-color: #b91c1c; }
+button.btn.danger:hover { background: #b91c1c; color: #fff; }
+.trash-action { display: flex; align-items: center; gap: 0.6rem; }
+.trash-action .params-status { margin: 0; }
+.trash-item { display: flex; align-items: center; gap: 0.5rem 1rem; flex-wrap: wrap; }
+.trash-item .hint { flex: 1; }
 .params-status { margin: 0.6rem 0 0; font-size: 0.85rem; min-height: 1.3em; }
 .params-status.ok { color: var(--ok); }
 .params-status.error { color: #dc2626; }
