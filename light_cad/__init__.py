@@ -30,6 +30,7 @@ _LAZY = {
     "export_glb": "export",
     "create_draft": "newpiece",
     "NewPieceError": "newpiece",
+    "inspect_part": "report",
 }
 
 __all__ = ["__version__", *_LAZY]
