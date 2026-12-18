@@ -389,7 +389,8 @@ def test_server_reports_port_in_use(static_site):
     import socket
 
     blocker = socket.socket()
-    blocker.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows only; POSIX bind already fails
+        blocker.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     blocker.bind(("127.0.0.1", 0))
     blocker.listen(1)
     port = blocker.getsockname()[1]

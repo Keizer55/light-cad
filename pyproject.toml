@@ -35,7 +35,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 markers = [
-  "slow: tarda más de unos segundos",
+  "slow: takes more than a few seconds (catalog builds, viewer server, multi-part 3MF, thread-coupon geometry); deselected by the fast subset `pytest -m \"not slow\"` that CI gates on, included in the full suite",
 ]
 
 [tool.ruff]

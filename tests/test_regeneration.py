@@ -425,7 +425,19 @@ def test_print_log_empty_and_filled():
     assert spec.print_log("# No tables here") is None
 
 
-@pytest.mark.parametrize("piece", public_piece_ids())
+# Building the threaded coupon is slow-tier (see test_calibration_thread.py), so only
+# its modelled-measures check is deselected from the fast subset.
+PIECE_PARAMS = [
+    pytest.param(
+        piece,
+        marks=pytest.mark.slow if piece == "calibration-thread" else (),
+        id=piece,
+    )
+    for piece in public_piece_ids()
+]
+
+
+@pytest.mark.parametrize("piece", PIECE_PARAMS)
 def test_modelled_measures_match_readme_rows_and_do_not_fail(piece, built):
     path = ROOT / "projects" / piece / "README.md"
     if not path.is_file():

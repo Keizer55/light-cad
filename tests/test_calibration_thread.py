@@ -7,6 +7,11 @@ import pytest
 pytest.importorskip("build123d")
 pytest.importorskip("bd_warehouse")
 
+# Building the threaded coupon and probing its crests is the slowest geometry in the
+# suite (minutes on a small machine), so the whole module is in the slow tier: the
+# fast/CI subset deselects it, the full suite (and scheduled CI) still runs it.
+pytestmark = pytest.mark.slow
+
 from light_cad import measure  # noqa: E402
 from light_cad.parts import load_module  # noqa: E402
 

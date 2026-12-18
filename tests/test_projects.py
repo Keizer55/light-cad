@@ -25,7 +25,19 @@ def test_there_are_scripts():
     assert SCRIPTS, "no se encontró ningún script con build() en projects/"
 
 
-@pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: f"{p.parent.name}/{p.name}")
+# The threaded coupon takes ~10x longer to build than any other part, so only its
+# build check is in the slow tier (its measures are in test_calibration_thread.py).
+SCRIPT_PARAMS = [
+    pytest.param(
+        path,
+        marks=pytest.mark.slow if path.parent.name == "calibration-thread" else (),
+        id=f"{path.parent.name}/{path.name}",
+    )
+    for path in SCRIPTS
+]
+
+
+@pytest.mark.parametrize("script", SCRIPT_PARAMS)
 def test_build_returns_valid_solid(script, built):
     part = built(script.parent.name, script.name)
     assert part.is_valid

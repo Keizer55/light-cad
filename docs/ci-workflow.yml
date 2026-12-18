@@ -1,0 +1,82 @@
+# ACTIVATION (2026-12-18): this workflow is not active at this path. It was prepared
+# for `.github/workflows/ci.yml`, but the GitHub App that pushed this branch lacks the
+# workflows permission (403 Resource not accessible by integration), so it lives here
+# for review instead. To activate, either:
+#   1. move this file to `.github/workflows/ci.yml` (in the PR branch, so the checks
+#      run on the PR, or on main after merging), or
+#   2. grant the GitHub App workflows permission and ask for it to be pushed to
+#      `.github/workflows/ci.yml`, removing this copy.
+# No CI checks have run yet: a workflow outside `.github/workflows/` does not execute.
+# The same commands were run locally (ruff + fast subset, Python 3.12/Linux).
+name: CI
+
+# Fast gate on every push/PR: ruff + the `not slow` test subset (see AGENTS.md,
+# "Tiered tests"). The full suite, including the slow tier (catalog builds, viewer
+# server, thread-coupon geometry), runs weekly and on manual dispatch.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fast:
+    name: Ruff + fast tests (Python ${{ matrix.python-version }})
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # pyproject requires >=3.12,<3.15; gate on both ends (3.14 is the
+        # version used locally on Windows, 3.12 catches spelling/API drift).
+        python-version: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Ruff
+        run: ruff check .
+      - name: Fast test subset
+        run: python -m pytest -m "not slow" --durations=20
+
+  full:
+    name: Full test suite (Python 3.14)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Ruff
+        run: ruff check .
+      - name: Full test suite
+        run: python -m pytest --durations=20
