@@ -133,14 +133,13 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
 30. 🚧 2026-12-18 · CI and a fast test gate (workflow prepared at `docs/ci-workflow.yml`): ruff plus `pytest -m "not slow"` on Python 3.12 and 3.14 for pushes and PRs, full suite weekly and on manual dispatch. The threaded-coupon measures (`tests/test_calibration_thread.py`) and its build checks joined the `slow` tier — they were most of the suite's time and were unmarked, so the fast subset now genuinely gates (642 of 674 tests; 639 passed, 3 skipped in 228 s on a small Linux/Python 3.12 VM). The build123d API-reference generator normalises `typing.` spellings (`typing.BinaryIO`, `typing.Union[X, Y]`) so `references/api.md` is identical on Python 3.12/Linux and 3.14/Windows, and a catalog test no longer assumes the Windows-only `SO_EXCLUSIVEADDRUSE`. The GitHub App lacks workflows permission (403 on `.github/workflows/`), so no CI checks have run yet. 👤 Activate CI: move `docs/ci-workflow.yml` to `.github/workflows/ci.yml` on `main`, or grant the App workflows permission.
 31. ✅ 2026-12-18 · Inspection report for library consumers (decision in [decisions.md](decisions.md)): `light_cad.inspect_part` (`light_cad/report.py`, exported lazily) takes a shape, an assembly, a `{name: shape}` dict, or a piece id with parameter overrides, and returns one JSON-serialisable dict — `ok`, per-block validity/solids/volume/bounding box/holes, print facts (sampled minimum wall, overhangs, bed contact) and warnings/errors — reusing `printfacts.block_facts` and `plate.print_shapes` instead of the ad hoc `is_valid and volume > 0` checks in scripts. Covered by `tests/test_inspect.py`, including `calibration-holes` end to end.
 32. ✅ 2026-12-18 · **Explicit parameter schema** (decision in [decisions.md](decisions.md)): a part can declare real bounds/step/choices/group in the parameter comment (`[0.05..0.5; step 0.05]`) or a literal `PARAMS` dict (which also opts boolean/string parameters in); undeclared bounds keep the default /10 to *10 heuristic, flagged `min_source`/`max_source`. `Param.to_dict()` / `param_schema()` give JSON-ready schema; `validate_request` enforces bounds, step grid (refused, not snapped) and choices. `calibration-clearance` migrated as proof (defaults/geometry unchanged); `tests/test_param_schema.py`.
-33. 🚧 2026-12-18 · **Release v0.1.1 prepared** (not released yet): `version` bumped to `0.1.1` in
-    `pyproject.toml`, README install pins point at `@v0.1.1` and document the `mech` extra, and the
-    draft release notes live in the release PR (there is no changelog file). It covers everything
-    since `v0.1.0` (2026-12-15): threads/gears with the `mech` extra and both calibration coupons,
-    the catalog trash bin, the CI workflow with the fast test gate (still pending activation,
-    item 30), `inspect_part` (item 31) and the explicit parameter schema (item 32). 👤 Merge the
-    release PR, then tag that commit on `main` `v0.1.1` and publish the GitHub release; consumers
-    pinned to `v0.1.0` update their pin afterwards.
+33. ✅ 2026-12-18 · **Release v0.1.1**: `version` bumped to `0.1.1` in `pyproject.toml`, README
+    install pins pointed at `@v0.1.1` and documented the `mech` extra, and the release notes
+    lived in the release PR (there is no changelog file). It covers everything since `v0.1.0`
+    (2026-12-15): threads/gears with the `mech` extra and both calibration coupons, the catalog
+    trash bin, the CI workflow with the fast test gate (still pending activation, item 30),
+    `inspect_part` (item 31) and the explicit parameter schema (item 32). Released 2026-12-18:
+    tag `v0.1.1` on `main` and the GitHub release published.
 
 34. ✅ 2026-12-18 · **Build identity/fingerprint** (decision in [decisions.md](decisions.md)):
     `light_cad.build_identity(piece, params)` / `build_fingerprint` (`light_cad/identity.py`,
@@ -186,6 +185,14 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     blocks are deep-copied so OCCT's cached first tessellation cannot make a
     later tolerance a no-op. Same build, same bytes in all three formats (the
     STEP header timestamp is pinned by default). `tests/test_export_bytes.py`.
+
+37. 🚧 2026-12-18 · **Release v0.1.2 prepared** (not released yet): `version` bumped to `0.1.2` in
+    `pyproject.toml` and README install pins point at `@v0.1.2`; the draft release notes live
+    in the release PR (there is no changelog file). It covers everything since `v0.1.1`
+    (2026-12-18): build identity/fingerprint (item 34), the review & validate flow (item 35)
+    and export to bytes (item 36). 👤 Merge the release PR, then tag that commit on `main`
+    `v0.1.2` and publish the GitHub release; consumers pinned to `v0.1.1` update their pin
+    afterwards.
 
 ## Parked
 
