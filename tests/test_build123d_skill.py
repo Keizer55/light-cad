@@ -120,3 +120,22 @@ def test_sync_cli_writes_and_checks_in_tmp_path(tmp_path):
 
     out.write_text(out.read_text(encoding="utf-8") + "\n<!-- stale -->\n", encoding="utf-8")
     assert sync.main(["--check", "--output", str(out)]) == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        # Python 3.12 spelling vs the newer one the committed reference uses.
+        ("file_path: typing.BinaryIO", "file_path: BinaryIO"),
+        ("dxf_file: typing.TextIO | typing.BinaryIO", "dxf_file: TextIO | BinaryIO"),
+        (
+            "label_by: typing.Union[typing.Literal['id', 'class'], str] = 'id'",
+            "label_by: Literal['id', 'class'] | str = 'id'",
+        ),
+        ("x: typing.Optional[int]", "x: int | None"),
+        ("x: dict[str, typing.Union[int, str]]", "x: dict[str, int | str]"),
+    ],
+)
+def test_clean_text_normalises_typing_spellings(raw, expected):
+    sync = load_sync_module()
+    assert sync._clean_text(raw) == expected

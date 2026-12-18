@@ -73,10 +73,15 @@ _LIST_METHODS = {
 }
 
 _MODULE_PREFIX_RE = re.compile(
-    r"\b(?:build123d(?:\.[a-z_]+)+|collections\.abc|os|datetime|_io|OCP\.OCP\.[A-Za-z_]+)\."
+    r"\b(?:build123d(?:\.[a-z_]+)+|collections\.abc|typing|os|datetime|_io"
+    r"|OCP\.OCP\.[A-Za-z_]+)\."
 )
 _ENUM_REPR_RE = re.compile(r"<([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z0-9_]+)(?:: [^>]+)?>")
 _ADDR_RE = re.compile(r" at 0x[0-9a-fA-F]+")
+# inspect renders typing constructs differently across Python versions (3.12 keeps
+# `typing.BinaryIO` and `typing.Union[X, Y]`; newer versions drop the prefix and use
+# `X | Y`). Normalise to the newer spelling so the reference is identical everywhere.
+_TYPING_GENERIC_RE = re.compile(r"\b(Union|Optional)\[")
 
 
 def installed_version() -> str:
@@ -84,10 +89,60 @@ def installed_version() -> str:
     return str(bd.__version__)
 
 
+def _split_top_level(args: str) -> list[str]:
+    """Split a subscript argument list on commas that are not nested or quoted."""
+    parts, depth, quote, start = [], 0, None, 0
+    for i, ch in enumerate(args):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch in "[(":
+            depth += 1
+        elif ch in "])":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(args[start:i].strip())
+            start = i + 1
+    parts.append(args[start:].strip())
+    return parts
+
+
+def _normalise_typing_generics(text: str) -> str:
+    """Rewrite `Union[X, Y]` as `X | Y` and `Optional[X]` as `X | None`."""
+    while True:
+        match = _TYPING_GENERIC_RE.search(text)
+        if not match:
+            return text
+        depth, quote, end = 0, None, None
+        for i in range(match.end() - 1, len(text)):
+            ch = text[i]
+            if quote:
+                if ch == quote:
+                    quote = None
+            elif ch in "'\"":
+                quote = ch
+            elif ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end is None:  # unbalanced: leave the text as it is
+            return text
+        args = _split_top_level(text[match.end() : end])
+        if match.group(1) == "Optional":
+            args = [*args, "None"]
+        text = text[: match.start()] + " | ".join(args) + text[end + 1 :]
+
+
 def _clean_text(text: str) -> str:
     text = _ADDR_RE.sub("", text)
     text = _ENUM_REPR_RE.sub(r"\1", text)
     text = _MODULE_PREFIX_RE.sub("", text)
+    text = _normalise_typing_generics(text)
     return " ".join(text.split())
 
 

@@ -49,8 +49,12 @@ part's `README.md`) checked with calipers on the printed part. Therefore:
   than failing it.
 - **Tiered tests (`slow`)**: when editing a part, run `pytest -k <part>`; before committing,
   `pytest -m "not slow"`; when touching `light_cad/`, tolerances, or `scripts/`, run the full suite
-  (`pytest`). Tests that build the whole catalog, start the real viewer server, or pack multiple
-  real parts into 3MF carry `@pytest.mark.slow`.
+  (`pytest`). Tests that build the whole catalog, start the real viewer server, pack multiple
+  real parts into 3MF, or build/measure the threaded calibration coupon carry
+  `@pytest.mark.slow`. The CI workflow (prepared 2026-12-18 at `docs/ci-workflow.yml`,
+  pending activation at `.github/workflows/ci.yml` — see the header there) gates pushes and
+  PRs on ruff plus the fast subset (`-m "not slow"`, Python 3.12 and 3.14) and runs the full
+  suite weekly and on manual dispatch.
 - **Measure before choosing**: any decision between alternatives that can be measured (which CAD
   language for the LLM, which clearance) is settled with a probe in `docs/probes/` (template
   `_template.md`). The decision criterion is written before looking at the numbers.

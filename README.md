@@ -217,6 +217,21 @@ light_cad.export_to(module.build(), Path("out"), "bracket")  # out/bracket.step 
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -m "not slow"   # fast subset, before committing
+.\.venv\Scripts\python.exe -m pytest                 # full suite
+.\.venv\Scripts\ruff.exe check .
+```
+
+The `slow` marker covers tests that take more than a few seconds: whole-catalog builds, the
+real viewer server, multi-part 3MF packing, and building/measuring the threaded calibration
+coupon. The CI workflow (prepared at `docs/ci-workflow.yml`, pending activation at
+`.github/workflows/ci.yml` — see the header there) runs ruff plus the fast subset on
+Python 3.12 and 3.14 for every push and pull request, and the full suite weekly and on
+manual dispatch.
+
 ## Cut a release
 
 1. Bump `version` in `pyproject.toml`.
