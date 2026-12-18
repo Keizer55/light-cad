@@ -171,6 +171,22 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     `scripts/validate.py` in a subprocess, and the grid shows a validation badge
     from the manifest. Print-log fingerprinting is a follow-up. `tests/test_validation.py`.
 
+36. ✅ 2026-12-18 · **Export to bytes** (decision in [decisions.md](decisions.md)):
+    `light_cad.export_part(target, format, params)` / `export_bytes(...)`
+    (`light_cad/export.py`, exported lazily) export a shape, assembly,
+    `{name: shape}` dict or piece id with parameter overrides to STL, STEP or
+    GLB bytes, with media type, filename, size, resolved options and the build
+    fingerprint, for server/MCP consumers that must not manage paths. Options
+    are validated per format (`ascii_format`, mesh `tolerance` /
+    `angular_tolerance`, `unit`, STEP `timestamp`; inapplicable or invalid
+    options raise `RequestError`, never silently ignored). Several blocks
+    become one labelled compound (STEP/GLB keep names, STL merges); a piece is
+    exported as modelled, not plate-arranged, and 3MF stays with the plate
+    tooling. Exporters get a temporary directory that is always removed;
+    blocks are deep-copied so OCCT's cached first tessellation cannot make a
+    later tolerance a no-op. Same build, same bytes in all three formats (the
+    STEP header timestamp is pinned by default). `tests/test_export_bytes.py`.
+
 ## Parked
 
 See the table in [roadmap.md → Parked](roadmap.md#parked): the portfolio entry (the repo itself is public since 2026-12-09, item 17b), CAD MCP server
