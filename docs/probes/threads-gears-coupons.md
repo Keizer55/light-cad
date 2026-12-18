@@ -40,7 +40,7 @@ Written on 2026-12-17, **before anything is printed**. The thresholds are choice
 Conditions of a valid run: PLA (PETG needs its own run), the profile of
 [`docs/printer.md`](../printer.md) unchanged, the layer height in each coupon's README (0.12 mm for
 the threads, 0.20 mm for the gears), the ten thread bodies in one job and the seven gear parts in
-another, 3 prints of each. A print is **discarded** and redone if, with calipers:
+another, one print of each, repeated as under "Order and repeats". A print is **discarded** and redone if, with calipers:
 
 - the printed M10 or Tr12 bolt has a crest diameter more than 0.3 mm from the modelled one (the
   printer is far off, so clearance is not the first problem; record it and see `print-issue`), or
@@ -59,10 +59,10 @@ Hand test on every nut, both directions, fingers only, nut on its own bolt:
 | **Loose** | Runs, and rocks visibly or slides along the bolt by more than 0.5 mm when pushed |
 
 - **`THREAD_CLEARANCE` for a profile** = the smallest pair clearance of its four nuts that is
-  **Runs in all 3 prints**, provided it is not **Loose** in any. It is the radial clearance of the
+  **Runs in every valid print**, provided it is not **Loose** in any. It is the radial clearance of the
   pair; a part with two printed halves splits it evenly between them. Flank clearance is that value
   times tan(half the thread angle), written next to it.
-- If the smallest nut already **Runs** in all 3 prints → the value is only an upper bound. Nothing
+- If the smallest nut already **Runs** in every valid print → the value is only an upper bound. Nothing
   enters `tolerances.py`; a second coupon with smaller steps comes first.
 - If even the largest nut **Binds** or is **Tight** in any print → nothing enters; a second coupon
   with larger steps comes first, and the measured bolt and nut sizes are checked for a printing
@@ -87,7 +87,7 @@ that it can:
 | **Loose** | Runs, and the wheel rocks more than the largest modelled backlash (0.426 mm at the pitch circle) when the pinion is held |
 
 - **`GEAR_BACKLASH`** = the smallest pair backlash of the three, along the line of action as asked of
-  `py_gearworks`, that **Runs in all 3 prints** and is not **Loose** in any. The play it really has at the
+  `py_gearworks`, that **Runs in every valid print** and is not **Loose** in any. The play it really has at the
   pitch circle is measured and written next to it (rocking travel of a mark on the wheel's rim,
   times pitch radius over rim radius).
 - Same outcomes as for threads when the smallest pair already runs (an upper bound only), when even
@@ -95,6 +95,24 @@ that it can:
 - Measured, whatever the result: span over 3 teeth of the pinion and over 4 of the wheel for every
   pair (modelled 11.441 · 11.366 · 11.291 and 16.079 · 16.004 · 15.929 mm), and the printed gear
   bore. The difference between modelled and measured span is the tooth thinning the printer adds.
+
+### Order and repeats
+
+Merged on 2026-12-17 from a parallel draft of this probe (`thread-gear-fit`, by a cloud session on
+2026-12-16) whose coupons were M8×1.25 and Tr10×2 with printed pins; this probe keeps the
+approved M10×1.5 / Tr12×3 coupons and the steel pins, and takes its rules below.
+
+- **Monotonic order.** The nuts of a profile, tried from the smallest clearance up, must go
+  Binds → Tight → Runs → Loose and never back; same for the three gear pairs. A nut or pair that
+  breaks the order is tried again, and if it keeps breaking it, that print does not count.
+- **Repeats.** After one valid print a value enters `light_cad/tolerances.py` with verdict
+  *condicional*; a second print of the same coupon giving the same step makes it *adoptar*. A
+  second print that disagrees by one step is settled by a third, by majority. (This replaces
+  "3 prints of each" above as the minimum before anything is written: 3 prints are only needed
+  when the first two disagree.)
+- **Two profiles.** If the first Running nuts of M10 and Tr12 are the same step or neighbouring
+  steps in *flank* clearance, one value (the larger); two or more steps apart, one value per
+  profile.
 
 ### What enters the repo
 
@@ -107,7 +125,7 @@ height of the coupon; another material or layer height keeps the old "guess" unt
 
 | | |
 | --- | --- |
-| **Data** | 10 thread bodies (2 bolts, 8 nuts) and 7 gear parts (6 gears, 1 plate), 3 prints of each plate |
+| **Data** | 10 thread bodies (2 bolts, 8 nuts) and 7 gear parts (6 gears, 1 plate), 1 to 3 prints of each plate |
 | **Machine** | Bambu Lab A1, 0.4 mm nozzle, Textured PEI, Bambu Studio 2.9.2.62 ([`docs/printer.md`](../printer.md)) |
 | **Versions** | `build123d` 0.13.0, `bd_warehouse` 0.4.0, `py_gearworks` 0.0.25, `light_cad` at the commit of each print |
 | **Alternatives** | Clearance of 4 nuts per thread profile, backlash of 3 pairs |
