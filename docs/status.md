@@ -155,6 +155,22 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     (tolerances, build123d, mech libraries) are not hashed file by file; the core
     version is the proxy. `tests/test_identity.py`.
 
+35. ✅ 2026-12-18 · **Review & validate flow** (decision in [decisions.md](decisions.md)):
+    `light_cad.validation_status(piece, params)` / `validate_piece(...)`
+    (`light_cad/validation.py`, exported lazily) tie snapshots, fingerprint and
+    inspection together: state is `never-validated` / `changed-since-validated` /
+    `validated` (current fingerprint vs the acceptance record in
+    `artifacts/versions/<piece>/validation.json`, outside git), with a diff since
+    the last validated build (parameters, code, critical measures, inspect/volume)
+    and a checklist — builds/inspect ok and critical measures within tolerance are
+    blocking, warnings are advisory. Accepting pins a snapshot (source `validated`)
+    and records timestamp, note, parameters, inspect summary, measures and whether
+    it needed an explicit override (`ValidationRefused` otherwise). The catalog
+    sheet gains a «Revisar» panel (state badge, diff, checklist, note, «Validar»,
+    override confirmation) via `POST /api/validation[/validate]` running
+    `scripts/validate.py` in a subprocess, and the grid shows a validation badge
+    from the manifest. Print-log fingerprinting is a follow-up. `tests/test_validation.py`.
+
 ## Parked
 
 See the table in [roadmap.md → Parked](roadmap.md#parked): the portfolio entry (the repo itself is public since 2026-12-09, item 17b), CAD MCP server

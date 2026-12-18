@@ -241,6 +241,14 @@ key). It reads the script without running it and builds no geometry, so a
 consumer can check its cache before building. `inspect_part` reports include
 the identity when the target is a piece id.
 
+`validation_status` / `validate_piece` close the review loop: they compare the
+current build's fingerprint with the last build the user accepted, diff what
+changed (parameters, code, critical measures, inspection), run a checklist
+(builds ok and critical measures in tolerance block acceptance unless
+explicitly overridden; warnings are recorded), and on acceptance pin a
+snapshot plus a local acceptance record. The web catalog exposes this as the
+«Revisar» panel on each part's sheet.
+
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 

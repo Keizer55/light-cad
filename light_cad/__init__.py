@@ -34,6 +34,10 @@ _LAZY = {
     "inspect_part": "report",
     "build_identity": "identity",
     "build_fingerprint": "identity",
+    "validation_state": "validation",
+    "validation_status": "validation",
+    "validate_piece": "validation",
+    "ValidationRefused": "validation",
 }
 
 __all__ = ["__version__", *_LAZY]

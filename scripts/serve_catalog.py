@@ -114,6 +114,8 @@ VERSIONS_UPDATE_PATH = "/api/versions/update"
 VERSIONS_PREVIEW_PATH = "/api/versions/preview"
 VERSIONS_DIFF_PATH = "/api/versions/diff"
 VERSIONS_RESTORE_PATH = "/api/versions/restore"
+VALIDATION_PATH = "/api/validation"
+VALIDATION_VALIDATE_PATH = "/api/validation/validate"
 TRASH_PATH = "/api/trash"
 TRASH_RESTORE_PATH = "/api/trash/restore"
 TRASH_EMPTY_PATH = "/api/trash/empty"
@@ -127,6 +129,7 @@ REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
 WORKER = ROOT / "scripts" / "regenerate.py"
 VERSION_PREVIEW_WORKER = ROOT / "scripts" / "version_preview.py"
+VALIDATION_WORKER = ROOT / "scripts" / "validate.py"
 BUILD_CATALOG_WORKER = ROOT / "scripts" / "build_catalog.py"
 # Environment variables the worker gets: what Python needs to start, and nothing else (no
 # secrets or tokens that happen to be set in this shell).
@@ -606,6 +609,58 @@ def run_restore_version(
     }
 
 
+def run_validation(
+    action: str,
+    piece: str,
+    params: dict,
+    note: str = "",
+    override: bool = False,
+) -> dict:
+    """Review report / accept a build in a subprocess (scripts/validate.py).
+
+    The piece and params are already validated; the worker builds geometry, so
+    it runs isolated like regeneration. A refused acceptance (blocking check
+    failed, no override) answers 409 with the report attached.
+    """
+    piece = _validate_piece_id(piece)
+    env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list
+            [sys.executable, "-I", str(VALIDATION_WORKER)],
+            input=json.dumps(
+                {
+                    "action": action,
+                    "piece": piece,
+                    "params": params,
+                    "note": note,
+                    "override": override,
+                }
+            ),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=REGEN_TIMEOUT,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(
+            f"validation took more than {REGEN_TIMEOUT} s", 504
+        ) from error
+    try:
+        result = json.loads(done.stdout)
+    except ValueError:
+        last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+        raise RequestError(f"validation failed ({last})", 422) from None
+    if done.returncode == 3:  # ValidationRefused: report travels with the error
+        error = RequestError(result.get("error", "validation refused"), 409)
+        error.report = result.get("report")
+        raise error
+    if done.returncode != 0:
+        raise RequestError(result.get("error", "validation failed"), 422)
+    return result
+
+
 def _write_manifest(site_dir: Path, mutate) -> None:
     """Apply `mutate(manifest)` to `<site>/manifest.json`, replacing it atomically if it exists."""
     manifest_path = site_dir / "manifest.json"
@@ -1010,6 +1065,47 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _validation_route(self) -> None:
+        """POST /api/validation (report) and /api/validation/validate (accept)."""
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        validate = self.path == VALIDATION_VALIDATE_PATH
+        allowed = {"piece", "params", "note", "override"} if validate else {"piece", "params"}
+        if (
+            not isinstance(request, dict)
+            or not {"piece", "params"}.issubset(request)
+            or not set(request) <= allowed
+        ):
+            return self._reply_json(400, {"error": "invalid request body"})
+        note = request.get("note", "")
+        override = request.get("override", False)
+        if not isinstance(note, str) or len(note) > MAX_NOTE_LEN:
+            return self._reply_json(400, {"error": f"note must be <= {MAX_NOTE_LEN} chars"})
+        if not isinstance(override, bool):
+            return self._reply_json(400, {"error": "override must be a boolean"})
+        try:
+            piece, params = validate_request(request["piece"], request["params"])
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            result = self.server.validation(
+                "validate" if validate else "status", piece, params, note, override
+            )
+        except RequestError as error:
+            payload = {"error": str(error)}
+            if getattr(error, "report", None):
+                payload["report"] = error.report
+            return self._reply_json(error.status, payload)
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def _trash_route(self) -> None:
         """POST /api/trash, /api/trash/restore and /api/trash/empty: strict one-key bodies."""
         if not self._check_headers():
@@ -1040,6 +1136,8 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         self._reply_json(200, result)
 
     def do_POST(self):
+        if self.path in (VALIDATION_PATH, VALIDATION_VALIDATE_PATH):
+            return self._validation_route()
         if self.path in (TRASH_PATH, TRASH_RESTORE_PATH, TRASH_EMPTY_PATH):
             return self._trash_route()
         if self.path == NEW_PIECE_PATH:
@@ -1104,6 +1202,7 @@ def make_server(
     list_trash=run_list_trash,
     restore_trash=run_restore_trash,
     empty_trash=run_empty_trash,
+    validation=run_validation,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -1139,6 +1238,7 @@ def make_server(
     server.list_trash = list_trash
     server.restore_trash = restore_trash
     server.empty_trash = empty_trash
+    server.validation = validation
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 
