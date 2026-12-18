@@ -1031,3 +1031,10 @@ label.btn:hover { border-color: var(--accent); }
   .gallery-img { max-height: calc(95vh - 13rem); }
   .gallery-thumb img { width: 46px; height: 46px; }
 }
+
+/* ---------- panel de revisión/validación ---------- */
+.validation-checklist { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.88rem; }
+.validation-checklist .check-pass { color: var(--ok); }
+.validation-checklist .check-warn { color: var(--warn); }
+.validation-checklist .check-fail { color: var(--bad, #c0392b); font-weight: 600; }
+.validation-checklist .check-unavailable { color: var(--muted); }

@@ -42,6 +42,7 @@ from light_cad.parts import (
 )
 from light_cad.plate import BED_X, BED_Y, BED_Z, print_shapes
 from light_cad.printfacts import block_facts
+from light_cad.validation import validation_state
 from light_cad.versions import VERSIONS_DIR, list_versions, record_snapshot
 from scripts.render import (
     _project_all,
@@ -265,7 +266,15 @@ def build_piece(
         references.append({"path": f"parts/{piece}/{name}", "name": name})
 
     versions_count = 0
+    validation = None
     if versions_dir is not None:
+        # Cheap state for the grid badge: fingerprint vs last validated, no build.
+        try:
+            validation = validation_state(
+                piece, projects_dir=PROJECTS_DIR, versions_dir=versions_dir
+            )["state"]
+        except Exception:  # a badge must never break the catalog build
+            validation = None
         if snapshot:
             record_snapshot(
                 piece,
@@ -284,6 +293,7 @@ def build_piece(
         "status": meta["status"],
         "script": Path(module.__file__).name,
         "versions_count": versions_count,
+        "validation": validation,
         "params": [
             {
                 "name": param.name,

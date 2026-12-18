@@ -927,7 +927,12 @@ function pieceCard(piece) {
           "span",
           { class: `badge ${prints ? "printed" : "unprinted"}` },
           prints ? `${prints} ${prints === 1 ? "impresión" : "impresiones"}` : "sin imprimir"
-        )
+        ),
+        piece.validation === "validated"
+          ? el("span", { class: "badge printed" }, "✓ validada")
+          : piece.validation === "changed-since-validated"
+            ? el("span", { class: "badge calibration" }, "cambios sin validar")
+            : null
       )
     )
   );
@@ -1262,6 +1267,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         { class: "main-col" },
         viewerPanel,
         params.node,
+        buildValidationPanel(piece, params),
         buildPrintPanel(piece, params),
         versions.node
       ),
@@ -1870,6 +1876,202 @@ function buildSlice(piece) {
   };
 }
 
+
+/**
+ * «Revisar»: estado de validación de la pieza (¿es esta la versión aceptada?),
+ * diferencias desde la última validada, checklist y botón «Validar».
+ * El informe lo calcula el servidor (POST /api/validation); aceptar con una
+ * comprobación bloqueante en rojo pide confirmación explícita (override).
+ */
+function buildValidationPanel(piece, params) {
+  const STATE_LABELS = {
+    validated: ["✓ Validada", "printed"],
+    "changed-since-validated": ["Cambios sin validar", "calibration"],
+    "never-validated": ["Sin validar", "unprinted"],
+  };
+  const CHECK_ICONS = { pass: "✓", warn: "⚠", fail: "✗", unavailable: "—" };
+  const badge = el("span", { class: "badge unprinted" }, "…");
+  const body = el("div", {}, el("p", { class: "muted small" }, "Comprobando el estado…"));
+  const noteInput = el("input", {
+    type: "text",
+    maxlength: "240",
+    placeholder: "Nota de validación (p. ej. encaje comprobado)",
+    "aria-label": "Nota de validación",
+  });
+  const validateBtn = el("button", { class: "btn primary", type: "button" }, "Validar esta versión");
+  const refreshBtn = el("button", { class: "btn", type: "button" }, "Revisar cambios");
+  const status = el("p", { class: "params-status muted", role: "status" });
+  let lastReport = null;
+
+  function setStatus(text, kind = "") {
+    status.textContent = text;
+    status.className = `params-status ${kind || "muted"}`;
+  }
+
+  async function api(url, payload) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      /* respuesta no JSON */
+    }
+    if (!response.ok) {
+      const error = new Error(
+        data?.error ||
+          `${response.status}: esta función requiere abrir el catálogo con scripts/serve_catalog.py`
+      );
+      error.report = data?.report || null;
+      throw error;
+    }
+    return data;
+  }
+
+  function render(report) {
+    lastReport = report;
+    const [label, cls] = STATE_LABELS[report.state] || [report.state, ""];
+    badge.textContent = label;
+    badge.className = `badge ${cls}`;
+    const parts = [];
+    if (report.validated) {
+      const when = String(report.validated.validated_at || "").slice(0, 16).replace("T", " ");
+      parts.push(
+        el(
+          "p",
+          { class: "muted small" },
+          `Última validación: ${when}` +
+            (report.validated.note ? ` — ${report.validated.note}` : "") +
+            (report.validated.override ? " (aceptada con override)" : "")
+        )
+      );
+    }
+    const diff = report.diff;
+    if (diff) {
+      const chips = [];
+      for (const chg of diff.params || []) {
+        chips.push(
+          el("span", { class: "version-chip" },
+            el("code", {}, chg.name),
+            `: ${chg.before ?? "—"} → ${chg.after ?? "—"}`)
+        );
+      }
+      for (const chg of diff.measures || []) {
+        chips.push(
+          el("span", { class: "version-chip" },
+            `${chg.label}: ${chg.before ?? "—"} → ${chg.after ?? "—"} mm`)
+        );
+      }
+      if (diff.code?.files?.length) {
+        chips.push(el("span", { class: "version-chip" }, `código: ${diff.code.files.join(", ")}`));
+      }
+      if (diff.inspect?.volume_delta_mm3) {
+        chips.push(
+          el("span", { class: "version-chip" },
+            `volumen ${diff.inspect.volume_delta_mm3 > 0 ? "+" : ""}${diff.inspect.volume_delta_mm3} mm³`)
+        );
+      }
+      parts.push(
+        chips.length
+          ? el("div", { class: "version-chips" }, chips)
+          : el("p", { class: "muted small" }, "Sin diferencias desde la versión validada.")
+      );
+      if (diff.code?.diff) {
+        parts.push(el("details", {}, el("summary", {}, "Diff de código"),
+          el("pre", {}, el("code", {}, diff.code.diff))));
+      }
+    }
+    parts.push(
+      el(
+        "ul",
+        { class: "validation-checklist" },
+        (report.checklist || []).map((item) =>
+          el(
+            "li",
+            { class: `check-${item.status}` },
+            `${CHECK_ICONS[item.status] || "?"} ${item.label}` +
+              (item.blocking ? "" : " (aviso)") +
+              (item.detail ? ` — ${item.detail}` : "")
+          )
+        )
+      )
+    );
+    body.replaceChildren(...parts);
+    validateBtn.disabled = report.state === "validated";
+    validateBtn.textContent =
+      report.state === "validated" ? "Ya validada" : "Validar esta versión";
+  }
+
+  async function refresh() {
+    const values = params.values();
+    if (values === null) return setStatus("Parámetros no válidos.", "error");
+    refreshBtn.disabled = true;
+    setStatus("Construyendo e inspeccionando la pieza…");
+    try {
+      render(await api("/api/validation", { piece: piece.id, params: values }));
+      setStatus("");
+    } catch (error) {
+      body.replaceChildren(
+        el("p", { class: "muted small" },
+          "Revisión disponible al abrir el catálogo con scripts/serve_catalog.py.")
+      );
+      setStatus(error.message, "error");
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  refreshBtn.addEventListener("click", refresh);
+  validateBtn.addEventListener("click", async () => {
+    const values = params.values();
+    if (values === null) return setStatus("Parámetros no válidos.", "error");
+    let override = false;
+    if (lastReport?.requires_override) {
+      override = window.confirm(
+        "Hay comprobaciones bloqueantes en rojo. ¿Validar de todas formas? " +
+          "Quedará registrado como override."
+      );
+      if (!override) return;
+    }
+    validateBtn.disabled = true;
+    setStatus("Validando…");
+    try {
+      const report = await api("/api/validation/validate", {
+        piece: piece.id,
+        params: values,
+        note: noteInput.value.trim(),
+        override,
+      });
+      noteInput.value = "";
+      render(report);
+      setStatus("Versión validada y fijada.", "ok");
+    } catch (error) {
+      if (error.report) render(error.report);
+      setStatus(error.message, "error");
+      validateBtn.disabled = false;
+    }
+  });
+
+  const node = el(
+    "details",
+    { class: "params-card versions-card", open: "" },
+    el("summary", {}, "Revisar ", badge),
+    el(
+      "p",
+      { class: "muted small" },
+      "Compara esta versión con la última validada (parámetros, código, medidas críticas e inspección) y acéptala cuando esté bien."
+    ),
+    body,
+    el("div", { class: "versions-save" }, noteInput, validateBtn, refreshBtn),
+    status
+  );
+  refresh();
+  return { node };
+}
+
 /**
  * Historial local de versiones de la pieza (`artifacts/versions/<piece>/`).
  * Permite guardar notas/fijar, comparar parámetros y código, superponer en 3D,
@@ -1882,6 +2084,7 @@ function buildVersionsPanel(piece) {
     slice: "laminar",
     catalog: "catálogo",
     "pre-restore": "respaldo",
+    validated: "validada",
   };
 
   let viewerHooks = null;
