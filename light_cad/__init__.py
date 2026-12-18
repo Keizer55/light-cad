@@ -32,6 +32,8 @@ _LAZY = {
     "create_draft": "newpiece",
     "NewPieceError": "newpiece",
     "inspect_part": "report",
+    "build_identity": "identity",
+    "build_fingerprint": "identity",
 }
 
 __all__ = ["__version__", *_LAZY]

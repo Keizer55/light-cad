@@ -234,6 +234,13 @@ or in a literal `PARAMS` dict, which also opts boolean/string parameters in and 
 `choices` and `group`. `validate_request` enforces the declared bounds, step grid and
 choices.
 
+`build_identity` gives a build a stable cache key: piece, resolved parameters
+(defaults filled in), core version and a source hash of the piece folder,
+combined into a SHA-256 `fingerprint` (`build_fingerprint` returns just the
+key). It reads the script without running it and builds no geometry, so a
+consumer can check its cache before building. `inspect_part` reports include
+the identity when the target is a piece id.
+
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 

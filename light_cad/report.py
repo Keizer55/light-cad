@@ -14,6 +14,7 @@ from pathlib import Path
 
 from build123d import Pos, Shape
 
+from light_cad.identity import build_identity
 from light_cad.parts import Assembly, load_module, validate_request
 from light_cad.plate import print_shapes
 from light_cad.printfacts import block_facts, hole_list
@@ -77,6 +78,11 @@ def inspect_part(
         }
     """
     piece, applied, blocks = _resolve(target, params, projects_dir)
+    # Additive: the build identity (cache key) when the target was a piece id,
+    # so a caller can store the report under the fingerprint it belongs to.
+    identity = (
+        build_identity(piece, applied, projects_dir=projects_dir) if piece is not None else None
+    )
     reports = [
         _inspect_block(
             name, shape, print_facts=print_facts, expect_single_solid=expect_single_solid
@@ -90,6 +96,7 @@ def inspect_part(
         "ok": bool(reports) and all(b["ok"] for b in reports),
         "piece": piece,
         "params": applied,
+        "identity": identity,
         "blocks": reports,
         "totals": _totals(reports),
         "warnings": [f"{b['name']}: {w}" for b in reports for w in b["warnings"]],

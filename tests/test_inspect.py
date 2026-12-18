@@ -41,8 +41,11 @@ def parts_dir(tmp_path):
 def test_box_with_a_hole():
     report = inspect_part(Box(20, 10, 5) - Cylinder(2, 6))  # Ø4 through hole along Z
     json.dumps(report)  # the whole report is JSON-serialisable, no build123d objects
-    assert list(report) == ["ok", "piece", "params", "blocks", "totals", "warnings", "errors"]
+    assert list(report) == [
+        "ok", "piece", "params", "identity", "blocks", "totals", "warnings", "errors"
+    ]
     assert report["ok"] is True and report["piece"] is None and report["params"] == {}
+    assert report["identity"] is None  # no piece id, no build identity
     assert report["warnings"] == [] and report["errors"] == []
 
     (block,) = report["blocks"]
@@ -126,6 +129,9 @@ def test_piece_id_with_params(parts_dir):
     json.dumps(report)
     assert report["ok"] is True and report["piece"] == "zz-inspect-probe"
     assert report["params"] == {"LENGTH": 30.0}
+    assert report["identity"]["piece"] == "zz-inspect-probe"
+    assert report["identity"]["params"]["LENGTH"] == 30.0
+    assert len(report["identity"]["fingerprint"]) == 64
     (block,) = report["blocks"]
     assert block["bbox_mm"]["size"] == [30.0, 10.0, 5.0]
     assert block["bbox_mm"]["min"] == [0.0, 0.0, 0.0]  # print orientation, resting on z = 0

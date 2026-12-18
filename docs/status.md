@@ -142,6 +142,19 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     release PR, then tag that commit on `main` `v0.1.1` and publish the GitHub release; consumers
     pinned to `v0.1.0` update their pin afterwards.
 
+34. ✅ 2026-12-18 · **Build identity/fingerprint** (decision in [decisions.md](decisions.md)):
+    `light_cad.build_identity(piece, params)` / `build_fingerprint` (`light_cad/identity.py`,
+    exported lazily) return a JSON-serialisable identity — piece, resolved parameters
+    (defaults filled in, coerced to declared types), core version, source hash (the
+    `versions.model_fingerprint` over the piece folder's `*.py` + `print.json`) — and a
+    SHA-256 `fingerprint` over a versioned canonical serialisation
+    (`light-cad/build-identity@1`), for server mesh-cache/export/version-history keys.
+    Computed from the syntax tree: the part script is not run and no geometry is built;
+    bad requests raise `RequestError`. `inspect_part` reports carry the identity
+    (additive key, `None` for shape targets). Imports from outside the piece folder
+    (tolerances, build123d, mech libraries) are not hashed file by file; the core
+    version is the proxy. `tests/test_identity.py`.
+
 ## Parked
 
 See the table in [roadmap.md → Parked](roadmap.md#parked): the portfolio entry (the repo itself is public since 2026-12-09, item 17b), CAD MCP server
