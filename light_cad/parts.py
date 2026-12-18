@@ -4,6 +4,7 @@ import ast
 import functools
 import importlib.util
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
@@ -74,13 +75,13 @@ def _script_path(
 def load_module(
     piece: str,
     script: str | None = None,
-    overrides: dict[str, float] | None = None,
+    overrides: dict[str, object] | None = None,
     *,
     projects_dir: Path | None = None,
 ) -> ModuleType:
     """Importa el script de projects/<piece>/ que define build().
 
-    `overrides` ({PARAMETER: number}) rebuilds the module with other values for some design
+    `overrides` ({PARAMETER: value}) rebuilds the module with other values for some design
     parameters (see `discover_params`). The script file is never touched: its syntax tree is
     read, the literal of each overridden constant is replaced by the given number, and that tree
     is compiled and run, so derived constants are computed from the new values. Without
@@ -108,32 +109,129 @@ def load_module(
             and node.targets[0].id in overrides
         ):
             param = known[node.targets[0].id]
-            number = overrides[param.name]
-            number = int(number) if param.integer else float(number)
-            node.value = ast.copy_location(ast.Constant(value=number), node.value)
+            value = overrides[param.name]
+            if param.kind == "boolean":
+                if not isinstance(value, bool):
+                    raise ValueError(f"{param.name} must be true or false")
+            elif param.kind == "string":
+                if not isinstance(value, str):
+                    raise ValueError(f"{param.name} must be a string")
+            elif isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{param.name} must be a number")
+            else:
+                value = int(value) if param.integer else float(value)
+            node.value = ast.copy_location(ast.Constant(value=value), node.value)
     exec(compile(tree, str(path), "exec"), module.__dict__)  # our own script, not request data
     return module
 
 
 @dataclass(frozen=True)
 class Param:
-    """A design parameter: an uppercase numeric constant at the top of a part script."""
+    """A design parameter: an uppercase constant at the top of a part script.
+
+    Numeric constants are always parameters. Boolean and string constants become
+    parameters only when the script declares them in its optional `PARAMS` dict, so
+    existing constants such as `NAME = "..."` keep their old meaning.
+
+    A part may declare a real schema instead of relying on the heuristic bounds
+    (default / 10 to default * 10), either in the parameter's comment::
+
+        CLEARANCE = 0.2  # mm, fit clearance [0.05..0.5; step 0.05; group fit]
+        SLOTS = 5  # slots per face [1..12]
+        STEP = 0.05  # mm, clearance step [choices: 0.025, 0.05, 0.1]
+
+    or in a literal `PARAMS` dict in the script, which overrides the comment
+    key by key and is the only way to declare boolean/string parameters::
+
+        PARAMS = {
+            "CLEARANCE": {"min": 0.05, "max": 0.5, "step": 0.05, "group": "fit"},
+            "ROUNDED": {"type": "boolean"},
+            "MATERIAL": {"type": "string", "choices": ["PLA", "PETG"]},
+        }
+
+    `minimum_source` / `maximum_source` say whether each bound was "declared" by
+    the part or is the "heuristic" fallback, so consumers know which to trust.
+    """
 
     name: str
-    default: float
+    default: float | int | bool | str
     unit: str  # "mm" when the comment starts with "mm,", "" when it gives no unit
     description: str
     integer: bool
+    kind: str = ""  # "number" | "integer" | "boolean" | "string"; derived when empty
+    declared_minimum: float | None = None
+    declared_maximum: float | None = None
+    step: float | None = None
+    choices: tuple | None = None
+    group: str = ""
+    schema_declared: bool = False  # the part declared any schema for this parameter
+
+    def __post_init__(self):
+        if not self.kind:
+            if isinstance(self.default, bool):
+                kind = "boolean"
+            elif isinstance(self.default, str):
+                kind = "string"
+            elif self.integer:
+                kind = "integer"
+            else:
+                kind = "number"
+            object.__setattr__(self, "kind", kind)
 
     @property
-    def minimum(self) -> float:
-        """Smallest accepted value: a tenth of the default (0 when the default is 0)."""
+    def minimum(self) -> float | None:
+        """Smallest accepted value: the declared minimum, else a tenth of the default."""
+        if self.declared_minimum is not None:
+            return self.declared_minimum
+        if self.kind not in ("number", "integer"):
+            return None
         return _bound(self.default, low=True, integer=self.integer)
 
     @property
-    def maximum(self) -> float:
-        """Largest accepted value: ten times the default (10 when the default is 0)."""
+    def maximum(self) -> float | None:
+        """Largest accepted value: the declared maximum, else ten times the default."""
+        if self.declared_maximum is not None:
+            return self.declared_maximum
+        if self.kind not in ("number", "integer"):
+            return None
         return _bound(self.default, low=False, integer=self.integer)
+
+    @property
+    def minimum_source(self) -> str | None:
+        if self.declared_minimum is not None:
+            return "declared"
+        return "heuristic" if self.minimum is not None else None
+
+    @property
+    def maximum_source(self) -> str | None:
+        if self.declared_maximum is not None:
+            return "declared"
+        return "heuristic" if self.maximum is not None else None
+
+    @property
+    def bounds_declared(self) -> bool:
+        """True when both bounds come from the part, not the heuristic."""
+        return self.declared_minimum is not None and self.declared_maximum is not None
+
+    def to_dict(self) -> dict:
+        """The parameter schema as plain JSON-serialisable data, for server/catalog use."""
+        return {
+            "name": self.name,
+            "default": self.default,
+            "unit": self.unit,
+            "description": self.description,
+            "integer": self.integer,
+            "type": self.kind,
+            "min": self.minimum,
+            "max": self.maximum,
+            "min_source": self.minimum_source,
+            "max_source": self.maximum_source,
+            "bounds_declared": self.bounds_declared,
+            "schema_declared": self.schema_declared,
+            "step": self.step,
+            "choices": list(self.choices) if self.choices is not None else None,
+            "group": self.group,
+        }
 
 
 def _bound(default: float, low: bool, integer: bool) -> float:
@@ -163,10 +261,196 @@ def _literal_number(node: ast.expr) -> int | float | None:
     return None
 
 
+def _literal_value(node: ast.expr) -> int | float | bool | str | None:
+    """The literal in `node` if it is a number, boolean or string constant."""
+    number = _literal_number(node)
+    if number is not None:
+        return number
+    if isinstance(node, ast.Constant) and isinstance(node.value, (bool, str)):
+        return node.value
+    return None
+
+
+_SCHEMA_KEYS = {"min", "minimum", "max", "maximum", "step", "choices", "type", "group", "unit",
+                "description"}
+_TYPE_ALIASES = {"float": "number", "int": "integer", "bool": "boolean", "str": "string"}
+_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+_COMMENT_SCHEMA = re.compile(r"\[([^\[\]]*)\]\s*$")
+_SCHEMA_START = re.compile(
+    rf"^(?:{_NUMBER}\s*\.\.|step\b|choices\b|group\b|min\b|max\b)", re.IGNORECASE
+)
+
+
+def _comment_schema(comment: str, name: str) -> tuple[str, dict]:
+    """Split a trailing `[schema]` bracket off a parameter comment.
+
+    Returns (comment without the bracket, declared schema). A bracket that does
+    not start like a schema is ordinary description text and is left alone; one
+    that starts like a schema but is malformed is an author error.
+    """
+    match = _COMMENT_SCHEMA.search(comment)
+    if not match or not _SCHEMA_START.match(match.group(1).strip()):
+        return comment, {}
+    schema: dict = {}
+    for clause in match.group(1).split(";"):
+        clause = clause.strip()
+        if not clause:
+            continue
+        range_match = re.fullmatch(rf"({_NUMBER})\s*\.\.\s*({_NUMBER})", clause)
+        step_match = re.fullmatch(rf"step\s+({_NUMBER})", clause, re.IGNORECASE)
+        bound_match = re.fullmatch(rf"(min|max)\s+({_NUMBER})", clause, re.IGNORECASE)
+        group_match = re.fullmatch(r"group\s+([\w-]+)", clause, re.IGNORECASE)
+        if range_match:
+            schema["min"], schema["max"] = (float(range_match.group(i)) for i in (1, 2))
+        elif step_match:
+            schema["step"] = float(step_match.group(1))
+        elif bound_match:
+            schema[bound_match.group(1).lower()] = float(bound_match.group(2))
+        elif group_match:
+            schema["group"] = group_match.group(1)
+        elif clause.lower().startswith("choices"):
+            rest = clause[len("choices"):].strip().lstrip(":").strip()
+            try:
+                schema["choices"] = ast.literal_eval(f"[{rest}]")
+            except (SyntaxError, ValueError) as error:
+                raise ValueError(f"{name}: bad choices in comment schema: {clause!r}") from error
+        else:
+            raise ValueError(f"{name}: unknown comment schema clause: {clause!r}")
+    return comment[: match.start()].rstrip(), schema
+
+
+def _declared_schemas(tree: ast.Module) -> dict[str, dict]:
+    """The script's optional literal `PARAMS = {NAME: {schema}}` dict, read, not run."""
+    for node in tree.body:
+        if not (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == "PARAMS"
+        ):
+            continue
+        try:
+            declared = ast.literal_eval(node.value)
+        except (SyntaxError, ValueError) as error:
+            raise ValueError("PARAMS must be a literal dict of parameter schemas") from error
+        if not isinstance(declared, dict) or not all(
+            isinstance(key, str) and isinstance(value, dict) for key, value in declared.items()
+        ):
+            raise ValueError("PARAMS must be a dict of {parameter name: schema dict}")
+        return declared
+    return {}
+
+
+def _make_param(name: str, value, unit: str, description: str, schema: dict) -> Param:
+    """Build a Param from a literal default plus its declared schema, checking both."""
+    unknown = sorted(set(schema) - _SCHEMA_KEYS)
+    if unknown:
+        raise ValueError(f"{name}: unknown schema keys: {', '.join(unknown)}")
+    if isinstance(value, bool):
+        kind = "boolean"
+    elif isinstance(value, str):
+        kind = "string"
+    elif isinstance(value, int):
+        kind = "integer"
+    else:
+        kind = "number"
+    declared_type = schema.get("type")
+    if declared_type is not None:
+        if not isinstance(declared_type, str):
+            raise ValueError(f"{name}: schema type must be a string")
+        declared_type = _TYPE_ALIASES.get(declared_type, declared_type)
+        if declared_type == "number" and kind == "integer":
+            kind = "number"  # an int default may be declared as a plain number
+        elif declared_type != kind:
+            raise ValueError(
+                f"{name}: declared type {declared_type!r} does not match its default {value!r}"
+            )
+    numeric = kind in ("number", "integer")
+
+    def _number(key: str) -> float | None:
+        raw = schema.get(key)
+        if raw is None:
+            return None
+        if not numeric:
+            raise ValueError(f"{name}: {key} only applies to numeric parameters")
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+            raise ValueError(f"{name}: schema {key} must be a finite number")
+        return int(raw) if kind == "integer" and float(raw) == int(raw) else float(raw)
+
+    declared_minimum = _number("min") if "min" in schema else _number("minimum")
+    declared_maximum = _number("max") if "max" in schema else _number("maximum")
+    step = _number("step")
+    if step is not None and step <= 0:
+        raise ValueError(f"{name}: schema step must be positive")
+    if (
+        declared_minimum is not None
+        and declared_maximum is not None
+        and declared_minimum > declared_maximum
+    ):
+        raise ValueError(
+            f"{name}: schema min {declared_minimum:g} is above max {declared_maximum:g}"
+        )
+    if numeric:
+        if declared_minimum is not None and value < declared_minimum:
+            raise ValueError(
+                f"{name}: default {value:g} is below its declared min {declared_minimum:g}"
+            )
+        if declared_maximum is not None and value > declared_maximum:
+            raise ValueError(
+                f"{name}: default {value:g} is above its declared max {declared_maximum:g}"
+            )
+        if step is not None:
+            base = declared_minimum if declared_minimum is not None else 0
+            if abs(round((value - base) / step) * step + base - value) > 1e-9:
+                raise ValueError(
+                    f"{name}: default {value:g} is not on its step grid "
+                    f"(step {step:g} from {base:g})"
+                )
+    choices = schema.get("choices")
+    if choices is not None:
+        if not isinstance(choices, (list, tuple)) or not choices:
+            raise ValueError(f"{name}: schema choices must be a non-empty list")
+        normalised = []
+        for choice in choices:
+            if kind == "boolean" and not isinstance(choice, bool):
+                raise ValueError(f"{name}: choices must be true/false values")
+            if kind == "string" and not isinstance(choice, str):
+                raise ValueError(f"{name}: choices must be strings")
+            if numeric and (isinstance(choice, bool) or not isinstance(choice, (int, float))):
+                raise ValueError(f"{name}: choices must be numbers")
+            normalised.append(
+                int(choice) if kind == "integer" else float(choice) if numeric else choice
+            )
+        choices = tuple(normalised)
+        if value not in choices:
+            raise ValueError(
+                f"{name}: default {value!r} is not one of its choices {list(choices)!r}"
+            )
+    group = schema.get("group", "")
+    if not isinstance(group, str):
+        raise ValueError(f"{name}: schema group must be a string")
+    return Param(
+        name=name,
+        default=value,
+        unit=str(schema.get("unit", unit)),
+        description=str(schema.get("description", description)),
+        integer=kind == "integer",
+        kind=kind,
+        declared_minimum=declared_minimum,
+        declared_maximum=declared_maximum,
+        step=step,
+        choices=choices,
+        group=group,
+        schema_declared=bool(schema),
+    )
+
+
 def _params_from_source(source: str) -> list[Param]:
     lines = source.splitlines()
-    params = []
-    for node in ast.parse(source).body:
+    tree = ast.parse(source)
+    declared = _declared_schemas(tree)
+    constants: list[tuple[str, object, str, str, dict]] = []
+    for node in tree.body:
         if not (
             isinstance(node, ast.Assign)
             and len(node.targets) == 1
@@ -174,24 +458,30 @@ def _params_from_source(source: str) -> list[Param]:
         ):
             continue
         name = node.targets[0].id
-        value = _literal_number(node.value)
-        if value is None or not name.isupper() or name.startswith("_"):
+        value = _literal_value(node.value)
+        if value is None or not name.isupper() or name.startswith("_") or name == "PARAMS":
             continue
+        # Numeric constants are parameters as before; boolean/string constants
+        # only when PARAMS declares them (NAME = "..." stays a plain constant).
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            if name not in declared:
+                continue
         tail = lines[node.end_lineno - 1][node.end_col_offset :]
         comment = tail.split("#", 1)[1].strip() if "#" in tail else ""
+        comment, comment_schema = _comment_schema(comment, name)
         unit, _, description = comment.partition(",")
         if not description or " " in unit.strip() or len(unit.strip()) > 8:
             unit, description = "", comment  # the comment is not shaped "unit, what it is"
-        params.append(
-            Param(
-                name=name,
-                default=value,
-                unit=unit.strip(),
-                description=description.strip(),
-                integer=isinstance(value, int),
-            )
+        constants.append((name, value, unit.strip(), description.strip(), comment_schema))
+    unknown = sorted(set(declared) - {name for name, *_ in constants})
+    if unknown:
+        raise ValueError(
+            f"PARAMS declares parameters that are not literal constants: {', '.join(unknown)}"
         )
-    return params
+    return [
+        _make_param(name, value, unit, description, {**comment_schema, **declared.get(name, {})})
+        for name, value, unit, description, comment_schema in constants
+    ]
 
 
 def discover_params(
@@ -200,11 +490,21 @@ def discover_params(
     """Design parameters of a piece, read from its script without running it.
 
     A parameter is a module-level `NAME = <number>` with an uppercase name; its comment, if
-    any, gives the unit and description (`# mm, what it is`). Constants computed from other
-    constants are derived values, not parameters, and are left out.
+    any, gives the unit and description (`# mm, what it is`) and may declare a schema
+    (`# mm, what it is [0.05..0.5; step 0.05]`). A literal `PARAMS` dict in the script may
+    declare/override schema per parameter and is how boolean/string parameters opt in
+    (see `Param`). Constants computed from other constants are derived values, not
+    parameters, and are left out.
     """
     path = _script_path(piece, script, projects_dir=projects_dir)
     return _params_from_source(path.read_text(encoding="utf-8"))
+
+
+def param_schema(
+    piece: str, script: str | None = None, *, projects_dir: Path | None = None
+) -> list[dict]:
+    """`discover_params` as plain JSON-serialisable dicts (`Param.to_dict`), for consumers."""
+    return [param.to_dict() for param in discover_params(piece, script, projects_dir=projects_dir)]
 
 
 class RequestError(ValueError):
@@ -217,13 +517,17 @@ class RequestError(ValueError):
 
 def validate_request(
     piece: object, values: object, *, projects_dir: Path | None = None
-) -> tuple[str, dict[str, float]]:
-    """Check a regeneration request and return (piece, {parameter: number}).
+) -> tuple[str, dict[str, object]]:
+    """Check a regeneration request and return (piece, {parameter: value}).
 
     The piece must be one of `piece_ids()` (the request string is only compared against that
-    list, never used as a path) and every key one of its discovered parameters. Values must be
-    real JSON numbers (no strings, booleans, NaN or infinity), whole numbers for integer
-    parameters, and inside the parameter's bounds. Values equal to the default are dropped.
+    list, never used as a path) and every key one of its discovered parameters. Values must
+    match the parameter's type (real JSON numbers for numeric parameters — no strings,
+    booleans, NaN or infinity — whole numbers for integer parameters, true/false for
+    boolean parameters, strings for string parameters) and satisfy its declared schema:
+    bounds (declared, or the heuristic fallback), step grid and choices. A value off the
+    step grid is refused, not snapped: silently changing a requested dimension would build
+    a different part than the one asked for. Values equal to the default are dropped.
     """
     if not isinstance(piece, str):
         raise RequestError("piece must be a string")
@@ -234,29 +538,46 @@ def validate_request(
     if not isinstance(values, dict):
         raise RequestError("params must be an object")
     known = {param.name: param for param in discover_params(piece, projects_dir=projects_dir)}
-    clean: dict[str, float] = {}
+    clean: dict[str, object] = {}
     for key, value in values.items():
         param = known.get(key)
         if param is None:
-            raise RequestError("unknown parameter")
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise RequestError(f"{key} must be a number")
-        try:
-            finite = math.isfinite(value)
-        except OverflowError:  # a JSON integer too large for a float
-            finite = False
-        if not finite:
-            raise RequestError(f"{key} must be finite")
-        if param.integer:
-            if float(value) != int(value):
-                raise RequestError(f"{key} must be a whole number")
-            value = int(value)
+            raise RequestError(f"unknown parameter: {key}")
+        if param.kind == "boolean":
+            if not isinstance(value, bool):  # 0/1 are not booleans here
+                raise RequestError(f"{key} must be true or false")
+        elif param.kind == "string":
+            if not isinstance(value, str):
+                raise RequestError(f"{key} must be a string")
         else:
-            value = float(value)
-        if not param.minimum <= value <= param.maximum:
-            raise RequestError(
-                f"{key} must be between {param.minimum:g} and {param.maximum:g}", 422
-            )
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise RequestError(f"{key} must be a number")
+            try:
+                finite = math.isfinite(value)
+            except OverflowError:  # a JSON integer too large for a float
+                finite = False
+            if not finite:
+                raise RequestError(f"{key} must be finite")
+            if param.integer:
+                if float(value) != int(value):
+                    raise RequestError(f"{key} must be a whole number")
+                value = int(value)
+            else:
+                value = float(value)
+            if not param.minimum <= value <= param.maximum:
+                raise RequestError(
+                    f"{key} must be between {param.minimum:g} and {param.maximum:g}", 422
+                )
+            if param.step is not None:
+                base = param.declared_minimum if param.declared_minimum is not None else 0
+                if abs(round((value - base) / param.step) * param.step + base - value) > 1e-9:
+                    raise RequestError(
+                        f"{key} must be on the step grid (step {param.step:g} from {base:g})",
+                        422,
+                    )
+        if param.choices is not None and value not in param.choices:
+            allowed = ", ".join(repr(choice) for choice in param.choices)
+            raise RequestError(f"{key} must be one of: {allowed}", 422)
         if value != param.default:
             clean[key] = value
     return piece, clean
