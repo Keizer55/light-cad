@@ -214,6 +214,17 @@ module = light_cad.load_module("bracket", overrides={"WIDTH": 30}, projects_dir=
 light_cad.export_to(module.build(), Path("out"), "bracket")  # out/bracket.step and .stl
 ```
 
+After a build, `inspect_part` reports whether it worked and what is wrong, as a
+JSON-serialisable dict (validity, solids, volume, bounding box, holes, sampled minimum wall,
+overhangs and warnings). It takes a shape, an assembly, a `{name: shape}` dict, or a piece id
+with parameter overrides:
+
+```python
+report = light_cad.inspect_part("bracket", {"WIDTH": 30}, projects_dir=mine)
+assert report["ok"], report["errors"]
+print(report["blocks"][0]["volume_mm3"], report["warnings"])
+```
+
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 
