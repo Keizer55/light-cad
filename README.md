@@ -199,11 +199,12 @@ The CAD core installs as a package, `light_cad`, so another project can load, ad
 parts from any folder:
 
 ```
-pip install "light-cad @ git+https://github.com/Keizer55/light-cad.git@v0.1.0"
-pip install "light-cad[viewer,printer] @ git+https://github.com/Keizer55/light-cad.git@v0.1.0"
+pip install "light-cad @ git+https://github.com/Keizer55/light-cad.git@v0.1.1"
+pip install "light-cad[viewer,printer] @ git+https://github.com/Keizer55/light-cad.git@v0.1.1"
 ```
 
-The extras are `viewer` (`ocp-vscode`, `ocp_viewer`) and `printer` (`paho-mqtt`).
+The extras are `viewer` (`ocp-vscode`, `ocp_viewer`), `printer` (`paho-mqtt`) and `mech`
+(`bd_warehouse` for threads and `py_gearworks` for gears, used from part scripts).
 
 ```python
 from pathlib import Path
