@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "light-cad"
-version = "0.1.0"
+version = "0.1.1"
 description = "Small 3D-printable parts designed as code (build123d), measured and exported for FDM printing"
 readme = "README.md"
 license = "MIT"
