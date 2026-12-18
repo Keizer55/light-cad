@@ -214,6 +214,15 @@ module = light_cad.load_module("bracket", overrides={"WIDTH": 30}, projects_dir=
 light_cad.export_to(module.build(), Path("out"), "bracket")  # out/bracket.step and .stl
 ```
 
+A part's design parameters are its uppercase numeric constants; `discover_params` reads
+them without running the script and `param_schema` returns them as JSON-ready dicts.
+Bounds default to a heuristic (default / 10 to default * 10, flagged
+`min_source`/`max_source: "heuristic"`), but a part can declare a real schema in the
+parameter's comment — `CLEARANCE = 0.2  # mm, fit clearance [0.05..0.5; step 0.05]` —
+or in a literal `PARAMS` dict, which also opts boolean/string parameters in and can set
+`choices` and `group`. `validate_request` enforces the declared bounds, step grid and
+choices.
+
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 

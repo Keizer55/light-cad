@@ -30,9 +30,9 @@ from light_cad.export import export_all
 from light_cad.label import raised_text
 
 # --- Parámetros de diseño (mm) ---
-FIRST_CLEARANCE = 0.10  # mm, holgura por lado del primer par
-LAST_CLEARANCE = 0.50  # mm, holgura por lado del último par
-CLEARANCE_STEP = 0.05  # mm, salto entre pares vecinos
+FIRST_CLEARANCE = 0.10  # mm, holgura por lado del primer par [0.05..0.30; step 0.05]
+LAST_CLEARANCE = 0.50  # mm, holgura por lado del último par [0.20..0.80; step 0.05]
+CLEARANCE_STEP = 0.05  # mm, salto entre pares vecinos [choices: 0.025, 0.05, 0.1]
 PIN_DIAMETER = 6.0  # mm, diámetro del fuste de todos los pines
 PIN_LENGTH = 8.0  # mm, largo del fuste (de la punta a la base del cono)
 HEAD_DIAMETER = 14.0  # mm, diámetro de la cabeza del pin

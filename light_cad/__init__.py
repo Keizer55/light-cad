@@ -19,6 +19,7 @@ _LAZY = {
     "RequestError": "parts",
     "piece_ids": "parts",
     "discover_params": "parts",
+    "param_schema": "parts",
     "validate_request": "parts",
     "load_module": "parts",
     "load_part": "parts",

@@ -293,6 +293,12 @@ def build_piece(
                 "integer": param.integer,
                 "min": param.minimum,
                 "max": param.maximum,
+                "type": param.kind,
+                "step": param.step,
+                "choices": list(param.choices) if param.choices is not None else None,
+                "group": param.group,
+                "bounds_declared": param.bounds_declared,
+                "schema_declared": param.schema_declared,
             }
             for param in discover_params(piece)
         ],
