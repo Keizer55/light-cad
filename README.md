@@ -249,6 +249,14 @@ explicitly overridden; warnings are recorded), and on acceptance pin a
 snapshot plus a local acceptance record. The web catalog exposes this as the
 «Revisar» panel on each part's sheet.
 
+`export_part` exports a shape, assembly, `{name: shape}` dict or piece id
+(with parameter overrides) to bytes — STL, STEP or GLB — with validated
+options (ASCII STL, mesh tolerance, unit, STEP timestamp) and the metadata
+to serve it: media type, filename, size and the build fingerprint the bytes
+belong to. `export_bytes` returns just the bytes. Several blocks become one
+labelled compound (STEP/GLB keep the names, STL merges); 3MF stays with the
+plate tooling, since a plate is a bed layout, not a part export.
+
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 

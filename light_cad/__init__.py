@@ -29,6 +29,8 @@ _LAZY = {
     "export_all": "export",
     "export_to": "export",
     "export_glb": "export",
+    "export_part": "export",
+    "export_bytes": "export",
     "create_draft": "newpiece",
     "NewPieceError": "newpiece",
     "inspect_part": "report",
