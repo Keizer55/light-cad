@@ -37,6 +37,11 @@ y los modelos en base64, frente a los 4096 bytes de las otras rutas), y se compr
 `Content-Length` antes de leer. El esquema es estricto, el slug no puede ser una ruta, el nombre de
 cada fichero lo genera el servidor, y nunca sobrescribe una carpeta existente.
 
+`POST /api/feather/stl` (decisión 2026-12-19) devuelve el STL de la pieza con los
+parámetros editados para el panel opcional «Resistencia» (FEAther externo, embebido sin
+modificar); solo se ejecuta si el usuario pide la descarga, con las mismas comprobaciones
+y el mismo cerrojo, en un subproceso (`scripts/feather_export.py`).
+
 `POST /api/trash`, `GET /api/trash`, `POST /api/trash/restore` y `POST /api/trash/empty`
 (decisión 2026-12-17) mueven `projects/<pieza>/` a `artifacts/trash/` y de vuelta, con
 `light_cad/trash.py`: nunca borran. Solo `empty` borra de verdad, y solo carpetas de la papelera
@@ -53,6 +58,7 @@ Uso:
 """
 
 import argparse
+import base64
 import errno
 import hashlib
 import json
@@ -116,6 +122,7 @@ VERSIONS_DIFF_PATH = "/api/versions/diff"
 VERSIONS_RESTORE_PATH = "/api/versions/restore"
 VALIDATION_PATH = "/api/validation"
 VALIDATION_VALIDATE_PATH = "/api/validation/validate"
+FEATHER_STL_PATH = "/api/feather/stl"
 TRASH_PATH = "/api/trash"
 TRASH_RESTORE_PATH = "/api/trash/restore"
 TRASH_EMPTY_PATH = "/api/trash/empty"
@@ -130,6 +137,7 @@ REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
 WORKER = ROOT / "scripts" / "regenerate.py"
 VERSION_PREVIEW_WORKER = ROOT / "scripts" / "version_preview.py"
 VALIDATION_WORKER = ROOT / "scripts" / "validate.py"
+FEATHER_WORKER = ROOT / "scripts" / "feather_export.py"
 BUILD_CATALOG_WORKER = ROOT / "scripts" / "build_catalog.py"
 # Environment variables the worker gets: what Python needs to start, and nothing else (no
 # secrets or tokens that happen to be set in this shell).
@@ -661,6 +669,40 @@ def run_validation(
     return result
 
 
+def run_feather_stl(piece: str, params: dict) -> tuple[str, str, bytes]:
+    """STL for the optional FEAther hand-off, built in a subprocess.
+
+    Returns (filename, fingerprint, stl_bytes). Only runs when the user asks
+    for the download from the «Resistencia» panel; nothing here is part of
+    validation. The piece and params are already validated.
+    """
+    piece = _validate_piece_id(piece)
+    env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list
+            [sys.executable, "-I", str(FEATHER_WORKER)],
+            input=json.dumps({"piece": piece, "params": params}),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=REGEN_TIMEOUT,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(
+            f"the STL export took more than {REGEN_TIMEOUT} s", 504
+        ) from error
+    try:
+        result = json.loads(done.stdout)
+    except ValueError:
+        last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+        raise RequestError(f"the STL export failed ({last})", 422) from None
+    if done.returncode != 0:
+        raise RequestError(result.get("error", "the STL export failed"), 422)
+    return result["filename"], result["fingerprint"], base64.b64decode(result["stl_base64"])
+
+
 def _write_manifest(site_dir: Path, mutate) -> None:
     """Apply `mutate(manifest)` to `<site>/manifest.json`, replacing it atomically if it exists."""
     manifest_path = site_dir / "manifest.json"
@@ -1106,6 +1148,36 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _feather_stl_route(self) -> None:
+        """POST /api/feather/stl: STL download for the opt-in FEAther panel."""
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        if not isinstance(request, dict) or set(request) != {"piece", "params"}:
+            return self._reply_json(400, {"error": 'send {"piece": ..., "params": {...}}'})
+        try:
+            piece, params = validate_request(request["piece"], request["params"])
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            filename, fingerprint, data = self.server.feather_stl(piece, params)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self.send_response(200)
+        self.send_header("Content-Type", "model/stl")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("X-Light-Cad-Fingerprint", fingerprint)
+        self.end_headers()
+        self.wfile.write(data)
+
     def _trash_route(self) -> None:
         """POST /api/trash, /api/trash/restore and /api/trash/empty: strict one-key bodies."""
         if not self._check_headers():
@@ -1136,6 +1208,8 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         self._reply_json(200, result)
 
     def do_POST(self):
+        if self.path == FEATHER_STL_PATH:
+            return self._feather_stl_route()
         if self.path in (VALIDATION_PATH, VALIDATION_VALIDATE_PATH):
             return self._validation_route()
         if self.path in (TRASH_PATH, TRASH_RESTORE_PATH, TRASH_EMPTY_PATH):
@@ -1203,6 +1277,7 @@ def make_server(
     restore_trash=run_restore_trash,
     empty_trash=run_empty_trash,
     validation=run_validation,
+    feather_stl=run_feather_stl,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -1239,6 +1314,7 @@ def make_server(
     server.restore_trash = restore_trash
     server.empty_trash = empty_trash
     server.validation = validation
+    server.feather_stl = feather_stl
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

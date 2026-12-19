@@ -655,6 +655,18 @@ button.dim-pick:focus-visible { outline: 2px solid var(--accent); outline-offset
 .dim-note:empty { display: none; }
 .dim-note.warn { color: var(--warn); }
 
+/* ---------- panel de resistencia (FEAther opcional) ---------- */
+.feather-steps { margin: 0.5rem 0; padding-left: 1.2rem; }
+.feather-frame {
+  width: 100%;
+  height: 70vh;
+  min-height: 480px;
+  margin-top: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
 /* ---------- panel de versiones ---------- */
 .versions-card { margin-top: 1rem; }
 .versions-card summary .count {

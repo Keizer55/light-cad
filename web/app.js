@@ -1268,6 +1268,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         viewerPanel,
         params.node,
         buildValidationPanel(piece, params),
+        buildFeatherPanel(piece, params).node,
         buildPrintPanel(piece, params),
         versions.node
       ),
@@ -1876,6 +1877,148 @@ function buildSlice(piece) {
   };
 }
 
+
+/**
+ * «Resistencia» (opcional): FEAther externo embebido sin modificar para
+ * estimar si la pieza aguanta una carga antes de imprimirla. Nada se carga
+ * ni se calcula hasta que el usuario abre el panel: el iframe solo recibe
+ * su src en la primera apertura, y el STL solo se genera si pide la
+ * descarga. No forma parte de la validación ni se exige en ninguna pieza.
+ */
+function buildFeatherPanel(piece, params) {
+  const FEATHER_URL = "https://sphamba.github.io/feather/";
+  const summary = el("p", { class: "muted small" });
+  const status = el("p", { class: "params-status muted", role: "status" });
+  const frameBox = el("div", { class: "feather-frame-box" });
+  const downloadBtn = el(
+    "button",
+    { class: "btn primary", type: "button" },
+    "Descargar STL para FEAther"
+  );
+  let frameLoaded = false;
+
+  function refreshSummary() {
+    const values = params.values();
+    const edited = values ? Object.entries(values) : [];
+    summary.textContent =
+      `Pieza: ${piece.id}` +
+      (edited.length
+        ? ` · parámetros editados: ${edited.map(([k, v]) => `${k}=${v}`).join(", ")}`
+        : " · parámetros del script") +
+      ". El nombre del STL lleva la huella de esta construcción exacta.";
+  }
+
+  downloadBtn.addEventListener("click", async () => {
+    const values = params.values();
+    if (values === null) {
+      status.textContent = "Parámetros no válidos.";
+      status.className = "params-status error";
+      return;
+    }
+    downloadBtn.disabled = true;
+    status.className = "params-status muted";
+    status.textContent = "Generando el STL…";
+    try {
+      const response = await fetch("/api/feather/stl", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ piece: piece.id, params: values }),
+      });
+      if (!response.ok) {
+        let message = `${response.status}: esta función requiere abrir el catálogo con scripts/serve_catalog.py`;
+        try {
+          message = (await response.json()).error || message;
+        } catch {
+          /* respuesta no JSON */
+        }
+        throw new Error(message);
+      }
+      const disposition = response.headers.get("Content-Disposition") || "";
+      const filename =
+        disposition.match(/filename="([^"]+)"/)?.[1] || `${piece.id}.stl`;
+      const fingerprint = response.headers.get("X-Light-Cad-Fingerprint") || "";
+      const url = URL.createObjectURL(await response.blob());
+      const link = el("a", { href: url, download: filename });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      status.className = "params-status ok";
+      status.textContent =
+        `STL descargado: ${filename}` +
+        (fingerprint ? ` (huella ${fingerprint.slice(0, 12)}…)` : "") +
+        ". Arrástralo a FEAther.";
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent = error.message;
+    } finally {
+      downloadBtn.disabled = false;
+    }
+  });
+
+  const node = el(
+    "details",
+    { class: "params-card versions-card feather-card" },
+    el("summary", {}, "Resistencia (FEAther, opcional)"),
+    el(
+      "p",
+      { class: "muted small" },
+      "Estimación de resistencia con FEAther, una app externa que corre en tu navegador. " +
+        "Solo si quieres: no se carga nada hasta abrir este panel y no hace falta para validar ni imprimir."
+    ),
+    summary,
+    el(
+      "ol",
+      { class: "feather-steps muted small" },
+      el("li", {}, "Descarga el STL de esta construcción y arrástralo a FEAther."),
+      el("li", {}, "Elige material, orientación de impresión, paredes y relleno."),
+      el("li", {}, "Marca apoyos y cargas, ejecuta el estudio y lee el factor de seguridad.")
+    ),
+    el("div", { class: "versions-save" }, downloadBtn),
+    status,
+    frameBox,
+    el(
+      "p",
+      { class: "muted small" },
+      "Si el panel no carga (sin conexión o embebido bloqueado), ",
+      el(
+        "a",
+        { href: FEATHER_URL, target: "_blank", rel: "noopener noreferrer" },
+        "abrir FEAther en pestaña nueva"
+      ),
+      ". Resultados orientativos, no certificados: una pieza FDM es anisótropa " +
+        "(más débil entre capas) y depende del relleno; deja margen de seguridad. ",
+      el(
+        "a",
+        {
+          href: "https://sphamba.github.io/feather/validation_report",
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+        "Informe de validación de FEAther"
+      ),
+      "."
+    )
+  );
+
+  node.addEventListener("toggle", () => {
+    if (!node.open) return;
+    refreshSummary();
+    if (!frameLoaded) {
+      frameLoaded = true; // el src se pone una sola vez, al abrir el panel
+      frameBox.append(
+        el("iframe", {
+          class: "feather-frame",
+          src: FEATHER_URL,
+          title: "FEAther: análisis de elementos finitos en el navegador",
+          loading: "lazy",
+          referrerpolicy: "no-referrer",
+        })
+      );
+    }
+  });
+  return { node };
+}
 
 /**
  * «Revisar»: estado de validación de la pieza (¿es esta la versión aceptada?),
