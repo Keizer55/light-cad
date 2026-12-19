@@ -1,6 +1,6 @@
 # Status
 
-> **2026-12-18** · **Phase 2 optional (partial calibration done); phase 3 unblocked**: phase 1
+> **2026-12-19** · **Phase 2 optional (partial calibration done); phase 3 unblocked**: phase 1
 > closed since 2026-10-30. On 2026-12-09 the user marked phase 2 optional because partial
 > calibration is already done and current prints are coming out well. The three test pieces
 > (`projects/calibration-holes/`, `calibration-clearance/` and `calibration-walls/`), the
@@ -186,13 +186,26 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     later tolerance a no-op. Same build, same bytes in all three formats (the
     STEP header timestamp is pinned by default). `tests/test_export_bytes.py`.
 
-37. 🚧 2026-12-18 · **Release v0.1.2 prepared** (not released yet): `version` bumped to `0.1.2` in
-    `pyproject.toml` and README install pins point at `@v0.1.2`; the draft release notes live
-    in the release PR (there is no changelog file). It covers everything since `v0.1.1`
+37. ✅ 2026-12-18 · **Release v0.1.2**: `version` bumped to `0.1.2` in `pyproject.toml`,
+    README install pins point at `@v0.1.2`, merged and published the same day (tag `v0.1.2`
+    on the merge commit, GitHub release marked Latest). It covers everything since `v0.1.1`
     (2026-12-18): build identity/fingerprint (item 34), the review & validate flow (item 35)
-    and export to bytes (item 36). 👤 Merge the release PR, then tag that commit on `main`
-    `v0.1.2` and publish the GitHub release; consumers pinned to `v0.1.1` update their pin
-    afterwards.
+    and export to bytes (item 36).
+
+38. ✅ 2026-12-19 · **Optional FEAther «Resistencia» panel** (decision in
+    [decisions.md](decisions.md)): each part's catalog sheet has a collapsed «Resistencia
+    (FEAther, opcional)» panel embedding the external FEAther app
+    (https://sphamba.github.io/feather/, GPL-3.0, unmodified, no code copied) in an iframe
+    whose `src` is only set on first open — nothing loads or runs unless the user opts in,
+    and FEA is not part of the validation checklist and is never required. «Descargar STL
+    para FEAther» (`POST /api/feather/stl`, strict body, same Host/Origin/lock defences,
+    subprocess `scripts/feather_export.py`) exports the STL for the edited parameters with
+    the build fingerprint in the filename, to drag into FEAther; fallback link opens it in
+    a new tab. Results are estimates (FDM anisotropy caveat in the panel). Follow-ups, only
+    if earned by use: generate a `.fea` study file (published spec) preconfigured from
+    `print.json`, and record the safety factor against the fingerprint. Covered by
+    `tests/test_feather_tab.py`; the panel itself has not been visually checked in a
+    browser yet.
 
 ## Parked
 

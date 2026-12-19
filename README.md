@@ -257,6 +257,13 @@ belong to. `export_bytes` returns just the bytes. Several blocks become one
 labelled compound (STEP/GLB keep the names, STL merges); 3MF stays with the
 plate tooling, since a plate is a bed layout, not a part export.
 
+The web catalog also has an optional «Resistencia» panel on each part's
+sheet: it embeds the external [FEAther](https://sphamba.github.io/feather/)
+app (GPL-3.0, unmodified) for a browser-local strength estimate, loaded only
+when the panel is opened, with an STL download for the current parameters to
+drag into it. It is an estimate with safety margins, never a validation
+requirement.
+
 Parts are Python code and loading one runs it, so only load parts you trust. `scripts/`, the
 catalog (`web/`) and the Bambu Studio profiles are not in the package: for those, clone the repo.
 
