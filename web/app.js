@@ -1,4 +1,4 @@
-/* Catálogo local de light-cad: SPA por hash sobre manifest.json, sin build ni red. */
+/* light-cad local catalog: hash-routed SPA over manifest.json, zero build and zero CDN. */
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -11,17 +11,83 @@ const loader = new GLTFLoader();
 
 let manifest = null;
 let disposeViewer = null;
+const routeCleanups = [];
+
+function registerCleanup(fn) {
+  routeCleanups.push(fn);
+}
+
+function runRouteCleanups() {
+  while (routeCleanups.length) {
+    try {
+      routeCleanups.pop()();
+    } catch {
+      /* ignore teardown errors */
+    }
+  }
+}
 
 const VIEW_NAMES = {
-  iso: "Isométrica",
-  front: "Frontal",
-  top: "Superior",
-  side: "Lateral",
+  iso: "Isometric",
+  front: "Front",
+  top: "Top",
+  side: "Side",
 };
 
 marked.use({ gfm: true, breaks: false });
 
-/* ---------- utilidades ---------- */
+/* ---------- theme ---------- */
+
+function getTheme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+function syncThemeToggle() {
+  const button = document.getElementById("theme-toggle");
+  if (!button) return;
+  const isDark = getTheme() === "dark";
+  button.setAttribute("aria-pressed", String(isDark));
+  const label = button.querySelector(".lc-lamp-switch__label");
+  if (label) label.textContent = isDark ? "On" : "Off";
+  const aria = isDark
+    ? "Switch to light mode and turn the lamp off"
+    : "Switch to dark mode and turn the lamp on";
+  button.setAttribute("aria-label", aria);
+  button.setAttribute("title", aria);
+}
+
+function initThemeToggle() {
+  const button = document.getElementById("theme-toggle");
+  syncThemeToggle();
+  if (button) {
+    button.addEventListener("click", () => {
+      const next = getTheme() === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem("light-cad-theme", next);
+      } catch {
+        /* storage unavailable */
+      }
+      syncThemeToggle();
+      window.dispatchEvent(new Event("theme-changed"));
+    });
+  }
+  const media = matchMedia("(prefers-color-scheme: light)");
+  media.addEventListener("change", () => {
+    let saved = null;
+    try {
+      saved = localStorage.getItem("light-cad-theme");
+    } catch {
+      saved = null;
+    }
+    if (saved === "light" || saved === "dark") return;
+    document.documentElement.dataset.theme = media.matches ? "light" : "dark";
+    syncThemeToggle();
+    window.dispatchEvent(new Event("theme-changed"));
+  });
+}
+
+/* ---------- utilities ---------- */
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -43,7 +109,32 @@ function fmtBytes(bytes) {
   return `${bytes} B`;
 }
 
-/** href relativo a `base` resuelto contra la raíz del sitio ('' = raíz). */
+function fmtNumber(value) {
+  return String(Number(Number(value).toFixed(3)));
+}
+
+function plural(count, singular, pluralWord = `${singular}s`) {
+  return `${count} ${count === 1 ? singular : pluralWord}`;
+}
+
+function startElapsedTimer(statusNode, message) {
+  const started = Date.now();
+  const render = () => {
+    const secs = Math.floor((Date.now() - started) / 1000);
+    const m = Math.floor(secs / 60);
+    const s = String(secs % 60).padStart(2, "0");
+    statusNode.textContent = secs > 0 ? `${message} (${m}:${s})` : message;
+  };
+  render();
+  const timer = setInterval(render, 1000);
+  return {
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}
+
+/** Resolve href relative to `base` against the site root ('' = root). */
 function resolveHref(base, href) {
   const parts = base ? base.split("/") : [];
   for (const segment of href.split("/")) {
@@ -60,7 +151,107 @@ async function fetchText(path) {
   return response.text();
 }
 
-/* ---------- markdown -> DOM, con enlaces del catálogo ---------- */
+/* ---------- toast & confirmation dialog ---------- */
+
+function clearToast() {
+  const root = document.getElementById("toast-root");
+  if (!root) return;
+  root.hidden = true;
+  root.replaceChildren();
+}
+
+function showUndoToast({ message, undoLabel = "Undo", onUndo, linkHref, linkLabel }) {
+  const root = document.getElementById("toast-root");
+  if (!root) return;
+  const actions = el("div", { class: "toast-actions" });
+  if (onUndo) {
+    const undoBtn = el("button", { class: "btn primary", type: "button" }, undoLabel);
+    undoBtn.addEventListener("click", async () => {
+      undoBtn.disabled = true;
+      try {
+        await onUndo();
+      } finally {
+        undoBtn.disabled = false;
+      }
+    });
+    actions.append(undoBtn);
+  }
+  if (linkHref && linkLabel) {
+    actions.append(el("a", { class: "btn", href: linkHref }, linkLabel));
+  }
+  actions.append(
+    el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        "aria-label": "Dismiss notification",
+        onclick: clearToast,
+      },
+      "Dismiss"
+    )
+  );
+  root.replaceChildren(el("div", { class: "toast-bar" }, el("span", {}, message), actions));
+  root.hidden = false;
+}
+
+let confirmController = null;
+
+function confirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false }) {
+  if (!confirmController) {
+    const titleEl = el("h2", { id: "confirm-title" });
+    const messageEl = el("p", { id: "confirm-message" });
+    const cancelBtn = el("button", { class: "btn", type: "button" }, "Cancel");
+    const okBtn = el("button", { class: "btn", type: "button" }, "Confirm");
+    const dialog = el(
+      "dialog",
+      {
+        class: "confirm-dialog",
+        "aria-labelledby": "confirm-title",
+        "aria-describedby": "confirm-message",
+      },
+      el(
+        "div",
+        { class: "confirm-shell" },
+        titleEl,
+        messageEl,
+        el("div", { class: "confirm-actions" }, cancelBtn, okBtn)
+      )
+    );
+    document.body.append(dialog);
+    let resolver = null;
+    const finish = (value) => {
+      if (dialog.open) dialog.close();
+      const cb = resolver;
+      resolver = null;
+      if (cb) cb(value);
+    };
+    cancelBtn.addEventListener("click", () => finish(false));
+    okBtn.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      finish(false);
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) finish(false);
+    });
+    confirmController = (opts) =>
+      new Promise((resolve) => {
+        if (resolver) resolver(false);
+        resolver = resolve;
+        titleEl.textContent = opts.title;
+        messageEl.textContent = opts.message;
+        cancelBtn.textContent = opts.cancelLabel || "Cancel";
+        okBtn.textContent = opts.confirmLabel || "Confirm";
+        okBtn.className = `btn ${opts.danger ? "danger" : "primary"}`;
+        dialog.showModal();
+        cancelBtn.focus();
+      });
+  }
+  return confirmController({ title, message, confirmLabel, cancelLabel, danger });
+}
+
+/* ---------- markdown -> DOM, with catalog links ---------- */
 
 function docById(id) {
   return manifest.docs.find((doc) => doc.id === id) || null;
@@ -74,14 +265,6 @@ function pieceByReadmePath(path) {
   return manifest.pieces.find((piece) => piece.readme === path) || null;
 }
 
-/**
- * Renderiza `md` dentro de `container`, con `base` el directorio del fichero en el
- * sitio. El HTML pasa por DOMPurify: hoy todo el contenido es del repo, pero si
- * algún día se renderiza texto ajeno, un `<script>` en el markdown no debería
- * ejecutarse. Los enlaces que resuelven a otro documento o pieza del catálogo se
- * convierten en rutas hash; los que no resuelven a nada se dejan como texto, para
- * no enseñar enlaces rotos.
- */
 function renderMarkdown(md, container, base, { stripTitle = false, stripLeadQuote = false } = {}) {
   container.innerHTML = DOMPurify.sanitize(marked.parse(md));
   if (stripTitle && container.firstElementChild?.tagName === "H1") {
@@ -93,20 +276,17 @@ function renderMarkdown(md, container, base, { stripTitle = false, stripLeadQuot
   fixLinks(container, base);
 }
 
-/** Un fragmento de markdown en línea (una celda de tabla) dentro de `node`, ya saneado. */
 function renderInline(md, node, base) {
   node.innerHTML = DOMPurify.sanitize(marked.parseInline(md));
   fixLinks(node, base);
 }
 
-/** El markdown en línea de `md` como texto plano, sin enlaces ni formato (para una tarjeta). */
 function plainInline(md) {
   const node = document.createElement("span");
-  node.innerHTML = DOMPurify.sanitize(marked.parseInline(md));
+  node.innerHTML = DOMPurify.sanitize(marked.parseInline(String(md ?? "")));
   return node.textContent;
 }
 
-// Extensiones de imagen que un README enlaza y que el build copia al lado del HTML.
 const IMAGE_LINK = /\.(?:jpe?g|png|gif|webp|avif|svg)$/i;
 
 function fixLinks(container, base) {
@@ -116,14 +296,12 @@ function fixLinks(container, base) {
     const [path, anchor] = href.split("#");
 
     if (/\.(?:py|mjs|js)$/i.test(path)) {
-      // El script no se copia al catálogo: mejor texto plano que un enlace roto.
       link.replaceWith(document.createTextNode(link.textContent));
       continue;
     }
 
     const resolved = resolveHref(base, path);
     if (IMAGE_LINK.test(path)) {
-      // La imagen sí está en el sitio (parts/<pieza>/): se enlaza a su ruta resuelta.
       link.setAttribute("href", anchor ? `${resolved}#${anchor}` : resolved);
       continue;
     }
@@ -145,36 +323,36 @@ function fixLinks(container, base) {
   }
 }
 
-/* ---------- visor 3D ---------- */
+/* ---------- 3D viewer ---------- */
 
-// El glTF es Y-up: un punto de CAD (x, y, z) está en el visor en (x, z, -y).
+// glTF is Y-up: CAD point (x, y, z) maps to viewer (x, z, -y).
 const CAD_AXES = {
   X: new THREE.Vector3(1, 0, 0),
   Y: new THREE.Vector3(0, 0, -1),
   Z: new THREE.Vector3(0, 1, 0),
 };
-// Las mismas vistas que scripts/render.py. La superior se separa un poco del polo, porque
-// OrbitControls no define la orientación mirando justo en el eje vertical.
+
 const VIEW_DIRECTIONS = {
   iso: new THREE.Vector3(1, 1, 1),
   front: new THREE.Vector3(0, 0, 1),
   top: new THREE.Vector3(0, 1, 0.001),
   side: new THREE.Vector3(1, 0, 0),
 };
+
 const VIEW_LABELS = [
-  ["iso", "Isométrica"],
-  ["front", "Frontal"],
-  ["top", "Superior"],
-  ["side", "Lateral"],
+  ["iso", "Iso"],
+  ["front", "Front"],
+  ["top", "Top"],
+  ["side", "Side"],
 ];
+
 const INITIAL_VIEW = new THREE.Vector3(0.7, 0.5, 1);
-const EDGE_ANGLE = 30; // grados: por debajo, la cara se considera curva y no se dibuja arista
+const EDGE_ANGLE = 30;
 const XRAY_OPACITY = 0.22;
-const GHOST_COLOR = 0xf59e0b; // modelo anterior al comparar: ámbar, que no es color de ninguna pieza
+const GHOST_COLOR = 0xf59e0b;
 const GHOST_OPACITY = 0.3;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** Punto de CAD [x, y, z] en el espacio del visor (Y arriba). */
 function cadToViewer([x, y, z]) {
   return new THREE.Vector3()
     .addScaledVector(CAD_AXES.X, x)
@@ -182,7 +360,6 @@ function cadToViewer([x, y, z]) {
     .addScaledVector(CAD_AXES.Z, z);
 }
 
-/** Punto del visor de vuelta a CAD, redondeado a 0,1 µm. */
 function viewerToCad(point) {
   return [CAD_AXES.X, CAD_AXES.Y, CAD_AXES.Z].map(
     (axis) => Math.round(point.dot(axis) * 1e4) / 1e4
@@ -214,25 +391,23 @@ function applyBlockStyle(material, block) {
   return material;
 }
 
-/** Crea el visor dentro de `canvas` para la pieza; devuelve la función de limpieza. */
 function createViewer(canvas, piece) {
-  // El stencil rellena la sección del plano de corte (ver buildCaps).
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const scene = new THREE.Scene();
-  const scheme = matchMedia("(prefers-color-scheme: dark)");
-  scene.background = new THREE.Color(scheme.matches ? 0x1a1f26 : 0xffffff);
+  const isDark = () => getTheme() === "dark";
+  scene.background = new THREE.Color(isDark() ? 0x0b0f16 : 0xf8fafc);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.35);
   sun.position.set(1, 2, 1.5);
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.5);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.55);
   fill.position.set(-1.5, -0.5, -1);
   scene.add(fill);
 
@@ -240,8 +415,34 @@ function createViewer(canvas, piece) {
   scene.add(group);
 
   let grid = null;
+  let lastGridSize = 100;
+  let lastGridY = 0;
 
-  /** Encuadra todo el modelo mirando desde `direction`. */
+  function buildGrid(size, yPos) {
+    lastGridSize = size;
+    lastGridY = yPos;
+    if (grid) {
+      scene.remove(grid);
+      grid.geometry.dispose();
+      grid.material.dispose();
+    }
+    const dark = isDark();
+    grid = new THREE.GridHelper(
+      size,
+      Math.max(size / 10, 4),
+      dark ? 0x3b63a8 : 0x94a3b8,
+      dark ? 0x1d293e : 0xdbe4f0
+    );
+    grid.position.y = yPos;
+    const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
+    for (const mat of materials) {
+      mat.transparent = true;
+      mat.opacity = dark ? 0.42 : 0.85;
+      mat.needsUpdate = true;
+    }
+    scene.add(grid);
+  }
+
   function frameFrom(direction) {
     const box = new THREE.Box3().setFromObject(group);
     if (box.isEmpty()) return;
@@ -256,29 +457,17 @@ function createViewer(canvas, piece) {
     camera.updateProjectionMatrix();
     controls.target.copy(center);
 
-    if (grid) scene.remove(grid);
-    const size = Math.ceil(radius * 4 / 10) * 10;
-    grid = new THREE.GridHelper(size, Math.max(size / 10, 4), 0x8a939d, 0xd7dce2);
-    grid.position.y = box.min.y;
-    styleGrid();
-    scene.add(grid);
+    const size = Math.ceil((radius * 4) / 10) * 10;
+    buildGrid(size, box.min.y);
     controls.update();
   }
 
-  function styleGrid() {
-    grid.material.transparent = scheme.matches;
-    grid.material.opacity = scheme.matches ? 0.35 : 1;
-    grid.material.needsUpdate = true;
+  function onThemeChange() {
+    scene.background.set(isDark() ? 0x0b0f16 : 0xf8fafc);
+    if (grid) buildGrid(lastGridSize, lastGridY);
   }
+  window.addEventListener("theme-changed", onThemeChange);
 
-  // Si cambia el tema del sistema con la página abierta, fondo y rejilla lo siguen.
-  function onSchemeChange() {
-    scene.background.set(scheme.matches ? 0x1a1f26 : 0xffffff);
-    if (grid) styleGrid();
-  }
-  scheme.addEventListener("change", onSchemeChange);
-
-  /** Reencuadra sin cambiar la orientación que haya elegido el usuario. */
   function fitView() {
     frameFrom(camera.position.clone().sub(controls.target));
   }
@@ -287,7 +476,7 @@ function createViewer(canvas, piece) {
     if (VIEW_DIRECTIONS[name]) frameFrom(VIEW_DIRECTIONS[name]);
   }
 
-  // Plano de corte: en `cut.fraction` del tamaño del modelo a lo largo del eje elegido.
+  // Section cut plane with stencil-capped solid faces.
   const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   const cut = { axis: null, fraction: 0.5, flip: false };
   const capGroup = new THREE.Group();
@@ -310,20 +499,14 @@ function createViewer(canvas, piece) {
   const stencilBack = stencilMaterial(THREE.BackSide, THREE.IncrementWrapStencilOp);
   const stencilFront = stencilMaterial(THREE.FrontSide, THREE.DecrementWrapStencilOp);
   const edgeMaterial = new THREE.LineBasicMaterial({
-    color: 0x14181d,
+    color: 0x0d1117,
     transparent: true,
     opacity: 0.55,
     clippingPlanes: [cutPlane],
   });
 
-  /**
-   * Tapa de la sección de cada bloque. Cada malla marca en el stencil los píxeles donde el plano
-   * queda dentro del sólido (caras traseras menos delanteras) y la tapa se pinta solo ahí, de modo
-   * que un corte enseña paredes macizas y no una cáscara hueca. El stencil se limpia tras cada
-   * bloque para que no se mezclen entre sí.
-   */
   function buildCaps(entry, index) {
-    const color = new THREE.Color(entry.block.color || 0xc4cad2).lerp(new THREE.Color(0xe0562b), 0.55);
+    const color = new THREE.Color(entry.block.color || 0xc4cad2).lerp(new THREE.Color(0xf59e0b), 0.5);
     for (const mesh of entry.meshes) {
       for (const material of [stencilBack, stencilFront]) {
         const stencil = new THREE.Mesh(mesh.geometry, material);
@@ -355,7 +538,6 @@ function createViewer(canvas, piece) {
     capGroup.add(cap);
   }
 
-  /** Coloca plano y tapas según el estado de `cut` y avisa de la posición en mm de CAD. */
   function updateCut() {
     const active = cut.axis !== null && blockRoots.length > 0;
     renderer.localClippingEnabled = active;
@@ -364,15 +546,12 @@ function createViewer(canvas, piece) {
       mesh.visible = active;
     });
     let value = null;
-    let range = null;
     if (active) {
       const axis = CAD_AXES[cut.axis];
       const box = new THREE.Box3().setFromObject(group);
       const ends = [axis.dot(box.min), axis.dot(box.max)];
-      range = [Math.min(...ends), Math.max(...ends)];
+      const range = [Math.min(...ends), Math.max(...ends)];
       value = range[0] + (range[1] - range[0]) * cut.fraction;
-      // Sin invertir se quita la parte que queda hacia la cámara en la vista fija de ese eje
-      // (frontal mira desde -Y; lateral, desde +X; superior, desde +Z): la sección queda de cara.
       const keepAbove = (cut.axis === "Y") !== cut.flip;
       cutPlane.normal.copy(axis).multiplyScalar(keepAbove ? 1 : -1);
       cutPlane.constant = keepAbove ? -value : value;
@@ -406,8 +585,6 @@ function createViewer(canvas, piece) {
     });
   }
 
-  // Estado de los bloques cargados. `loadBlocks` los sustituye enteros (al regenerar con otros
-  // parámetros); los toggles y el explode se conservan entre cargas.
   let blockRoots = [];
   let origins = [];
   let offsets = null;
@@ -421,13 +598,10 @@ function createViewer(canvas, piece) {
   let loadToken = 0;
   let firstLoad = true;
   const hidden = new Set();
-  const EXPLODE_GAIN = 1.0; // con el control al máximo, cada bloque dobla su distancia al centro
+  const EXPLODE_GAIN = 1.0;
   let blockNames = [];
 
-  // Cota seleccionada: una línea SVG sobre el canvas entre los dos puntos medidos (en CAD) y su
-  // valor. Es 2D a propósito: se ve entera desde cualquier vista y con cualquier corte, y se
-  // recoloca en cada fotograma desde los puntos 3D. Los puntos son del modelo montado, así que con
-  // el explode no siguen a ningún bloque: la cota se oculta mientras los bloques estén separados.
+  // 2D SVG dimension overlay synced with the 3D camera.
   const stage = canvas.parentElement;
   const dimSvg = svgEl("svg", { class: "dim-overlay", "aria-hidden": "true" });
   const dimLine = svgEl("line", { class: "dim-line" });
@@ -436,11 +610,10 @@ function createViewer(canvas, piece) {
   dimSvg.append(dimLine, ...dimTicks);
   stage.append(dimSvg, dimLabel);
   dimSvg.style.display = dimLabel.style.display = "none";
-  let dimension = null; // {label, text, points: [Vector3, Vector3]}
+  let dimension = null;
   let dimState = "";
   const screenEnds = [new THREE.Vector3(), new THREE.Vector3()];
 
-  /** Muestra u oculta la cota según haya una y los bloques estén juntos; avisa si cambia. */
   function refreshDimension() {
     const shown = dimension !== null && explodeFactor === 0;
     dimSvg.style.display = dimLabel.style.display = shown ? "" : "none";
@@ -455,14 +628,12 @@ function createViewer(canvas, piece) {
           text: dimension?.text ?? null,
           shown,
           exploded,
-          // Lo que se dibuja, devuelto a CAD: así se puede comprobar contra el valor medido.
           ends: shown ? dimension.points.map(viewerToCad) : null,
         },
       })
     );
   }
 
-  /** Coloca la línea y la etiqueta de la cota según la cámara de este fotograma. */
   function updateDimension() {
     if (dimension === null || explodeFactor !== 0) return;
     const width = canvas.clientWidth;
@@ -481,7 +652,6 @@ function createViewer(canvas, piece) {
     dimLine.setAttribute("y1", a.y);
     dimLine.setAttribute("x2", b.x);
     dimLine.setAttribute("y2", b.y);
-    // Un trazo cruzado en cada extremo, perpendicular a la línea tal como se ve.
     const along = new THREE.Vector2(b.x - a.x, b.y - a.y);
     const normal =
       along.lengthSq() > 1e-6
@@ -493,17 +663,15 @@ function createViewer(canvas, piece) {
       dimTicks[index].setAttribute("x2", end.x + normal.x * 7);
       dimTicks[index].setAttribute("y2", end.y + normal.y * 7);
     });
-    // Con el corte puesto, un extremo en la parte quitada deja la cota en el aire: se avisa.
     const removed =
       cut.axis !== null && dimension.points.some((point) => cutPlane.distanceToPoint(point) < -1e-6);
-    const text = removed ? `${dimension.text} · en la parte quitada` : dimension.text;
+    const text = removed ? `${dimension.text} (in cut section)` : dimension.text;
     dimSvg.classList.toggle("removed", removed);
     if (dimLabel.textContent !== text) dimLabel.textContent = text;
     dimLabel.style.left = `${(a.x + b.x) / 2}px`;
     dimLabel.style.top = `${(a.y + b.y) / 2}px`;
   }
 
-  /** Señala {label, value, ends: [[x,y,z],[x,y,z]]} (CAD, mm) o quita la cota actual (null). */
   function setDimension(next) {
     dimension = next
       ? { label: next.label, text: `${fmtNumber(next.value)} mm`, points: next.ends.map(cadToViewer) }
@@ -511,10 +679,7 @@ function createViewer(canvas, piece) {
     refreshDimension();
   }
 
-  // Modelo anterior (al regenerar): los bloques de la carga previa, translúcidos y de otro color,
-  // sobre el nuevo. Cada uno se mueve con el explode del bloque nuevo del mismo nombre y se oculta
-  // con el suyo. Viven fuera de `group` para no contar en el encuadre, el tamaño ni el explode. El
-  // plano de corte también los recorta, pero sin tapa.
+  // Ghost overlay for comparing previous build or historical version.
   const ghostGroup = new THREE.Group();
   scene.add(ghostGroup);
   const ghostMaterial = new THREE.MeshBasicMaterial({
@@ -531,13 +696,13 @@ function createViewer(canvas, piece) {
     opacity: 0.8,
     clippingPlanes: [cutPlane],
   });
-  let ghosts = []; // [{name, root, origin}]
+  let ghosts = [];
   let ghostOn = true;
   let ghostToken = 0;
-  let shownBlocks = null; // los bloques de la última carga completada
+  let shownBlocks = null;
 
   function disposeRoot(root) {
-    root.traverse((object) => object.geometry?.dispose()); // los materiales del modelo anterior son compartidos
+    root.traverse((object) => object.geometry?.dispose());
   }
 
   function placeGhosts() {
@@ -566,7 +731,6 @@ function createViewer(canvas, piece) {
     }
   }
 
-  /** Muestra `blocks` como modelo anterior; una carga más nueva descarta a la anterior. */
   function loadGhost(blocks, label = "") {
     const token = ++ghostToken;
     return Promise.all(
@@ -608,7 +772,6 @@ function createViewer(canvas, piece) {
       });
   }
 
-  /** Bloque en su posición de montaje -> su desplazamiento respecto al centro del conjunto. */
   function explodeOffsets() {
     const whole = new THREE.Box3().setFromObject(group);
     const global = whole.getCenter(new THREE.Vector3());
@@ -620,12 +783,6 @@ function createViewer(canvas, piece) {
   function setExplode(factor) {
     explodeFactor = factor;
     if (!offsets) return;
-    // Cada bloque se aleja del centro en proporción a lo lejos que ya está de él, como en un
-    // despiece: así dos bloques apilados por el mismo lado del centro (central y superior) se
-    // separan entre sí, cosa que una dirección normalizada no hacía (se movían a la vez).
-    // Se mueve el nodo raíz de cada bloque, no el mesh: la raíz está en mm de mundo, mientras
-    // un mesh puede vivir bajo la rotación Z-up→Y-up del glTF (metros). Los desplazamientos son
-    // los del conjunto montado, fijados al cargar, para que el explode no se realimente.
     blockRoots.forEach((root, index) => {
       root.position.copy(origins[index]).addScaledVector(offsets[index], factor * EXPLODE_GAIN);
     });
@@ -657,23 +814,18 @@ function createViewer(canvas, piece) {
     caps = [];
   }
 
-  /**
-   * Carga (o sustituye) los bloques del visor. Una carga más nueva descarta a la anterior. Con
-   * `compare`, los bloques que había antes quedan como modelo anterior; sin él, se quita.
-   */
   function loadBlocks(blocks, { compare = false } = {}) {
     const token = ++loadToken;
     canvas.dispatchEvent(new CustomEvent("blocks-loading"));
     const pending = blocks.map(async (block) => {
       const gltf = await loader.loadAsync(block.glb);
       const root = gltf.scene;
-      root.scale.setScalar(1000); // glTF en metros; el repo trabaja en mm
+      root.scale.setScalar(1000);
       const loaded = { root, block, meshes: [], materials: [] };
       root.traverse((child) => {
         if (!child.isMesh) return;
         const material = applyBlockStyle(child.material || defaultMaterial(), block);
         material.clippingPlanes = [cutPlane];
-        // Deja las aristas por delante de las caras que las forman.
         material.polygonOffset = true;
         material.polygonOffsetFactor = 1;
         material.polygonOffsetUnits = 1;
@@ -718,15 +870,13 @@ function createViewer(canvas, piece) {
         applyDisplayMode();
         offsets = explodeOffsets();
         const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
-        modelSize = { x: size.x, y: size.z, z: size.y }; // ejes de CAD: el glTF es Y-up
+        modelSize = { x: size.x, y: size.z, z: size.y };
         setExplode(explodeFactor);
-        // Al regenerar se conserva la cámara, para comparar; "Encuadre" la reencuadra.
         if (firstLoad) frameFrom(INITIAL_VIEW);
         firstLoad = false;
         const previous = shownBlocks;
         shownBlocks = blocks;
         const urls = (list) => list.map((block) => block.glb).join();
-        // Los mismos ficheros que ya se ven no son un cambio: se deja el modelo anterior como esté.
         if (!compare) clearGhost();
         else if (previous && urls(previous) !== urls(blocks)) loadGhost(previous);
         canvas.dispatchEvent(new CustomEvent("blocks-ready"));
@@ -798,13 +948,18 @@ function createViewer(canvas, piece) {
       placeGhosts();
     },
     dispose() {
-      loadToken += 1; // una carga en vuelo ya no debe tocar la escena
+      loadToken += 1;
       cancelAnimationFrame(frame);
-      scheme.removeEventListener("change", onSchemeChange);
+      window.removeEventListener("theme-changed", onThemeChange);
       observer.disconnect();
       controls.dispose();
       clearBlocks();
       clearGhost();
+      if (grid) {
+        scene.remove(grid);
+        grid.geometry.dispose();
+        grid.material.dispose();
+      }
       scene.remove(ghostGroup);
       ghostMaterial.dispose();
       ghostEdgeMaterial.dispose();
@@ -819,24 +974,23 @@ function createViewer(canvas, piece) {
   };
 }
 
-/* ---------- páginas ---------- */
+/* ---------- pages ---------- */
 
-function setActiveNav(name) {
+function setActiveNav(name, exact = true) {
   document.querySelectorAll("#nav a").forEach((link) => {
     const active = link.dataset.nav === name;
     link.classList.toggle("active", active);
-    if (active) link.setAttribute("aria-current", "page");
+    if (active && exact) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
 }
 
-// Lifecycle stages, in the order of the README template's status line. The stage of a piece is
-// the first of these emoji that appears in its status text.
+// Match README status emoji internally, render clean text + dot badges in UI.
 const STAGES = [
-  ["🔲", "Especificación"],
-  ["🚧", "Modelando"],
-  ["🖨️", "Impresa"],
-  ["✅", "En uso"],
+  ["🔲", "Spec", ""],
+  ["🚧", "Modeling", "warn"],
+  ["🖨️", "Printed", "ok"],
+  ["✅", "In use", "ok"],
 ];
 
 function stageOf(piece) {
@@ -844,19 +998,17 @@ function stageOf(piece) {
   return found ? found[0] : "";
 }
 
-/** Etapa corta para la tarjeta ("🚧 Modelando"); el estado completo va en el `title`. */
-function stageBadge(piece) {
+function stageMeta(piece) {
   const emoji = stageOf(piece);
-  if (!emoji) return piece.status;
-  const [, label] = STAGES.find(([mark]) => mark === emoji);
-  return `${emoji} ${label}`;
+  if (!emoji) return { label: piece.status || "Unknown", cls: "" };
+  const [, label, cls] = STAGES.find(([mark]) => mark === emoji);
+  return { label, cls };
 }
 
 function printCount(piece) {
   return piece.prints ? piece.prints.rows.length : 0;
 }
 
-/** Texto en minúsculas y sin acentos, para buscar sin fijarse en ellos. */
 function fold(text) {
   return String(text ?? "")
     .normalize("NFD")
@@ -864,13 +1016,25 @@ function fold(text) {
     .toLowerCase();
 }
 
-/** Las piezas de calibración siguen el prefijo `calibration-` en projects/. */
 function isCalibration(piece) {
   return piece.id.startsWith("calibration-");
 }
 
-// Filtros del catálogo: se conservan al ir a una pieza y volver.
 const catalogFilter = { query: "", scope: "", stage: "", printed: "", kind: "" };
+
+function hasActiveCatalogFilter() {
+  return Boolean(
+    catalogFilter.query ||
+      catalogFilter.scope ||
+      catalogFilter.stage ||
+      catalogFilter.printed ||
+      catalogFilter.kind
+  );
+}
+
+function activeDropdownCount() {
+  return [catalogFilter.stage, catalogFilter.printed, catalogFilter.kind].filter(Boolean).length;
+}
 
 function pieceMatches(piece, filter) {
   if (filter.scope === "calibration" && !isCalibration(piece)) return false;
@@ -895,65 +1059,68 @@ function pieceMatches(piece, filter) {
   return terms.every((term) => haystack.includes(term));
 }
 
+function makeBadge(label, cls = "", { dot = false, title = "" } = {}) {
+  const attrs = { class: `badge${cls ? ` ${cls}` : ""}` };
+  if (title) attrs.title = title;
+  return el("span", attrs, dot ? el("span", { class: "badge-dot", "aria-hidden": "true" }) : null, label);
+}
+
 function pieceCard(piece) {
   const prints = printCount(piece);
+  const stage = stageMeta(piece);
   return el(
     "a",
     { class: "card", href: `#/piece/${piece.id}` },
-    piece.thumbnail
-      ? el("img", { src: piece.thumbnail, alt: `Render de ${piece.title}`, loading: "lazy" })
-      : el("div", { class: "card-body" }, "Sin render"),
+    el(
+      "div",
+      { class: "card-media" },
+      piece.thumbnail
+        ? el("img", { src: piece.thumbnail, alt: `Render of ${piece.title}`, loading: "lazy" })
+        : el("span", { class: "card-media-empty" }, "No render")
+    ),
     el(
       "div",
       { class: "card-body" },
-      // La carpeta de la pieza: es el nombre de sus ficheros (projects/<id>, exports/<id>.stl).
       el(
         "div",
         { class: "card-head" },
         el("div", { class: "card-id" }, piece.id),
-        isCalibration(piece) ? el("span", { class: "badge calibration" }, "calibración") : null
+        isCalibration(piece) ? makeBadge("Calibration", "calibration") : null
       ),
       el("div", { class: "card-title" }, piece.title),
-      piece.description
-        ? el("div", { class: "card-desc" }, plainInline(piece.description))
-        : null,
+      piece.description ? el("div", { class: "card-desc" }, plainInline(piece.description)) : null,
       el(
         "div",
         { class: "badges" },
-        piece.status
-          ? el("span", { class: "badge", title: piece.status }, stageBadge(piece))
-          : null,
-        el(
-          "span",
-          { class: `badge ${prints ? "printed" : "unprinted"}` },
-          prints ? `${prints} ${prints === 1 ? "impresión" : "impresiones"}` : "sin imprimir"
-        ),
+        piece.status ? makeBadge(stage.label, stage.cls, { dot: true, title: piece.status }) : null,
+        makeBadge(prints ? plural(prints, "print") : "Unprinted", prints ? "printed" : "unprinted"),
         piece.validation === "validated"
-          ? el("span", { class: "badge printed" }, "✓ validada")
+          ? makeBadge("Validated", "printed")
           : piece.validation === "changed-since-validated"
-            ? el("span", { class: "badge calibration" }, "cambios sin validar")
+            ? makeBadge("Unvalidated edits", "warn")
             : null
       )
     )
   );
 }
 
-/** Tarjeta de la cama combinada de fase 2 (calibration-holes, calibration-clearance y calibration-walls). */
 function buildCalibrationPlateCard() {
   const status = el("p", { class: "params-status muted", role: "status" });
   const result = el("div", { class: "slice-result" });
-  const openBtn = el("button", { class: "btn primary", type: "button" }, "Abrir cama combinada en Bambu Studio");
-  const sliceBtn = el("button", { class: "btn", type: "button" }, "Laminar cama combinada");
+  const openBtn = el("button", { class: "btn primary", type: "button" }, "Open combined plate in Bambu Studio");
+  const sliceBtn = el("button", { class: "btn", type: "button" }, "Slice combined plate");
 
   async function runPreset(action) {
     openBtn.disabled = true;
     sliceBtn.disabled = true;
     result.replaceChildren();
     status.className = "params-status muted";
-    status.textContent =
+    const timer = startElapsedTimer(
+      status,
       action === "open"
-        ? "Preparando la cama combinada… (unos segundos)"
-        : "Laminando la cama combinada… (puede tardar un minuto)";
+        ? "Preparing combined plate"
+        : "Slicing combined plate (may take about a minute)"
+    );
     let httpStatus = 0;
     try {
       const response = await fetch("/api/plate-preset", {
@@ -966,12 +1133,12 @@ function buildCalibrationPlateCard() {
       try {
         data = await response.json();
       } catch {
-        /* respuesta no JSON: cubierta abajo */
+        /* non-JSON response handled below */
       }
       if (httpStatus === 404 || httpStatus === 405) {
         throw new Error(
-          "Reinicia scripts/serve_catalog.py para activar /api/plate-preset, o ejecuta: " +
-            ".\\.venv\\Scripts\\python.exe scripts\\plate.py calibration-holes calibration-clearance calibration-walls --name calibration --open"
+          "Restart scripts/serve_catalog.py to enable /api/plate-preset, or run: " +
+            "scripts/plate.py calibration-holes calibration-clearance calibration-walls --name calibration --open"
         );
       }
       if (!response.ok) throw new Error(data?.error || `HTTP ${httpStatus}`);
@@ -979,8 +1146,8 @@ function buildCalibrationPlateCard() {
         const count = (data.files || []).length;
         status.className = "params-status ok";
         status.textContent =
-          `Abierta en Bambu Studio (${count} ${count === 1 ? "cama" : "camas"}). ` +
-          "Elige impresora, filamento y proceso sin soportes, y lamina.";
+          `Opened in Bambu Studio (${plural(count, "plate")}). ` +
+          "Select printer, filament, and a no-supports profile, then slice.";
       } else {
         let count = 0;
         for (const report of data.reports || []) {
@@ -990,7 +1157,7 @@ function buildCalibrationPlateCard() {
           for (const plate of report.plates || []) {
             count += 1;
             result.append(
-              el("h4", {}, `${report.plate} · cama ${plate.index}`),
+              el("h4", {}, `${report.plate} · plate ${plate.index}`),
               el(
                 "table",
                 { class: "meta-table" },
@@ -1005,12 +1172,12 @@ function buildCalibrationPlateCard() {
             el(
               "p",
               { class: "muted small" },
-              `Plancha: ${report.bed_type}. Ajustes aplicados: ${applied.length ? applied.join(", ") : "ninguno (perfil base)"}.`
+              `Bed type: ${report.bed_type}. Applied overrides: ${applied.length ? applied.join(", ") : "none (base profile)"}.`
             )
           );
         }
         status.className = "params-status ok";
-        status.textContent = `Laminado completado: ${count} ${count === 1 ? "cama" : "camas"}.`;
+        status.textContent = `Sliced ${plural(count, "plate")}.`;
       }
     } catch (error) {
       status.className = "params-status error";
@@ -1019,8 +1186,9 @@ function buildCalibrationPlateCard() {
           ? error.message
           : action === "slice"
             ? sliceFailure(httpStatus, error.message)
-            : `No se pudo abrir la cama: ${error.message}`;
+            : `Could not open combined plate: ${error.message}`;
     } finally {
+      timer.stop();
       openBtn.disabled = false;
       sliceBtn.disabled = false;
     }
@@ -1032,11 +1200,11 @@ function buildCalibrationPlateCard() {
   return el(
     "section",
     { class: "calibration-plate-card", hidden: "" },
-    el("h2", {}, "Cama combinada de calibración (Fase 2)"),
+    el("h2", {}, "Combined calibration plate (Phase 2)"),
     el(
       "p",
       { class: "muted small" },
-      "Las 3 probetas de fase 2 (calibration-holes, calibration-clearance y calibration-walls) se imprimen juntas en un mismo trabajo y sin soportes. calibration-fit va aparte."
+      "Prints calibration-holes, calibration-clearance, and calibration-walls together in one job without supports. Print calibration-fit separately."
     ),
     el("div", { class: "params-actions" }, openBtn, sliceBtn),
     status,
@@ -1045,23 +1213,35 @@ function buildCalibrationPlateCard() {
 }
 
 function pageCatalog() {
-  setActiveNav("pieces");
+  setActiveNav("pieces", true);
+  document.title = "Catalog — light-cad";
   const total = manifest.pieces.length;
   const grid = el("div", { class: "grid" });
   const summary = el("p", { class: "muted small", role: "status" });
+  const clearInlineBtn = el(
+    "button",
+    {
+      class: "btn-link",
+      type: "button",
+      hidden: "",
+      onclick: () => clearFilters(),
+    },
+    "Clear filters"
+  );
   const none = el(
     "div",
     { class: "empty", hidden: "" },
-    "Ninguna pieza coincide con la búsqueda y los filtros. ",
-    el("button", { class: "btn", type: "button", onclick: () => clearFilters() }, "Quitar filtros")
+    "No parts match your search and filters. ",
+    el("button", { class: "btn", type: "button", onclick: () => clearFilters() }, "Clear filters")
   );
 
   const search = el("input", {
     type: "search",
     id: "piece-search",
-    placeholder: "Buscar por nombre, descripción, estado o bloque…",
+    placeholder: "Search parts, folders, blocks…",
+    title: "Press / to focus search",
     value: catalogFilter.query,
-    "aria-label": "Buscar piezas",
+    "aria-label": "Search parts",
     oninput: (event) => {
       catalogFilter.query = event.target.value;
       renderGrid();
@@ -1075,6 +1255,7 @@ function pageCatalog() {
         "aria-label": label,
         onchange: (event) => {
           catalogFilter[key] = event.target.value;
+          syncFilterToggle();
           renderGrid();
         },
       },
@@ -1085,30 +1266,53 @@ function pageCatalog() {
     control.value = catalogFilter[key];
     return control;
   }
+
   const stageCounts = Object.fromEntries(
     STAGES.map(([emoji]) => [emoji, manifest.pieces.filter((p) => stageOf(p) === emoji).length])
   );
   const selects = [
-    select("stage", "Estado", [
-      ["", "Todos los estados"],
+    select("stage", "Lifecycle stage", [
+      ["", "All stages"],
       ...STAGES.map(([emoji, name]) => [
         emoji,
-        `${emoji} ${name} (${stageCounts[emoji]})`,
+        `${name} (${stageCounts[emoji]})`,
         stageCounts[emoji] === 0 && catalogFilter.stage !== emoji,
       ]),
     ]),
-    select("printed", "Impresión", [
-      ["", "Impresas y no"],
-      ["yes", "Con impresiones registradas"],
-      ["no", "Sin imprimir"],
+    select("printed", "Print status", [
+      ["", "Printed & unprinted"],
+      ["yes", "With recorded prints"],
+      ["no", "Unprinted only"],
     ]),
-    select("kind", "Tipo", [
-      ["", "Cualquier tipo"],
-      ["assembly", "Ensamblajes (varios bloques)"],
-      ["single", "Una sola pieza"],
-      ["params", "Con parámetros editables"],
+    select("kind", "Part type", [
+      ["", "Any type"],
+      ["assembly", "Assemblies (multi-block)"],
+      ["single", "Single block"],
+      ["params", "Editable parameters"],
     ]),
   ];
+
+  const filtersExtra = el("div", { class: "filters-extra", id: "catalog-filters-extra" }, ...selects);
+  const filtersToggle = el(
+    "button",
+    {
+      class: "btn filters-toggle",
+      type: "button",
+      "aria-expanded": "false",
+      "aria-controls": "catalog-filters-extra",
+      onclick: () => {
+        const open = filtersExtra.classList.toggle("open");
+        filtersToggle.setAttribute("aria-expanded", String(open));
+      },
+    },
+    "Filters"
+  );
+
+  function syncFilterToggle() {
+    const count = activeDropdownCount();
+    filtersToggle.textContent = count ? `Filters (${count})` : "Filters";
+  }
+  syncFilterToggle();
 
   const calibrationCount = manifest.pieces.filter(isCalibration).length;
   const partsCount = total - calibrationCount;
@@ -1130,11 +1334,11 @@ function pageCatalog() {
   const scopeTabs = calibrationCount
     ? el(
         "div",
-        { class: "subtabs scope-tabs", role: "group", "aria-label": "Categoría" },
+        { class: "subtabs scope-tabs", role: "group", "aria-label": "Category" },
         [
-          ["", `Todas (${total})`],
-          ["parts", `Piezas (${partsCount})`],
-          ["calibration", `Calibración (${calibrationCount})`],
+          ["", `All (${total})`],
+          ["parts", `Parts (${partsCount})`],
+          ["calibration", `Calibration (${calibrationCount})`],
         ].map(([value, label]) => {
           const button = el(
             "button",
@@ -1158,7 +1362,10 @@ function pageCatalog() {
   function clearFilters() {
     Object.assign(catalogFilter, { query: "", scope: "", stage: "", printed: "", kind: "" });
     search.value = "";
-    selects.forEach((control) => (control.value = ""));
+    selects.forEach((control) => {
+      control.value = "";
+    });
+    syncFilterToggle();
     syncScope();
     renderGrid();
   }
@@ -1167,69 +1374,71 @@ function pageCatalog() {
     const shown = manifest.pieces.filter((piece) => pieceMatches(piece, catalogFilter));
     grid.replaceChildren(...shown.map(pieceCard));
     none.hidden = shown.length > 0;
+    clearInlineBtn.hidden = !hasActiveCatalogFilter();
     summary.textContent =
       shown.length === total
-        ? `${total} ${total === 1 ? "pieza" : "piezas"}`
-        : `${shown.length} de ${total} piezas`;
+        ? plural(total, "part")
+        : `${shown.length} of ${plural(total, "part")}`;
   }
 
   app.replaceChildren(
     el(
       "div",
       { class: "page-head" },
-      el("h1", {}, "Piezas"),
-      el("a", { class: "btn primary", href: "#/new" }, "Nueva pieza")
+      el("h1", {}, "Parts"),
+      el("a", { class: "btn primary", href: "#/new" }, "New part")
     ),
     el(
       "p",
       { class: "lead" },
-      "Piezas de projects/, con su visor 3D, sus medidas críticas, su registro de impresión y sus descargas."
+      "Parametric parts from projects/ with live 3D inspection, critical dimensions, print logs, and CAD exports."
     ),
     total
       ? el(
           "div",
           {},
-          scopeTabs,
-          el("div", { class: "filters" }, search, ...selects),
+          el(
+            "div",
+            { class: "catalog-controls" },
+            el("div", { class: "catalog-top-row" }, scopeTabs),
+            el("div", { class: "filters" }, search, filtersToggle, filtersExtra)
+          ),
           calibrationCard,
-          summary,
+          el("div", { class: "catalog-summary-row" }, summary, clearInlineBtn),
           grid,
           none
         )
       : el(
           "div",
           { class: "empty" },
-          "No hay piezas todavía. Copia projects/_template/ y construye algo."
+          "No parts yet. Start from the New part form or copy projects/_template/."
         )
   );
   if (total) renderGrid();
 }
 
 const PIECE_TABS = [
-  ["model", "Modelo 3D"],
-  ["spec", "Especificación"],
+  ["model", "3D Model"],
+  ["print", "Print"],
+  ["spec", "Spec"],
   ["renders", "Renders"],
-  ["references", "Referencias"],
-  ["illustrations", "Ilustraciones"],
+  ["references", "References"],
+  ["illustrations", "Illustrations"],
 ];
 
-// Ficha abierta: {id, show(tab, sub), fill(query)}. Cambiar de pestaña dentro de la misma pieza no
-// vuelve a montar la página (ni el visor WebGL): el router llama a show() y listo.
 let piecePage = null;
-// Los valores editados, como consulta `?TOP_HEIGHT=70` detrás de la ruta: se conservan al cambiar
-// de pestaña, se borran con «Valores por defecto» y no pasan de una pieza a otra.
 let pieceQuery = "";
 
 function pagePiece(id, tab = "model", sub = "", query = "") {
-  setActiveNav("pieces");
+  setActiveNav("pieces", false);
   const piece = manifest.pieces.find((entry) => entry.id === id);
-  if (!piece) return pageMissing(`No existe la pieza "${id}".`);
+  if (!piece) return pageMissing(`Part "${id}" does not exist.`);
 
   document.title = `${piece.title} — light-cad`;
   const illustrations = manifest.illustrations.filter((illo) => illo.piece === piece.id);
   const references = piece.references || [];
+  const printsTotal = printCount(piece);
 
-  /** Sin ilustraciones o sin referencias, esa pestaña no se enseña. */
   function tabVisible(key) {
     if (key === "illustrations") return illustrations.length > 0;
     if (key === "references") return references.length > 0;
@@ -1237,25 +1446,33 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   }
 
   function tabCount(key) {
+    if (key === "print" && printsTotal > 0) return printsTotal;
     if (key === "illustrations") return illustrations.length;
     if (key === "references") return references.length;
     return null;
   }
 
-  // Modelo 3D: visor con sus controles y, al lado, la ficha y las descargas.
-  const canvas = el("canvas", { id: "viewer-canvas" });
-  const loading = el("div", { class: "viewer-loading", role: "status" }, "Cargando modelo 3D…");
-  const status = el("p", { class: "muted viewer-status" }, "Cargando el modelo…");
+  const canvas = el("canvas", {
+    id: "viewer-canvas",
+    role: "img",
+    "aria-label": `Interactive 3D model viewport for ${piece.title}`,
+  });
+  const loading = el("div", { class: "viewer-loading", role: "status" }, "Loading 3D model…");
+  const status = el(
+    "p",
+    { class: "viewer-status", role: "status", "aria-live": "polite" },
+    "Loading model…"
+  );
   const blockControls = el("div", {});
-  const stage = el("div", { class: "viewer-stage" }, canvas, loading); // la cota se dibuja encima
+  const stage = el("div", { class: "viewer-stage" }, canvas, loading);
   const viewerPanel = el("div", { class: "viewer-panel" }, stage, blockControls, status);
   const readmeBase = piece.readme ? piece.readme.split("/").slice(0, -1).join("/") : "";
-  const dimensions = buildDimensions(piece, readmeBase);
+  const dimensions = buildDimensions(piece);
   const params = buildParams(piece);
-  // Una URL con valores solo rellena los campos: regenerar es cosa del usuario.
   if (query) params.fill(query);
   const downloads = buildDownloads(piece);
   const versions = buildVersionsPanel(piece);
+
   const modelPane = el(
     "div",
     {},
@@ -1267,29 +1484,46 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         { class: "main-col" },
         viewerPanel,
         params.node,
-        buildValidationPanel(piece, params),
+        buildValidationPanel(piece, params).node,
         buildFeatherPanel(piece, params).node,
-        buildPrintPanel(piece, params),
         versions.node
       ),
       el(
         "div",
         { class: "side-panel" },
         buildMetaTable(piece),
-        el("h2", {}, "Medidas críticas"),
+        el("h2", {}, "Critical dimensions"),
         dimensions.node,
-        el("h2", {}, "Descargas"),
-        downloads.node,
+        el("h2", {}, "Downloads"),
+        downloads.node
       )
-    ),
-    el("h2", {}, "Registro de impresión"),
+    )
+  );
+
+  const stageEmoji = stageOf(piece);
+  const printMismatch =
+    printsTotal > 0 && (stageEmoji === "🔲" || stageEmoji === "🚧")
+      ? el(
+          "p",
+          { class: "banner warn" },
+          `Status mismatch: the print log lists ${plural(printsTotal, "print")}, while the README status still reads "${stageMeta(piece).label}".`
+        )
+      : null;
+
+  const printPane = el(
+    "div",
+    {},
+    printMismatch,
+    buildPrintPanel(piece, params),
+    el("h2", {}, "Print log"),
     buildPrints(piece, readmeBase)
   );
 
-  const readme = el("div", { class: "md" }, el("p", { class: "muted" }, "Cargando el README…"));
+  const readme = el("div", { class: "md" }, el("p", { class: "muted" }, "Loading README…"));
   const illoPane = buildIllustrations(piece, illustrations);
   const panes = {
     model: modelPane,
+    print: printPane,
     spec: readme,
     renders: buildRenders(piece),
     references: buildReferences(piece),
@@ -1298,7 +1532,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
 
   const tabs = el(
     "nav",
-    { class: "tabs", "aria-label": "Secciones de la pieza" },
+    { class: "tabs", "aria-label": "Part sections" },
     PIECE_TABS.filter(([key]) => tabVisible(key)).map(([key, label]) => {
       const count = tabCount(key);
       return el(
@@ -1310,26 +1544,42 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
     })
   );
 
+  let activeTab = "model";
+
   function show(wanted, wantedSub) {
     const key = panes[wanted] && tabVisible(wanted) ? wanted : "model";
+    activeTab = key;
     tabs.querySelectorAll("a").forEach((link) => {
-      link.classList.toggle("active", link.dataset.tab === key);
-      // En móvil las pestañas no caben: la activa tiene que quedar a la vista.
-      if (link.dataset.tab === key) {
+      const isCurrent = link.dataset.tab === key;
+      link.classList.toggle("active", isCurrent);
+      if (isCurrent) {
+        link.setAttribute("aria-current", "page");
         tabs.scrollLeft = link.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - link.offsetWidth) / 2;
+      } else {
+        link.removeAttribute("aria-current");
       }
     });
     for (const [name, pane] of Object.entries(panes)) pane.hidden = name !== key;
     if (key === "illustrations") illoPane.select(wantedSub);
   }
-  piecePage = { id: piece.id, show, fill: (value) => params.fill(value) };
+
+  let viewer = null;
+  piecePage = {
+    id: piece.id,
+    show,
+    fill: (value) => params.fill(value),
+    getTab: () => activeTab,
+    setView: (name) => viewer?.setView(name),
+    fitView: () => viewer?.fitView(),
+    clearDimension: () => dimensions.clear(),
+  };
 
   const lead = piece.description ? el("p", { class: "lead" }) : null;
   if (lead) renderInline(piece.description, lead, `projects/${piece.id}`);
 
   app.replaceChildren(
     ...[
-      el("a", { class: "back", href: "#/" }, "← Todas las piezas"),
+      el("a", { class: "back", href: "#/" }, "← All parts"),
       el("div", { class: "page-head" }, el("h1", {}, piece.title), buildTrashButton(piece)),
       lead,
       tabs,
@@ -1339,11 +1589,10 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   show(tab, sub);
   dimensions.update(piece.dimensions);
 
-  let viewer;
   try {
     viewer = createViewer(canvas, piece);
   } catch (error) {
-    status.textContent = `No se pudo abrir WebGL: ${error.message}`;
+    status.textContent = `Could not initialize WebGL: ${error.message}`;
   }
   disposeViewer = viewer ? () => viewer.dispose() : null;
 
@@ -1387,11 +1636,11 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         min: "0",
         max: "100",
         value: "0",
+        "aria-label": "Explode distance",
         oninput: (event) => viewer.setExplode(event.target.value / 100),
-        // Al soltar, reencuadre para que los bloques separados sigan en pantalla.
         onchange: () => viewer.fitView(),
       });
-      blockControls.append(el("label", {}, "Separar", slider));
+      blockControls.append(el("label", {}, "Explode", slider));
     }
     blockControls.before(buildViewControls(viewer, canvas));
     canvas.addEventListener("blocks-loading", () => {
@@ -1401,13 +1650,11 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
       loading.hidden = true;
       const size = viewer.getSize();
       const mm = [size.x, size.y, size.z].map((value) => fmtNumber(value.toFixed(1))).join(" × ");
-      status.textContent = `${piece.blocks.length} ${
-        piece.blocks.length === 1 ? "bloque" : "bloques"
-      } · ${mm} mm (X × Y × Z) · arrastra para girar, rueda para acercar`;
+      status.textContent = `${plural(piece.blocks.length, "block")} · ${mm} mm (X × Y × Z) · Drag to orbit, keys 1–4 views, R reset`;
     });
     canvas.addEventListener("blocks-error", (event) => {
       loading.hidden = true;
-      status.textContent = `No se pudo cargar el GLB: ${event.detail}. Ejecuta scripts/build_catalog.py.`;
+      status.textContent = `Could not load GLB: ${event.detail}. Run scripts/build_catalog.py.`;
     });
   }
 
@@ -1419,30 +1666,49 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
           stripLeadQuote: Boolean(piece.description),
         })
       )
-      .catch(() => readme.replaceChildren(el("p", { class: "muted" }, "No se pudo cargar el README.")));
+      .catch(() => readme.replaceChildren(el("p", { class: "muted" }, "Could not load README.")));
   } else {
-    readme.replaceChildren(el("p", { class: "muted" }, "Esta pieza no tiene README de especificación."));
+    readme.replaceChildren(el("p", { class: "muted" }, "This part has no specification README."));
   }
 }
 
-/** Vistas fijas, plano de corte y modo de dibujo del visor. */
 function buildViewControls(viewer, canvas) {
   const views = el(
     "div",
-    { class: "seg", role: "group", "aria-label": "Vista" },
-    VIEW_LABELS.map(([name, label]) =>
-      el("button", { class: "btn", type: "button", onclick: () => viewer.setView(name) }, label)
+    { class: "seg", role: "group", "aria-label": "Camera views" },
+    VIEW_LABELS.map(([name, label], idx) =>
+      el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          title: `${label} view (key ${idx + 1})`,
+          onclick: () => viewer.setView(name),
+        },
+        label
+      )
     ),
-    el("button", { class: "btn", type: "button", onclick: () => viewer.fitView() }, "Encuadre")
+    el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        title: "Reset camera framing (key R)",
+        onclick: () => viewer.fitView(),
+      },
+      "Reset"
+    )
   );
 
+  const cutRangeId = "viewer-cut-pos";
   const position = el("input", {
+    id: cutRangeId,
     type: "range",
     min: "0",
     max: "1000",
     value: "500",
     disabled: "disabled",
-    "aria-label": "Posición del corte",
+    "aria-label": "Section cut position",
     oninput: (event) => viewer.setCut({ fraction: event.target.value / 1000 }),
   });
   const flip = el("input", {
@@ -1450,7 +1716,7 @@ function buildViewControls(viewer, canvas) {
     disabled: "disabled",
     onchange: (event) => viewer.setCut({ flip: event.target.checked }),
   });
-  const readout = el("output", { class: "cut-value" }, "");
+  const readout = el("output", { class: "cut-value", for: cutRangeId }, "");
   const ghostBox = el("input", {
     type: "checkbox",
     disabled: "disabled",
@@ -1459,10 +1725,10 @@ function buildViewControls(viewer, canvas) {
   const ghostHint = el("span", { class: "hint" }, "");
   const ghostToggle = el(
     "label",
-    { title: "Disponible tras regenerar con otros parámetros" },
+    { title: "Available after regenerating with different parameters or comparing a version" },
     ghostBox,
     el("span", { class: "swatch ghost-swatch" }),
-    "Modelo anterior",
+    "Previous model",
     ghostHint
   );
   canvas.addEventListener("ghost-changed", (event) => {
@@ -1470,14 +1736,12 @@ function buildViewControls(viewer, canvas) {
     ghostBox.disabled = !available;
     ghostBox.checked = available;
     ghostToggle.title = available
-      ? "Superpone el modelo anterior o una versión guardada, en ámbar y translúcido"
-      : "Disponible tras regenerar o al comparar una versión";
-    ghostHint.textContent = available
-      ? `${label ? `${label} en ` : ""}ámbar; el corte lo recorta sin tapa`
-      : "";
+      ? "Overlays the previous build or selected version in translucent amber"
+      : "Available after regenerating or comparing a version";
+    ghostHint.textContent = available ? `${label ? `${label} in ` : ""}amber (uncapped cut)` : "";
   });
   const axisButtons = [
-    ["Sin corte", null],
+    ["No cut", null],
     ["X", "X"],
     ["Y", "Y"],
     ["Z", "Z"],
@@ -1511,9 +1775,9 @@ function buildViewControls(viewer, canvas) {
     el(
       "div",
       { class: "viewer-controls" },
-      el("div", { class: "seg", role: "group", "aria-label": "Plano de corte" }, axisButtons),
-      el("label", {}, "Posición", position),
-      el("label", {}, flip, "Invertir"),
+      el("div", { class: "seg", role: "group", "aria-label": "Section cut axis" }, axisButtons),
+      el("label", { for: cutRangeId }, "Position", position),
+      el("label", {}, flip, "Flip"),
       readout
     ),
     el(
@@ -1527,7 +1791,7 @@ function buildViewControls(viewer, canvas) {
           checked: "checked",
           onchange: (event) => viewer.setEdges(event.target.checked),
         }),
-        "Aristas"
+        "Edges"
       ),
       el(
         "label",
@@ -1536,7 +1800,7 @@ function buildViewControls(viewer, canvas) {
           type: "checkbox",
           onchange: (event) => viewer.setXray(event.target.checked),
         }),
-        "Rayos X"
+        "X-ray"
       ),
       ghostToggle
     )
@@ -1545,10 +1809,10 @@ function buildViewControls(viewer, canvas) {
 
 function buildMetaTable(piece) {
   const rows = [
-    ["Carpeta", `projects/${piece.id}`],
-    ["Script", piece.script || "—"],
-    ["Bloques", piece.blocks.map((block) => block.name).join(", ")],
-    ["Estado", piece.status || "—"],
+    ["Folder", el("code", {}, `projects/${piece.id}`)],
+    ["Script", piece.script ? el("code", {}, piece.script) : "—"],
+    ["Blocks", piece.blocks.map((block) => block.name).join(", ")],
+    ["Status", piece.status || "—"],
   ];
   return el(
     "table",
@@ -1573,15 +1837,10 @@ function buildDownloads(piece) {
           )
         )
       )
-    : el(
-        "p",
-        { class: "muted" },
-        "Sin STL/STEP exportados todavía: ejecuta el script de la pieza."
-      );
+    : el("p", { class: "muted" }, "No STL/STEP exports yet. Run the part script to generate them.");
   node.append(custom, fixed);
   return {
     node,
-    /** STL de la versión regenerada con otros parámetros (null la quita). */
     setCustom(path) {
       custom.replaceChildren();
       custom.hidden = !path;
@@ -1590,7 +1849,7 @@ function buildDownloads(piece) {
         el(
           "a",
           { href: path, download: `${piece.id}-custom.stl` },
-          el("span", {}, "STL con tus parámetros"),
+          el("span", {}, "STL with edited parameters"),
           el("span", { class: "size" }, ".stl")
         )
       );
@@ -1598,20 +1857,25 @@ function buildDownloads(piece) {
   };
 }
 
-/**
- * Acción «Abrir en Bambu Studio»: el servidor local pone la pieza en la cama de la A1 (cada bloque
- * en su orientación de impresión) como 3MF y la abre en el Bambu Studio de este ordenador. Usa
- * los valores del formulario de parámetros, regenerados o no.
- */
 function buildStudio(piece, params) {
   const status = el("p", { class: "params-status muted", role: "status" });
-  const button = el("button", { class: "btn primary", type: "button" }, "Abrir en Bambu Studio");
+  const button = el("button", { class: "btn primary", type: "button" }, "Open in Bambu Studio");
+  const hint = el("p", { class: "muted small print-action-notes" });
+
+  function syncHint(count) {
+    hint.textContent = count
+      ? `Sends ${plural(count, "edited parameter")} to Bambu Studio.`
+      : "Uses current script defaults in Bambu Studio.";
+  }
+  syncHint(params.changedCount ? params.changedCount() : 0);
+  if (params.onChange) params.onChange(syncHint);
+
   button.addEventListener("click", async () => {
     const changed = params.values();
     if (changed === null) return;
     button.disabled = true;
     status.className = "params-status muted";
-    status.textContent = "Preparando la cama… (unos segundos)";
+    const timer = startElapsedTimer(status, "Preparing A1 build plate");
     try {
       const response = await fetch("/api/open-in-studio", {
         method: "POST",
@@ -1622,42 +1886,35 @@ function buildStudio(piece, params) {
       try {
         data = await response.json();
       } catch {
-        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+        /* non-JSON response handled below */
       }
       if (!response.ok) {
         throw new Error(
           data?.error ||
-            `${response.status}: este servidor no abre Bambu Studio; abre el catálogo con scripts/serve_catalog.py`
+            `${response.status}: this server cannot launch Bambu Studio; start the catalog with scripts/serve_catalog.py`
         );
       }
       const count = data.files.length;
-      const custom = Object.keys(changed).length ? " con tus parámetros" : "";
+      const custom = Object.keys(changed).length ? " with edited parameters" : "";
       status.className = "params-status ok";
       status.textContent =
-        `Abierto en Bambu Studio${custom}: ${count} ${count === 1 ? "cama" : "camas"}. ` +
-        "Elige impresora, filamento y proceso, y lamina.";
+        `Opened in Bambu Studio${custom}: ${plural(count, "plate")}. ` +
+        "Select printer, filament, and process settings, then slice.";
     } catch (error) {
       status.className = "params-status error";
-      status.textContent = `No se pudo abrir: ${error.message}`;
+      status.textContent = `Could not open Bambu Studio: ${error.message}`;
     } finally {
+      timer.stop();
       button.disabled = false;
     }
   });
-  return el(
-    "div",
-    { class: "print-action" },
-    button,
-    el("p", { class: "muted small" }, "Con los valores del formulario de parámetros."),
-    status
-  );
+  return { button, hint, status };
 }
 
-/** Celda de tabla con texto plano (nada del servidor ni del manifiesto entra como HTML). */
 function cell(tag, text, cls) {
   return el(tag, cls ? { class: cls } : {}, text === null || text === undefined ? "—" : String(text));
 }
 
-/** Tabla compacta: `head` son los títulos y `rows` filas de textos. */
 function compactTable(head, rows) {
   return el(
     "div",
@@ -1671,23 +1928,28 @@ function compactTable(head, rows) {
   );
 }
 
-/** «Geometría para imprimir»: hechos de cada bloque calculados al construir el catálogo. */
 function buildPrintFacts(facts) {
   const node = el("div", {});
   if (!facts || facts.error) {
     node.append(
-      el("p", { class: "muted small" }, `No se pudo calcular la geometría de impresión${facts?.error ? `: ${facts.error}` : "."}`)
+      el(
+        "p",
+        { class: "muted small" },
+        `Could not compute print geometry${facts?.error ? `: ${facts.error}` : "."}`
+      )
     );
     return node;
   }
-  // Un bloque = una lista etiqueta/valor en vertical: no depende del ancho de la columna.
   const blocks = facts.blocks.map((b) => {
     const rows = [
-      ["Tamaño (mm)", b.size_mm.map(fmtNumber).join(" × ")],
-      ["Contacto con la cama", `${Math.round(b.first_layer_ratio * 100)} %`],
-      ["Voladizos >45° / >60° / >80° (mm²)", ["over_45", "over_60", "over_80"].map((key) => Math.round(b.overhang_mm2[key])).join(" / ")],
-      ["Agujero más pequeño (mm)", b.smallest_hole_mm === null ? "—" : fmtNumber(b.smallest_hole_mm)],
-      ["Pared mínima muestreada (mm)", b.min_wall_sampled_mm === null ? "—" : fmtNumber(b.min_wall_sampled_mm)],
+      ["Size (mm)", b.size_mm.map(fmtNumber).join(" × ")],
+      ["Bed contact", `${Math.round(b.first_layer_ratio * 100)}%`],
+      [
+        "Overhangs >45° / >60° / >80° (mm²)",
+        ["over_45", "over_60", "over_80"].map((key) => Math.round(b.overhang_mm2[key])).join(" / "),
+      ],
+      ["Smallest hole (mm)", b.smallest_hole_mm === null ? "—" : fmtNumber(b.smallest_hole_mm)],
+      ["Min sampled wall (mm)", b.min_wall_sampled_mm === null ? "—" : fmtNumber(b.min_wall_sampled_mm)],
     ];
     return el(
       "section",
@@ -1703,27 +1965,23 @@ function buildPrintFacts(facts) {
   node.append(el("div", { class: "print-blocks" }, blocks));
   const warnings = facts.blocks.flatMap((b) => b.warnings.map((w) => `${b.name}: ${w}`));
   if (warnings.length) {
-    node.append(
-      el("p", { class: "muted small" }, "Avisos (el texto sale tal cual del cálculo, en inglés):"),
-      el("ul", { class: "print-warnings small" }, warnings.map((w) => el("li", {}, w)))
-    );
+    node.append(el("ul", { class: "print-warnings small" }, warnings.map((w) => el("li", {}, w))));
   } else {
-    node.append(el("p", { class: "muted small" }, "Sin avisos de geometría."));
+    node.append(el("p", { class: "muted small" }, "No geometry warnings."));
   }
   return node;
 }
 
-/** «Ajustes del laminador»: print.json de la pieza, con sus notas. */
 function buildPrintSettings(settings) {
   if (!settings) {
     return el(
       "p",
       { class: "muted small" },
-      "Sin ajustes propios: se lamina con el perfil base. Propónlos con la skill print-setup (/print-setup en Claude Code)."
+      "No custom overrides: slicing uses the base profile. Add overrides with the print-setup skill."
     );
   }
   if (settings.error) {
-    return el("p", { class: "params-status error" }, `print.json no es válido: ${settings.error}`);
+    return el("p", { class: "params-status error" }, `Invalid print.json: ${settings.error}`);
   }
   const rows = Object.entries(settings.process).map(([key, value]) => [
     key,
@@ -1734,79 +1992,84 @@ function buildPrintSettings(settings) {
   return el(
     "div",
     {},
-    compactTable(["Ajuste", "Valor", "Nota"], rows),
-    who ? el("p", { class: "muted small" }, `Propuesto: ${who}`) : null
+    compactTable(["Setting", "Value", "Note"], rows),
+    who ? el("p", { class: "muted small" }, `Proposed: ${who}`) : null
   );
 }
 
-/** «Problemas de impresión»: filas de la tabla del README. */
 function buildPrintIssues(issues) {
   if (!issues || !issues.rows.length) {
     return el(
       "p",
       { class: "muted small" },
-      "Ninguno registrado. Si una impresión sale mal, usa la skill print-issue (/print-issue en Claude Code)."
+      "No issues recorded. Log failed prints with the print-issue skill."
     );
   }
-  return compactTable(issues.columns, issues.rows.map((row) => issues.columns.map((_, i) => PLAIN(row[i]))));
+  return compactTable(
+    issues.columns,
+    issues.rows.map((row) => issues.columns.map((_, i) => PLAIN(row[i])))
+  );
 }
 
-/** Resumen en texto de una cama laminada (`PlateReport` de light_cad/bambu.py). */
 function plateSummary(plate) {
   const time =
     plate.seconds === null || plate.seconds === undefined
       ? "?"
       : `${Math.floor(plate.seconds / 3600)} h ${String(Math.floor(plate.seconds / 60) % 60).padStart(2, "0")} min`;
   return [
-    ["Tiempo", time],
-    ["Filamento", plate.grams === null || plate.grams === undefined ? "?" : `${fmtNumber(plate.grams)} g`],
-    ["Longitud", plate.metres === null || plate.metres === undefined ? "?" : `${fmtNumber(plate.metres)} m`],
-    ["Apoyos", plate.supports ? "sí" : "no"],
-    ["Fuera de la cama", plate.outside ? "SÍ: revisa la colocación" : "no"],
+    ["Time", time],
+    ["Filament", plate.grams === null || plate.grams === undefined ? "?" : `${fmtNumber(plate.grams)} g`],
+    ["Length", plate.metres === null || plate.metres === undefined ? "?" : `${fmtNumber(plate.metres)} m`],
+    ["Supports", plate.supports ? "yes" : "no"],
+    ["Outside bed", plate.outside ? "YES: check placement" : "no"],
   ];
 }
 
-/**
- * Mensaje en español para un fallo al laminar: qué pasó y qué hacer. El texto técnico del servidor
- * (la última línea del laminador) no es el titular: va aparte, en un <details>.
- */
 function sliceFailure(status, detail) {
   if (status === 0) {
-    return "No se pudo hablar con el servidor local. Comprueba que scripts/serve_catalog.py sigue en marcha y vuelve a intentarlo.";
+    return "Could not reach the local server. Confirm scripts/serve_catalog.py is running and try again.";
   }
   if (status === 404 || status === 405 || status === 501) {
-    return "Este servidor no lamina. Abre el catálogo con scripts/serve_catalog.py.";
+    return "This server does not support slicing. Launch the catalog with scripts/serve_catalog.py.";
   }
-  if (status === 429) return "Hay otra operación en curso. Espera a que termine y pulsa «Laminar» otra vez.";
+  if (status === 429) return "Another operation is running. Wait for it to finish, then click Slice again.";
   if (status === 504) {
-    return "El laminado tardó demasiado y se cortó. Pulsa «Laminar» otra vez; si se repite, ábrela en Bambu Studio y lamina desde allí.";
+    return "Slicing timed out. Retry, or open in Bambu Studio to slice directly.";
   }
-  if (/solo se lamina con los valores/.test(detail)) {
-    return "Solo se lamina con los valores del script. Usa «Valores por defecto» en los parámetros y vuelve a pulsar «Laminar».";
+  if (/defaults only|solo se lamina/i.test(detail)) {
+    return "Slice runs on script defaults only. Click Reset defaults in Design parameters first.";
   }
   if (status >= 400 && status < 500 && status !== 422) {
-    return "El servidor rechazó la petición. Recarga la página y vuelve a intentarlo.";
+    return "The server rejected the request. Reload the page and try again.";
   }
-  return "Bambu Studio no pudo laminar la pieza. Pulsa «Laminar» otra vez; si se repite, usa «Abrir en Bambu Studio» y lamina desde allí.";
+  return "Bambu Studio could not slice this part. Retry, or use Open in Bambu Studio instead.";
 }
 
-/**
- * Acción «Laminar»: el servidor local lamina la pieza con Bambu Studio (scripts/slice.py, con los
- * ajustes de print.json si los hay) y devuelve lo que Bambu Studio informa por cama. Solo con los
- * valores del script: una variante regenerada no se lamina. Devuelve la acción y, aparte, el
- * contenedor del resultado (ancho completo, debajo de la fila de acciones).
- */
-function buildSlice(piece) {
+function buildSlice(piece, params) {
   const status = el("p", { class: "params-status muted", role: "status" });
   const detail = el("div", {});
   const result = el("div", { class: "slice-result" });
-  const button = el("button", { class: "btn", type: "button" }, "Laminar");
+  const button = el("button", { class: "btn", type: "button" }, "Slice");
+  const hint = el("p", { class: "muted small print-action-notes" });
+  let running = false;
+
+  function syncEdited(count) {
+    const edited = count > 0;
+    button.disabled = running || edited;
+    hint.textContent = edited
+      ? "Slice uses script defaults only. Reset parameters on the 3D Model tab to estimate."
+      : "Runs Bambu Studio headless for time, filament, and warnings.";
+  }
+  syncEdited(params?.changedCount ? params.changedCount() : 0);
+  if (params?.onChange) params.onChange(syncEdited);
+
   button.addEventListener("click", async () => {
+    running = true;
     button.disabled = true;
     result.replaceChildren();
     detail.replaceChildren();
     status.className = "params-status muted";
-    status.textContent = "Laminando… (puede tardar un minuto)";
+    const timer = startElapsedTimer(status, "Slicing (may take about a minute)");
     let httpStatus = 0;
     try {
       const response = await fetch("/api/slice", {
@@ -1819,16 +2082,18 @@ function buildSlice(piece) {
       try {
         data = await response.json();
       } catch {
-        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+        /* non-JSON response handled below */
       }
       if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
       let count = 0;
       for (const report of data.reports) {
-        const applied = Object.entries(report.overrides || {}).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`);
+        const applied = Object.entries(report.overrides || {}).map(
+          ([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`
+        );
         for (const plate of report.plates) {
           count += 1;
           result.append(
-            el("h4", {}, `${report.plate} · cama ${plate.index}`),
+            el("h4", {}, `${report.plate} · plate ${plate.index}`),
             el(
               "table",
               { class: "meta-table" },
@@ -1843,12 +2108,12 @@ function buildSlice(piece) {
           el(
             "p",
             { class: "muted small" },
-            `Plancha: ${report.bed_type}. Ajustes aplicados: ${applied.length ? applied.join(", ") : "ninguno (perfil base)"}.`
+            `Bed type: ${report.bed_type}. Applied overrides: ${applied.length ? applied.join(", ") : "none (base profile)"}.`
           )
         );
       }
       status.className = "params-status ok";
-      status.textContent = `Laminado: ${count} ${count === 1 ? "cama" : "camas"}.`;
+      status.textContent = `Sliced ${plural(count, "plate")}.`;
     } catch (error) {
       status.className = "params-status error";
       status.textContent = sliceFailure(httpStatus, error.message);
@@ -1856,34 +2121,22 @@ function buildSlice(piece) {
         el(
           "details",
           { class: "error-detail" },
-          el("summary", {}, "Detalle técnico"),
+          el("summary", {}, "Technical detail"),
           el("pre", {}, httpStatus ? `HTTP ${httpStatus}: ${error.message}` : error.message)
         )
       );
     } finally {
-      button.disabled = false;
+      timer.stop();
+      running = false;
+      syncEdited(params?.changedCount ? params.changedCount() : 0);
     }
   });
-  return {
-    action: el(
-      "div",
-      { class: "print-action" },
-      button,
-      el("p", { class: "muted small" }, "Solo calcula; no abre nada."),
-      status,
-      detail
-    ),
-    result,
-  };
+  return { button, hint, status, detail, result };
 }
 
-
 /**
- * «Resistencia» (opcional): FEAther externo embebido sin modificar para
- * estimar si la pieza aguanta una carga antes de imprimirla. Nada se carga
- * ni se calcula hasta que el usuario abre el panel: el iframe solo recibe
- * su src en la primera apertura, y el STL solo se genera si pide la
- * descarga. No forma parte de la validación ni se exige en ninguna pieza.
+ * Optional Strength panel embedding external FEAther lazily on first open.
+ * Never loaded automatically; excluded from validation checklists.
  */
 function buildFeatherPanel(piece, params) {
   const FEATHER_URL = "https://sphamba.github.io/feather/";
@@ -1893,7 +2146,7 @@ function buildFeatherPanel(piece, params) {
   const downloadBtn = el(
     "button",
     { class: "btn primary", type: "button" },
-    "Descargar STL para FEAther"
+    "Download STL for FEAther"
   );
   let frameLoaded = false;
 
@@ -1901,23 +2154,23 @@ function buildFeatherPanel(piece, params) {
     const values = params.values();
     const edited = values ? Object.entries(values) : [];
     summary.textContent =
-      `Pieza: ${piece.id}` +
+      `Part: ${piece.id}` +
       (edited.length
-        ? ` · parámetros editados: ${edited.map(([k, v]) => `${k}=${v}`).join(", ")}`
-        : " · parámetros del script") +
-      ". El nombre del STL lleva la huella de esta construcción exacta.";
+        ? ` · edited parameters: ${edited.map(([k, v]) => `${k}=${v}`).join(", ")}`
+        : " · script defaults") +
+      ". The STL filename includes a fingerprint for this exact build.";
   }
 
   downloadBtn.addEventListener("click", async () => {
     const values = params.values();
     if (values === null) {
-      status.textContent = "Parámetros no válidos.";
+      status.textContent = "Invalid parameters.";
       status.className = "params-status error";
       return;
     }
     downloadBtn.disabled = true;
     status.className = "params-status muted";
-    status.textContent = "Generando el STL…";
+    status.textContent = "Generating STL…";
     try {
       const response = await fetch("/api/feather/stl", {
         method: "POST",
@@ -1925,11 +2178,11 @@ function buildFeatherPanel(piece, params) {
         body: JSON.stringify({ piece: piece.id, params: values }),
       });
       if (!response.ok) {
-        let message = `${response.status}: esta función requiere abrir el catálogo con scripts/serve_catalog.py`;
+        let message = `${response.status}: requires launching the catalog with scripts/serve_catalog.py`;
         try {
           message = (await response.json()).error || message;
         } catch {
-          /* respuesta no JSON */
+          /* non-JSON response */
         }
         throw new Error(message);
       }
@@ -1945,9 +2198,9 @@ function buildFeatherPanel(piece, params) {
       URL.revokeObjectURL(url);
       status.className = "params-status ok";
       status.textContent =
-        `STL descargado: ${filename}` +
-        (fingerprint ? ` (huella ${fingerprint.slice(0, 12)}…)` : "") +
-        ". Arrástralo a FEAther.";
+        `STL downloaded: ${filename}` +
+        (fingerprint ? ` (fingerprint ${fingerprint.slice(0, 12)}…)` : "") +
+        ". Drag it into FEAther.";
     } catch (error) {
       status.className = "params-status error";
       status.textContent = error.message;
@@ -1959,20 +2212,20 @@ function buildFeatherPanel(piece, params) {
   const node = el(
     "details",
     { class: "params-card versions-card feather-card" },
-    el("summary", {}, "Resistencia (FEAther, opcional)"),
+    el("summary", {}, "Strength (FEAther, optional)"),
     el(
       "p",
       { class: "muted small" },
-      "Estimación de resistencia con FEAther, una app externa que corre en tu navegador. " +
-        "Solo si quieres: no se carga nada hasta abrir este panel y no hace falta para validar ni imprimir."
+      "Client-side strength estimate via external FEAther. " +
+        "Loads only when expanded and is not required to validate or print."
     ),
     summary,
     el(
       "ol",
       { class: "feather-steps muted small" },
-      el("li", {}, "Descarga el STL de esta construcción y arrástralo a FEAther."),
-      el("li", {}, "Elige material, orientación de impresión, paredes y relleno."),
-      el("li", {}, "Marca apoyos y cargas, ejecuta el estudio y lee el factor de seguridad.")
+      el("li", {}, "Download the STL for this build and drop it into FEAther."),
+      el("li", {}, "Choose material, print orientation, walls, and infill."),
+      el("li", {}, "Set supports and loads, run the study, and inspect the safety factor.")
     ),
     el("div", { class: "versions-save" }, downloadBtn),
     status,
@@ -1980,14 +2233,13 @@ function buildFeatherPanel(piece, params) {
     el(
       "p",
       { class: "muted small" },
-      "Si el panel no carga (sin conexión o embebido bloqueado), ",
+      "If the embed fails to load (offline or blocked), ",
       el(
         "a",
         { href: FEATHER_URL, target: "_blank", rel: "noopener noreferrer" },
-        "abrir FEAther en pestaña nueva"
+        "open FEAther in a new tab"
       ),
-      ". Resultados orientativos, no certificados: una pieza FDM es anisótropa " +
-        "(más débil entre capas) y depende del relleno; deja margen de seguridad. ",
+      ". Results are indicative only, not certified: FDM parts are anisotropic (weaker between layers). ",
       el(
         "a",
         {
@@ -1995,7 +2247,7 @@ function buildFeatherPanel(piece, params) {
           target: "_blank",
           rel: "noopener noreferrer",
         },
-        "Informe de validación de FEAther"
+        "FEAther validation report"
       ),
       "."
     )
@@ -2005,12 +2257,12 @@ function buildFeatherPanel(piece, params) {
     if (!node.open) return;
     refreshSummary();
     if (!frameLoaded) {
-      frameLoaded = true; // el src se pone una sola vez, al abrir el panel
+      frameLoaded = true;
       frameBox.append(
         el("iframe", {
           class: "feather-frame",
           src: FEATHER_URL,
-          title: "FEAther: análisis de elementos finitos en el navegador",
+          title: "FEAther browser finite-element analysis",
           loading: "lazy",
           referrerpolicy: "no-referrer",
         })
@@ -2020,29 +2272,23 @@ function buildFeatherPanel(piece, params) {
   return { node };
 }
 
-/**
- * «Revisar»: estado de validación de la pieza (¿es esta la versión aceptada?),
- * diferencias desde la última validada, checklist y botón «Validar».
- * El informe lo calcula el servidor (POST /api/validation); aceptar con una
- * comprobación bloqueante en rojo pide confirmación explícita (override).
- */
 function buildValidationPanel(piece, params) {
   const STATE_LABELS = {
-    validated: ["✓ Validada", "printed"],
-    "changed-since-validated": ["Cambios sin validar", "calibration"],
-    "never-validated": ["Sin validar", "unprinted"],
+    validated: ["Validated", "printed"],
+    "changed-since-validated": ["Unvalidated edits", "warn"],
+    "never-validated": ["Unvalidated", "unprinted"],
   };
-  const CHECK_ICONS = { pass: "✓", warn: "⚠", fail: "✗", unavailable: "—" };
+  const CHECK_LABELS = { pass: "Pass", warn: "Warn", fail: "Fail", unavailable: "N/A" };
   const badge = el("span", { class: "badge unprinted" }, "…");
-  const body = el("div", {}, el("p", { class: "muted small" }, "Comprobando el estado…"));
+  const body = el("div", {}, el("p", { class: "muted small" }, "Checking validation status…"));
   const noteInput = el("input", {
     type: "text",
     maxlength: "240",
-    placeholder: "Nota de validación (p. ej. encaje comprobado)",
-    "aria-label": "Nota de validación",
+    placeholder: "Validation note (e.g. fit verified with calipers)",
+    "aria-label": "Validation note",
   });
-  const validateBtn = el("button", { class: "btn primary", type: "button" }, "Validar esta versión");
-  const refreshBtn = el("button", { class: "btn", type: "button" }, "Revisar cambios");
+  const validateBtn = el("button", { class: "btn primary", type: "button" }, "Validate version");
+  const refreshBtn = el("button", { class: "btn", type: "button" }, "Check changes");
   const status = el("p", { class: "params-status muted", role: "status" });
   let lastReport = null;
 
@@ -2061,12 +2307,12 @@ function buildValidationPanel(piece, params) {
     try {
       data = await response.json();
     } catch {
-      /* respuesta no JSON */
+      /* non-JSON response */
     }
     if (!response.ok) {
       const error = new Error(
         data?.error ||
-          `${response.status}: esta función requiere abrir el catálogo con scripts/serve_catalog.py`
+          `${response.status}: requires launching the catalog with scripts/serve_catalog.py`
       );
       error.report = data?.report || null;
       throw error;
@@ -2086,9 +2332,9 @@ function buildValidationPanel(piece, params) {
         el(
           "p",
           { class: "muted small" },
-          `Última validación: ${when}` +
-            (report.validated.note ? ` — ${report.validated.note}` : "") +
-            (report.validated.override ? " (aceptada con override)" : "")
+          `Last validated: ${when}` +
+            (report.validated.note ? ` · ${report.validated.note}` : "") +
+            (report.validated.override ? " (accepted with override)" : "")
         )
       );
     }
@@ -2097,34 +2343,44 @@ function buildValidationPanel(piece, params) {
       const chips = [];
       for (const chg of diff.params || []) {
         chips.push(
-          el("span", { class: "version-chip" },
+          el(
+            "span",
+            { class: "version-chip" },
             el("code", {}, chg.name),
-            `: ${chg.before ?? "—"} → ${chg.after ?? "—"}`)
+            `: ${chg.before ?? "—"} → ${chg.after ?? "—"}`
+          )
         );
       }
       for (const chg of diff.measures || []) {
         chips.push(
-          el("span", { class: "version-chip" },
-            `${chg.label}: ${chg.before ?? "—"} → ${chg.after ?? "—"} mm`)
+          el(
+            "span",
+            { class: "version-chip" },
+            `${chg.label}: ${chg.before ?? "—"} → ${chg.after ?? "—"} mm`
+          )
         );
       }
       if (diff.code?.files?.length) {
-        chips.push(el("span", { class: "version-chip" }, `código: ${diff.code.files.join(", ")}`));
+        chips.push(el("span", { class: "version-chip" }, `code: ${diff.code.files.join(", ")}`));
       }
       if (diff.inspect?.volume_delta_mm3) {
         chips.push(
-          el("span", { class: "version-chip" },
-            `volumen ${diff.inspect.volume_delta_mm3 > 0 ? "+" : ""}${diff.inspect.volume_delta_mm3} mm³`)
+          el(
+            "span",
+            { class: "version-chip" },
+            `volume ${diff.inspect.volume_delta_mm3 > 0 ? "+" : ""}${diff.inspect.volume_delta_mm3} mm³`
+          )
         );
       }
       parts.push(
         chips.length
           ? el("div", { class: "version-chips" }, chips)
-          : el("p", { class: "muted small" }, "Sin diferencias desde la versión validada.")
+          : el("p", { class: "muted small" }, "No changes since last validated version.")
       );
       if (diff.code?.diff) {
-        parts.push(el("details", {}, el("summary", {}, "Diff de código"),
-          el("pre", {}, el("code", {}, diff.code.diff))));
+        parts.push(
+          el("details", {}, el("summary", {}, "Code diff"), el("pre", {}, el("code", {}, diff.code.diff)))
+        );
       }
     }
     parts.push(
@@ -2135,31 +2391,33 @@ function buildValidationPanel(piece, params) {
           el(
             "li",
             { class: `check-${item.status}` },
-            `${CHECK_ICONS[item.status] || "?"} ${item.label}` +
-              (item.blocking ? "" : " (aviso)") +
-              (item.detail ? ` — ${item.detail}` : "")
+            `[${CHECK_LABELS[item.status] || "?"}] ${item.label}` +
+              (item.blocking ? "" : " (advisory)") +
+              (item.detail ? ` · ${item.detail}` : "")
           )
         )
       )
     );
     body.replaceChildren(...parts);
     validateBtn.disabled = report.state === "validated";
-    validateBtn.textContent =
-      report.state === "validated" ? "Ya validada" : "Validar esta versión";
+    validateBtn.textContent = report.state === "validated" ? "Validated" : "Validate version";
   }
 
   async function refresh() {
     const values = params.values();
-    if (values === null) return setStatus("Parámetros no válidos.", "error");
+    if (values === null) return setStatus("Invalid parameters.", "error");
     refreshBtn.disabled = true;
-    setStatus("Construyendo e inspeccionando la pieza…");
+    setStatus("Building and inspecting part…");
     try {
       render(await api("/api/validation", { piece: piece.id, params: values }));
       setStatus("");
     } catch (error) {
       body.replaceChildren(
-        el("p", { class: "muted small" },
-          "Revisión disponible al abrir el catálogo con scripts/serve_catalog.py.")
+        el(
+          "p",
+          { class: "muted small" },
+          "Validation checks are available when served with scripts/serve_catalog.py."
+        )
       );
       setStatus(error.message, "error");
     } finally {
@@ -2170,17 +2428,20 @@ function buildValidationPanel(piece, params) {
   refreshBtn.addEventListener("click", refresh);
   validateBtn.addEventListener("click", async () => {
     const values = params.values();
-    if (values === null) return setStatus("Parámetros no válidos.", "error");
+    if (values === null) return setStatus("Invalid parameters.", "error");
     let override = false;
     if (lastReport?.requires_override) {
-      override = window.confirm(
-        "Hay comprobaciones bloqueantes en rojo. ¿Validar de todas formas? " +
-          "Quedará registrado como override."
-      );
+      override = await confirmDialog({
+        title: "Override blocking checks?",
+        message:
+          "One or more blocking checks failed. Validate this version anyway?\n\nThe override will be recorded in the validation log.",
+        confirmLabel: "Validate with override",
+        danger: true,
+      });
       if (!override) return;
     }
     validateBtn.disabled = true;
-    setStatus("Validando…");
+    setStatus("Validating…");
     try {
       const report = await api("/api/validation/validate", {
         piece: piece.id,
@@ -2190,7 +2451,7 @@ function buildValidationPanel(piece, params) {
       });
       noteInput.value = "";
       render(report);
-      setStatus("Versión validada y fijada.", "ok");
+      setStatus("Version validated and pinned.", "ok");
     } catch (error) {
       if (error.report) render(error.report);
       setStatus(error.message, "error");
@@ -2200,34 +2461,35 @@ function buildValidationPanel(piece, params) {
 
   const node = el(
     "details",
-    { class: "params-card versions-card", open: "" },
-    el("summary", {}, "Revisar ", badge),
+    { class: "params-card versions-card" },
+    el("summary", {}, "Review ", badge),
     el(
       "p",
       { class: "muted small" },
-      "Compara esta versión con la última validada (parámetros, código, medidas críticas e inspección) y acéptala cuando esté bien."
+      "Compares this build against the last validated version (parameters, code, critical dimensions, and mesh inspection)."
     ),
     body,
     el("div", { class: "versions-save" }, noteInput, validateBtn, refreshBtn),
     status
   );
-  refresh();
+  let loaded = false;
+  node.addEventListener("toggle", () => {
+    if (node.open && !loaded) {
+      loaded = true;
+      refresh();
+    }
+  });
   return { node };
 }
 
-/**
- * Historial local de versiones de la pieza (`artifacts/versions/<piece>/`).
- * Permite guardar notas/fijar, comparar parámetros y código, superponer en 3D,
- * descargar STL/STEP históricos y restaurar con respaldo automático previo.
- */
 function buildVersionsPanel(piece) {
   const SOURCE_LABELS = {
     manual: "manual",
     export: "export",
-    slice: "laminar",
-    catalog: "catálogo",
-    "pre-restore": "respaldo",
-    validated: "validada",
+    slice: "slice",
+    catalog: "catalog",
+    "pre-restore": "backup",
+    validated: "validated",
   };
 
   let viewerHooks = null;
@@ -2238,11 +2500,11 @@ function buildVersionsPanel(piece) {
   const noteInput = el("input", {
     type: "text",
     maxlength: "240",
-    placeholder: "Nota de la versión (p. ej. v2 impresa, encaje justo)",
-    "aria-label": "Nota de la versión",
+    placeholder: "Version note (e.g. v2 printed, tight fit)",
+    "aria-label": "Version note",
   });
   const pinInput = el("input", { type: "checkbox" });
-  const saveButton = el("button", { class: "btn primary", type: "submit" }, "Guardar versión");
+  const saveButton = el("button", { class: "btn primary", type: "submit" }, "Save version");
   const status = el("p", { class: "params-status muted", role: "status" });
 
   const compareLabel = el("span", {});
@@ -2257,7 +2519,7 @@ function buildVersionsPanel(piece) {
         if (viewerHooks) viewerHooks.clearGhost();
       },
     },
-    "Quitar comparación"
+    "Clear overlay"
   );
   const compareBanner = el(
     "div",
@@ -2268,7 +2530,7 @@ function buildVersionsPanel(piece) {
   const listNode = el(
     "div",
     { class: "versions-list" },
-    el("p", { class: "muted small" }, "Cargando versiones…")
+    el("p", { class: "muted small" }, "Loading versions…")
   );
 
   function setStatus(text, kind = "") {
@@ -2282,12 +2544,12 @@ function buildVersionsPanel(piece) {
     try {
       data = await response.json();
     } catch {
-      /* respuesta no JSON */
+      /* non-JSON response */
     }
     if (!response.ok) {
       throw new Error(
         data?.error ||
-          `${response.status}: esta función requiere abrir el catálogo con scripts/serve_catalog.py`
+          `${response.status}: requires launching the catalog with scripts/serve_catalog.py`
       );
     }
     return data;
@@ -2315,7 +2577,7 @@ function buildVersionsPanel(piece) {
         el(
           "p",
           { class: "muted small" },
-          "Todavía no hay versiones guardadas para esta pieza. Se crean automáticamente al exportar, laminar o reconstruir el catálogo."
+          "No snapshots saved yet. Snapshots are created automatically when exporting, slicing, or rebuilding the catalog."
         )
       );
       return;
@@ -2326,10 +2588,10 @@ function buildVersionsPanel(piece) {
       const badges = [
         el("strong", {}, label),
         el("span", { class: "muted small" }, formatVersionDate(ver.created_at)),
-        el("span", { class: "badge" }, SOURCE_LABELS[ver.source] || ver.source),
+        makeBadge(SOURCE_LABELS[ver.source] || ver.source),
       ];
-      if (ver.is_current) badges.push(el("span", { class: "badge printed" }, "Actual"));
-      if (ver.pinned) badges.push(el("span", { class: "badge calibration" }, "Fijada"));
+      if (ver.is_current) badges.push(makeBadge("Current", "printed"));
+      if (ver.pinned) badges.push(makeBadge("Pinned", "calibration"));
       if (ver.git_commit) badges.push(el("code", { class: "small muted" }, ver.git_commit));
 
       const chips = (ver.param_changes || []).length
@@ -2362,15 +2624,15 @@ function buildVersionsPanel(piece) {
           onclick: async () => {
             if (!viewerHooks) return;
             compareBtn.disabled = true;
-            setStatus(`Construyendo ${label} para comparar en 3D…`);
+            setStatus(`Building ${label} for 3D overlay…`);
             try {
               const data = await loadPreview(ver.id);
               activeCompareLabel = label;
               await viewerHooks.loadGhost(data.blocks, label);
-              compareLabel.textContent = `Comparando con ${label} en ámbar`;
+              compareLabel.textContent = `Overlaying ${label} in translucent amber`;
               compareBanner.hidden = false;
               viewerHooks.scrollViewer();
-              setStatus(`Mostrando ${label} en ámbar sobre el modelo actual.`, "ok");
+              setStatus(`Showing ${label} over the current model.`, "ok");
             } catch (error) {
               setStatus(error.message, "error");
             } finally {
@@ -2378,7 +2640,7 @@ function buildVersionsPanel(piece) {
             }
           },
         },
-        "Comparar 3D"
+        "Compare 3D"
       );
 
       const downloadBtn = el(
@@ -2392,7 +2654,7 @@ function buildVersionsPanel(piece) {
               return;
             }
             downloadBtn.disabled = true;
-            setStatus(`Preparando STL y STEP de ${label}…`);
+            setStatus(`Preparing STL and STEP for ${label}…`);
             try {
               const data = await loadPreview(ver.id);
               const links = (data.downloads || []).map((file) =>
@@ -2404,7 +2666,7 @@ function buildVersionsPanel(piece) {
               );
               downloadsBox.replaceChildren(...links);
               downloadsBox.hidden = false;
-              setStatus(`Descargas listas para ${label}.`, "ok");
+              setStatus(`Downloads ready for ${label}.`, "ok");
             } catch (error) {
               setStatus(error.message, "error");
             } finally {
@@ -2412,7 +2674,7 @@ function buildVersionsPanel(piece) {
             }
           },
         },
-        "Descargar"
+        "Download"
       );
 
       const diffBtn = el(
@@ -2426,7 +2688,7 @@ function buildVersionsPanel(piece) {
               return;
             }
             diffBtn.disabled = true;
-            setStatus(`Calculando diferencias de ${label} frente a la versión actual…`);
+            setStatus(`Computing diff for ${label} against current build…`);
             try {
               const diff = await apiJson("/api/versions/diff", {
                 method: "POST",
@@ -2447,7 +2709,7 @@ function buildVersionsPanel(piece) {
                         "span",
                         { class: "version-chip" },
                         el("code", {}, chg.name),
-                        `: ${before} → ${after}${unit} (actual)`
+                        `: ${before} → ${after}${unit} (current)`
                       );
                     })
                   )
@@ -2456,15 +2718,10 @@ function buildVersionsPanel(piece) {
               const fileEntries = Object.entries(diff.files || {});
               if (fileEntries.length) {
                 for (const [fname, patch] of fileEntries) {
-                  parts.push(
-                    el("p", { class: "small muted" }, fname),
-                    el("pre", {}, el("code", {}, patch))
-                  );
+                  parts.push(el("p", { class: "small muted" }, fname), el("pre", {}, el("code", {}, patch)));
                 }
               } else {
-                parts.push(
-                  el("p", { class: "small muted" }, "Sin diferencias respecto al código actual.")
-                );
+                parts.push(el("p", { class: "small muted" }, "No code differences from current version."));
               }
               diffBox.replaceChildren(...parts);
               diffBox.hidden = false;
@@ -2497,14 +2754,14 @@ function buildVersionsPanel(piece) {
                 }),
               });
               renderVersions(data.versions || []);
-              setStatus(ver.pinned ? `Versión ${label} soltada.` : `Versión ${label} fijada.`, "ok");
+              setStatus(ver.pinned ? `Unpinned ${label}.` : `Pinned ${label}.`, "ok");
             } catch (error) {
               setStatus(error.message, "error");
               pinBtn.disabled = false;
             }
           },
         },
-        ver.pinned ? "Soltar" : "Fijar"
+        ver.pinned ? "Unpin" : "Pin"
       );
 
       const actions = [compareBtn, downloadBtn, diffBtn, pinBtn];
@@ -2515,13 +2772,16 @@ function buildVersionsPanel(piece) {
             class: "btn",
             type: "button",
             onclick: async () => {
-              const confirmed = window.confirm(
-                `¿Restaurar ${label} (${formatVersionDate(ver.created_at)}) en projects/${piece.id}/?\n` +
-                  "Se guardará primero una copia automática del estado actual antes de restaurar."
-              );
+              const confirmed = await confirmDialog({
+                title: `Restore ${label}?`,
+                message:
+                  `Restores ${label} (${formatVersionDate(ver.created_at)}) into projects/${piece.id}/.\n\n` +
+                  "An automatic backup of your current state is saved first.",
+                confirmLabel: `Restore ${label}`,
+              });
               if (!confirmed) return;
               restoreBtn.disabled = true;
-              setStatus(`Restaurando ${label} y reconstruyendo el catálogo…`);
+              setStatus(`Restoring ${label} and rebuilding catalog…`);
               try {
                 await apiJson("/api/versions/restore", {
                   method: "POST",
@@ -2541,7 +2801,7 @@ function buildVersionsPanel(piece) {
               }
             },
           },
-          "Restaurar"
+          "Restore"
         );
         actions.push(restoreBtn);
       }
@@ -2570,7 +2830,7 @@ function buildVersionsPanel(piece) {
         el(
           "p",
           { class: "muted small" },
-          "Historial interactivo disponible al abrir el catálogo con scripts/serve_catalog.py."
+          "Interactive version history is available when served with scripts/serve_catalog.py."
         )
       );
     }
@@ -2583,7 +2843,7 @@ function buildVersionsPanel(piece) {
       onsubmit: async (event) => {
         event.preventDefault();
         saveButton.disabled = true;
-        setStatus("Guardando versión…");
+        setStatus("Saving version…");
         try {
           const data = await apiJson("/api/versions/save", {
             method: "POST",
@@ -2598,9 +2858,9 @@ function buildVersionsPanel(piece) {
           pinInput.checked = false;
           renderVersions(data.versions || []);
           const ver = data.version || {};
-          if (ver.created) setStatus(`Guardada la versión v${ver.rev}.`, "ok");
-          else if (ver.updated) setStatus(`Actualizada la nota/fijado de v${ver.rev}.`, "ok");
-          else setStatus(`El modelo coincide con v${ver.rev}; sin cambios nuevos.`);
+          if (ver.created) setStatus(`Saved version v${ver.rev}.`, "ok");
+          else if (ver.updated) setStatus(`Updated note/pin on v${ver.rev}.`, "ok");
+          else setStatus(`Model matches v${ver.rev}; no new changes.`);
         } catch (error) {
           setStatus(error.message, "error");
         } finally {
@@ -2609,18 +2869,18 @@ function buildVersionsPanel(piece) {
       },
     },
     noteInput,
-    el("label", { class: "versions-pin" }, pinInput, "Fijar"),
+    el("label", { class: "versions-pin" }, pinInput, "Pin"),
     saveButton
   );
 
   const node = el(
     "details",
     { class: "params-card versions-card" },
-    el("summary", {}, "Versiones ", countBadge),
+    el("summary", {}, "Versions ", countBadge),
     el(
       "p",
       { class: "muted small" },
-      "Snapshots locales de esta pieza (últimas 10 sin fijar, más todas las fijadas)."
+      "Local snapshots for this part (last 10 unpinned plus all pinned)."
     ),
     saveForm,
     compareBanner,
@@ -2628,7 +2888,13 @@ function buildVersionsPanel(piece) {
     listNode
   );
 
-  refresh();
+  let loaded = false;
+  node.addEventListener("toggle", () => {
+    if (node.open && !loaded) {
+      loaded = true;
+      refresh();
+    }
+  });
 
   return {
     node,
@@ -2645,63 +2911,56 @@ function buildVersionsPanel(piece) {
   };
 }
 
-/**
- * Sección «Imprimir»: primero las dos acciones juntas (abrir en Bambu Studio / laminar) y su
- * resultado; después la geometría, los ajustes del laminador y los problemas registrados.
- */
 function buildPrintPanel(piece, params) {
   const print = piece.print || {};
-  const slice = buildSlice(piece);
+  const studio = buildStudio(piece, params);
+  const slice = buildSlice(piece, params);
   return el(
     "section",
     { class: "print-panel" },
-    el("h2", {}, "Imprimir"),
+    el("h2", {}, "Print preparation"),
     el(
       "p",
       { class: "muted small" },
-      "«Abrir en Bambu Studio» pone cada bloque en su orientación de impresión sobre la cama de la A1 y lo abre para que elijas filamento y lamines tú. «Laminar» lo calcula aquí, con los ajustes de abajo, y solo da tiempo, filamento y avisos."
+      "Open in Bambu Studio places each block in its print orientation on the A1 bed so you can choose filament and slice. Slice calculates headless time, filament, and warnings for script defaults."
     ),
-    el("div", { class: "print-actions" }, buildStudio(piece, params), slice.action),
-    slice.result,
-    el("h3", {}, "Geometría para imprimir"),
+    el(
+      "div",
+      { class: "print-actions-card" },
+      el("div", { class: "print-action-buttons" }, studio.button, slice.button),
+      studio.hint,
+      slice.hint,
+      studio.status,
+      slice.status,
+      slice.detail,
+      slice.result
+    ),
+    el("h3", {}, "Print geometry"),
     buildPrintFacts(print.facts),
-    el("h3", {}, "Ajustes del laminador"),
+    el("h3", {}, "Slicer overrides"),
     buildPrintSettings(print.settings),
-    el("h3", {}, "Problemas de impresión"),
+    el("h3", {}, "Known print issues"),
     buildPrintIssues(print.issues)
   );
-}
-
-/** Número para mostrar: hasta 3 decimales, sin ceros de sobra. */
-function fmtNumber(value) {
-  return String(Number(Number(value).toFixed(3)));
 }
 
 const PLAIN = (text) => String(text ?? "").replace(/[*`]/g, "").trim();
 
 const DIM_VERDICTS = {
-  ok: ["✓", "dentro de la tolerancia"],
-  off: ["✗", "fuera de la tolerancia"],
-  info: ["≈", "medido, pero el README no da un valor y una tolerancia numéricos con que comparar"],
+  ok: ["✓", "within tolerance"],
+  off: ["✗", "out of tolerance"],
+  info: ["≈", "measured without a numeric tolerance"],
 };
 
-/**
- * Medidas críticas del README. "Especificado" y "Tol." salen de la tabla del README; "Modelado"
- * solo aparece donde la pieza lo mide sobre el sólido (projects/<pieza>/spec_measures.py):
- * donde no hay medida se deja "—", no se estima. Una medida con `ends` (los dos puntos entre los
- * que se midió) se puede señalar en el modelo; las que son una constante o salen de varios sitios
- * no tienen ubicación y se muestran sin botón.
- */
 function buildDimensions(piece) {
   const node = el("div", { class: "dims" });
   const note = el("p", { class: "dim-note small", role: "status" });
   let viewer = null;
-  let selected = null; // etiqueta de la fila señalada
+  let selected = null;
   let current = [];
 
   const locatable = (row) => row.modelled !== null && Array.isArray(row.ends);
 
-  /** Señala la fila en el visor y marca su fila de la tabla; sin fila, quita la cota. */
   function select(label) {
     selected = label;
     const row = current.find((entry) => entry.label === label);
@@ -2722,11 +2981,7 @@ function buildDimensions(piece) {
       selected = null;
       viewer?.setDimension(null);
       node.replaceChildren(
-        el(
-          "div",
-          { class: "empty" },
-          "El README de esta pieza no tiene tabla de medidas críticas."
-        )
+        el("div", { class: "empty" }, "This part's README has no critical dimensions table.")
       );
       return;
     }
@@ -2738,29 +2993,34 @@ function buildDimensions(piece) {
       el(
         "thead",
         {},
-        el(
-          "tr",
-          {},
-          ["Medida", "Especificado", "Modelado", "Δ"].map((name) => el("th", {}, name))
-        )
+        el("tr", {}, ["Measure", "Spec", "Model", "Δ"].map((name) => el("th", {}, name)))
       ),
       el(
         "tbody",
         {},
         rows.map((row) => {
           const verdict = DIM_VERDICTS[row.status];
-          const modelled = el("td", { class: `num ${row.status || "none"}` });
+          const modelled = el("td", {
+            class: `num nowrap ${row.status || "none"}`,
+            "data-label": "Model",
+          });
           if (row.modelled === null) {
             modelled.append("—");
-            modelled.title = "No se mide sobre el sólido: solo especificado";
+            modelled.title = "Specified only (not measured on solid)";
           } else {
-            modelled.append(fmtNumber(row.modelled), verdict ? ` ${verdict[0]}` : "");
-            if (verdict) modelled.title = verdict[1];
+            modelled.append(fmtNumber(row.modelled));
+            if (verdict) {
+              modelled.append(
+                ` ${verdict[0]}`,
+                el("span", { class: "sr-only" }, ` ${verdict[1]}`)
+              );
+              modelled.title = verdict[1];
+            }
           }
           const name = locatable(row)
             ? el(
                 "td",
-                { title: PLAIN(row.note) },
+                { title: PLAIN(row.note), "data-label": "Measure" },
                 el(
                   "button",
                   {
@@ -2778,14 +3038,15 @@ function buildDimensions(piece) {
                 "td",
                 {
                   class: "no-loc",
+                  "data-label": "Measure",
                   title: [
                     PLAIN(row.note),
                     row.modelled === null
-                      ? "Sin medida sobre el sólido: no hay nada que señalar"
-                      : "Sin ubicación: es una constante o sale de varias medidas, no de un par de puntos",
+                      ? "Not measured on the solid"
+                      : "Derived from multiple features rather than one pair of points",
                   ]
                     .filter(Boolean)
-                    .join(" — "),
+                    .join(" · "),
                 },
                 PLAIN(row.label)
               );
@@ -2795,15 +3056,15 @@ function buildDimensions(piece) {
             name,
             el(
               "td",
-              { class: "num" },
+              { class: "num", "data-label": "Spec" },
               PLAIN(row.value) || "—",
               PLAIN(row.tolerance) ? el("span", { class: "tol" }, PLAIN(row.tolerance)) : null
             ),
             modelled,
             el(
               "td",
-              { class: "num" },
-              row.delta === null ? "" : `${row.delta > 0 ? "+" : ""}${fmtNumber(row.delta)}`
+              { class: "num nowrap", "data-label": "Δ" },
+              row.delta === null ? "—" : `${row.delta > 0 ? "+" : ""}${fmtNumber(row.delta)}`
             )
           );
         })
@@ -2812,15 +3073,14 @@ function buildDimensions(piece) {
     node.replaceChildren(
       ...[
         custom
-          ? el("p", { class: "banner" }, "Modelado con tus parámetros; la especificación no cambia.")
+          ? el("p", { class: "banner" }, "Measured against your edited parameters; spec values stay fixed.")
           : null,
         located
           ? el(
               "p",
               { class: "muted small" },
               el("span", { class: "dim-glyph", "aria-hidden": "true" }, "⟷"),
-              ` Pulsa una medida para verla sobre el modelo (${located} de ${rows.length}); ` +
-                "las demás no tienen un par de puntos medido."
+              ` Click a measure to highlight it on the 3D model (${located} of ${rows.length}). Press Esc to clear.`
             )
           : null,
         note,
@@ -2828,20 +3088,18 @@ function buildDimensions(piece) {
         el(
           "p",
           { class: "muted small" },
-          `${measured} de ${rows.length} medidas se comprueban sobre el sólido (light_cad/measure.py); ` +
-            "el resto es solo la especificación, a comprobar con calibre sobre la impresión."
+          `${measured} of ${rows.length} measures verified on the solid (light_cad/measure.py); verify printed parts with calipers.`
         ),
         dimensions.error
-          ? el("p", { class: "banner warn" }, `No se pudo medir: ${dimensions.error}`)
+          ? el("p", { class: "banner warn" }, `Measurement error: ${dimensions.error}`)
           : null,
       ].filter(Boolean)
     );
-    // La cota señalada sigue al modelo regenerado; si ya no se puede medir, se quita y se dice.
     const lost = selected && !locatable(rows.find((row) => row.label === selected) || {});
     const lostLabel = selected;
     select(lost ? null : selected);
     if (lost) {
-      note.textContent = `La cota «${lostLabel}» ya no se puede señalar con estos parámetros.`;
+      note.textContent = `Dimension "${lostLabel}" can no longer be highlighted with these parameters.`;
       note.className = "dim-note small warn";
     }
   }
@@ -2849,19 +3107,19 @@ function buildDimensions(piece) {
   return {
     node,
     update,
-    /** Conecta el visor: señala la cota elegida y cuenta si está oculta. */
+    clear() {
+      if (selected !== null) select(null);
+    },
     bind(value, canvas) {
       viewer = value;
       canvas.addEventListener("dimension-changed", (event) => {
         const { label, text, shown, exploded } = event.detail;
         note.className = "dim-note small";
         if (exploded) {
-          note.textContent =
-            `La cota «${label}» se oculta con los bloques separados (Separar): ` +
-            "sus puntos son del modelo montado. Júntalos para verla.";
+          note.textContent = `Dimension "${label}" is hidden while blocks are exploded. Reset Explode to view it.`;
           note.classList.add("warn");
         } else if (shown) {
-          note.textContent = `Señalada: ${label} = ${text}.`;
+          note.textContent = `Highlighted: ${label} = ${text}.`;
         } else {
           note.textContent = "";
         }
@@ -2871,10 +3129,6 @@ function buildDimensions(piece) {
   };
 }
 
-/**
- * El número que cabe en un campo de parámetro: ni vacío, ni no finito, ni fuera de su `min` y
- * `max`. Lo que no pasa esto no se escribe en la URL ni se abre desde ella.
- */
 function paramNumber(input, text) {
   const source = String(text).trim();
   if (!source) return null;
@@ -2884,21 +3138,42 @@ function paramNumber(input, text) {
   return value;
 }
 
-/**
- * Parámetros de diseño de la pieza (las constantes en mayúsculas de su script) y el botón que
- * pide al servidor local reconstruirla. No toca el script: solo cambia el modelo del visor.
- */
 function buildParams(piece) {
   const list = piece.params || [];
+  const listeners = [];
   if (!list.length) {
-    return { node: el("div", { hidden: "" }), bind() {}, fill() {}, values: () => ({}) };
+    return {
+      node: el("div", { hidden: "" }),
+      bind() {},
+      fill() {},
+      values: () => ({}),
+      changedCount: () => 0,
+      onChange() {},
+    };
   }
 
   let hooks = null;
-  let filling = false; // rellenando desde la URL: esos valores ya están en el hash
+  let filling = false;
   const status = el("p", { class: "params-status muted", role: "status" });
-  const submit = el("button", { class: "btn primary", type: "submit" }, "Regenerar");
+  const submit = el("button", { class: "btn primary", type: "submit" }, "Regenerate");
+  const editedBadge = el("span", { class: "badge warn", hidden: "" });
   const inputs = new Map();
+
+  function countChanged() {
+    let n = 0;
+    for (const param of list) {
+      const input = inputs.get(param.name);
+      if (input.value !== "" && Number(input.value) !== param.default) n += 1;
+    }
+    return n;
+  }
+
+  function notifyChanged() {
+    const n = countChanged();
+    editedBadge.hidden = n === 0;
+    editedBadge.textContent = `${n} edited`;
+    for (const fn of listeners) fn(n);
+  }
 
   const rows = list.map((param) => {
     const input = el("input", {
@@ -2911,34 +3186,38 @@ function buildParams(piece) {
       "aria-describedby": `hint-${param.name}`,
     });
     inputs.set(param.name, input);
+    const labelText = param.description ? param.description : param.name;
     const row = el(
       "div",
       { class: "param" },
       el(
         "label",
-        { for: `param-${param.name}`, title: param.description },
-        el("code", {}, param.name),
-        param.unit ? el("span", { class: "unit" }, param.unit) : null
+        { for: `param-${param.name}` },
+        el("span", {}, labelText),
+        el(
+          "span",
+          { class: "param-meta" },
+          el("code", {}, param.name),
+          param.unit ? el("span", { class: "unit" }, param.unit) : null
+        )
       ),
       input,
       el(
         "span",
         { class: "hint", id: `hint-${param.name}` },
-        `${param.description || ""} (por defecto ${fmtNumber(param.default)}; ` +
-          `${fmtNumber(param.min)} a ${fmtNumber(param.max)})`
+        `default ${fmtNumber(param.default)} · range ${fmtNumber(param.min)} to ${fmtNumber(param.max)}`
       )
     );
     input.addEventListener("input", () => {
       row.classList.toggle("changed", Number(input.value) !== param.default);
       row.classList.toggle("invalid", !input.checkValidity());
-      // Lo que se puede compartir viaja en la URL de la ficha, sin crear historial.
+      notifyChanged();
       if (!filling) setHashQuery(valuesQuery());
     });
     return row;
   });
   const rowByName = new Map(list.map((param, index) => [param.name, rows[index]]));
 
-  /** `?TOP_HEIGHT=70&WIDTH=20`: solo los valores distintos del defecto, y solo los usables. */
   function valuesQuery() {
     const parts = [];
     for (const param of list) {
@@ -2949,12 +3228,6 @@ function buildParams(piece) {
     return parts.join("&");
   }
 
-  /**
-   * Los grupos del panel, o null si con 6 o menos parámetros se queda en una sola lista. Un grupo
-   * es la primera palabra del nombre cuando al menos 2 parámetros la comparten (`LIP_HEIGHT` y
-   * `LIP_ANCHOR` -> `LIP`); los que no entran en ninguno van al final, en «General». El orden es
-   * el del script, por primera aparición.
-   */
   function groupParams() {
     if (list.length <= 6) return null;
     const first = (param) => param.name.split("_")[0];
@@ -2975,7 +3248,6 @@ function buildParams(piece) {
     return [...grouped];
   }
 
-  /** {nombre: valor} de lo cambiado, o null si algún campo no es válido. */
   function collect() {
     const changed = {};
     for (const param of list) {
@@ -2998,7 +3270,7 @@ function buildParams(piece) {
     hooks.loadBlocks(piece.blocks);
     hooks.setDimensions(piece.dimensions);
     hooks.setDownload(null);
-    setStatus("Mostrando los valores del script.");
+    setStatus("Showing script defaults.");
   }
 
   async function regenerate(event) {
@@ -3008,7 +3280,8 @@ function buildParams(piece) {
     if (changed === null) return;
     if (!Object.keys(changed).length) return restoreDefaults();
     submit.disabled = true;
-    setStatus("Regenerando… (unos segundos)");
+    setStatus("Regenerating…", "muted");
+    const timer = startElapsedTimer(status, "Regenerating 3D model");
     try {
       const response = await fetch("/api/regenerate", {
         method: "POST",
@@ -3019,12 +3292,12 @@ function buildParams(piece) {
       try {
         data = await response.json();
       } catch {
-        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+        /* non-JSON response handled below */
       }
       if (!response.ok) {
         throw new Error(
           data?.error ||
-            `${response.status}: este servidor no regenera piezas; abre el catálogo con scripts/serve_catalog.py`
+            `${response.status}: this server cannot regenerate parts; launch the catalog with scripts/serve_catalog.py`
         );
       }
       await hooks.loadBlocks(data.blocks, { compare: true });
@@ -3032,14 +3305,13 @@ function buildParams(piece) {
       hooks.setDownload(data.stl);
       const count = Object.keys(changed).length;
       setStatus(
-        `Modelo regenerado con ${count} ${count === 1 ? "parámetro cambiado" : "parámetros cambiados"}. ` +
-          "El modelo de antes queda en ámbar (casilla «Modelo anterior»). " +
-          "El script de la pieza no se ha modificado.",
+        `Regenerated with ${plural(count, "edited parameter")}. Previous geometry appears in translucent amber. The part script was not modified.`,
         "ok"
       );
     } catch (error) {
-      setStatus(`No se pudo regenerar: ${error.message}`, "error");
+      setStatus(`Could not regenerate: ${error.message}`, "error");
     } finally {
+      timer.stop();
       submit.disabled = false;
     }
   }
@@ -3058,7 +3330,7 @@ function buildParams(piece) {
         if (hooks) restoreDefaults();
       },
     },
-    "Valores por defecto"
+    "Reset defaults"
   );
 
   const groups = groupParams();
@@ -3067,7 +3339,7 @@ function buildParams(piece) {
         el(
           "div",
           { class: "param-group" },
-          el("h3", { class: "param-group-title" }, title),
+          el("p", { class: "param-group-title" }, title),
           el("div", { class: "params-list" }, params.map((param) => rowByName.get(param.name)))
         )
       )
@@ -3076,11 +3348,11 @@ function buildParams(piece) {
   const node = el(
     "details",
     { class: "params-card", ...(list.length <= 6 ? { open: "" } : {}) },
-    el("summary", {}, `Parámetros de diseño (${list.length})`),
+    el("summary", {}, `Design parameters (${list.length})`, editedBadge),
     el(
       "p",
       { class: "muted small" },
-      "Leídos del script de la pieza. Cambiar un valor reconstruye el modelo de este visor; no se guarda en el script."
+      "Read from the part script. Regenerating updates this preview and exports without changing the source script."
     ),
     el(
       "form",
@@ -3094,17 +3366,14 @@ function buildParams(piece) {
   );
   return {
     node,
-    /** {nombre: valor} de lo cambiado en el formulario, o null si algún campo no es válido. */
     values: collect,
+    changedCount: countChanged,
+    onChange(fn) {
+      listeners.push(fn);
+    },
     bind(value) {
       hooks = value;
     },
-    /**
-     * Rellena los campos con una consulta `?TOP_HEIGHT=70` sin regenerar: abrir un enlace no pone
-     * a trabajar al servidor, el usuario sigue pulsando «Regenerar». Los nombres que no son
-     * parámetros de esta pieza se ignoran, y el texto de la URL nunca toca el HTML: solo se asigna
-     * `input.value` de campos conocidos. Al final la URL se queda como los campos.
-     */
     fill(query) {
       filling = true;
       let filled = false;
@@ -3127,26 +3396,24 @@ function buildParams(piece) {
   };
 }
 
-/** Tabla de impresiones del README, con un estado vacío claro mientras no se haya impreso. */
 function buildPrints(piece, base) {
   const log = piece.prints;
   if (!log) {
     return el(
       "div",
       { class: "empty" },
-      "El README de esta pieza no tiene tabla de impresiones. Añade la sección «Prints» de la plantilla."
+      "This part's README has no print log table. Add the Prints section from projects/_template/."
     );
   }
   if (!log.rows.length) {
     return el(
       "div",
       { class: "empty prints-empty" },
-      el("strong", {}, "Aún no se ha impreso."),
+      el("strong", {}, "Not printed yet."),
       el(
         "p",
         {},
-        "Cuando se imprima y se mida con calibre, anota una fila en la tabla de impresiones del " +
-          `README (${log.columns.join(" · ")}): qué se midió y qué se corrige.`
+        `After printing and measuring with calipers, record a row in the README print log (${log.columns.join(" · ")}).`
       )
     );
   }
@@ -3175,7 +3442,6 @@ function buildPrints(piece, base) {
 
 let galleryController = null;
 
-/** Crea (una sola vez) el diálogo modal de galería para recorrer vistas página a página. */
 function getGallery() {
   if (galleryController) return galleryController;
 
@@ -3189,14 +3455,14 @@ function getGallery() {
   const rawLink = el(
     "a",
     { class: "btn small", target: "_blank", rel: "noopener" },
-    "Abrir original ↗"
+    "Open original ↗"
   );
   const closeBtn = el(
     "button",
     {
       type: "button",
       class: "btn",
-      "aria-label": "Cerrar galería",
+      "aria-label": "Close gallery",
       onclick: () => dialog.close(),
     },
     "✕"
@@ -3206,7 +3472,7 @@ function getGallery() {
     {
       type: "button",
       class: "btn gallery-nav",
-      "aria-label": "Vista anterior",
+      "aria-label": "Previous view",
       onclick: () => step(-1),
     },
     "‹"
@@ -3216,17 +3482,18 @@ function getGallery() {
     {
       type: "button",
       class: "btn gallery-nav",
-      "aria-label": "Vista siguiente",
+      "aria-label": "Next view",
       onclick: () => step(1),
     },
     "›"
   );
   const img = el("img", { class: "gallery-img", alt: "" });
+  const stageEl = el("div", { class: "gallery-stage" }, prevBtn, img, nextBtn);
   const thumbs = el("div", { class: "gallery-thumbs" });
 
   const dialog = el(
     "dialog",
-    { class: "gallery-dialog", "aria-label": "Galería de vistas" },
+    { class: "gallery-dialog", "aria-label": "Render gallery" },
     el(
       "div",
       { class: "gallery-shell" },
@@ -3236,7 +3503,7 @@ function getGallery() {
         el("div", { class: "gallery-meta" }, titleNode, subtitleNode),
         el("div", { class: "gallery-actions" }, countNode, rawLink, closeBtn)
       ),
-      el("div", { class: "gallery-stage" }, prevBtn, img, nextBtn),
+      stageEl,
       thumbs
     )
   );
@@ -3270,7 +3537,8 @@ function getGallery() {
     current = ((index % slides.length) + slides.length) % slides.length;
     const slide = slides[current];
     img.src = slide.src;
-    img.alt = [slide.title, slide.subtitle, slide.label].filter(Boolean).join(" — ");
+    img.classList.toggle("is-photo", Boolean(slide.isPhoto));
+    img.alt = [slide.title, slide.subtitle, slide.label].filter(Boolean).join(" · ");
     titleNode.textContent = slide.title || "";
     subtitleNode.textContent = [slide.subtitle, slide.label].filter(Boolean).join(" · ");
     countNode.textContent = `${current + 1} / ${slides.length}`;
@@ -3281,6 +3549,7 @@ function getGallery() {
     thumbButtons.forEach((btn, idx) => {
       const active = idx === current;
       btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
       if (active) {
         btn.setAttribute("aria-current", "true");
         btn.scrollIntoView({ block: "nearest", inline: "center" });
@@ -3294,19 +3563,27 @@ function getGallery() {
     go(current + delta);
   }
 
-  function open(nextSlides, startIndex = 0) {
+  function open(nextSlides, startIndex = 0, { paperBg = false } = {}) {
     if (!nextSlides.length) return;
     slides = nextSlides;
+    stageEl.classList.toggle("paper-bg", paperBg);
+    thumbs.classList.toggle("paper-bg", paperBg);
     thumbButtons = slides.map((slide, idx) =>
       el(
         "button",
         {
           type: "button",
           class: "gallery-thumb",
+          "aria-pressed": "false",
           title: [slide.subtitle, slide.label].filter(Boolean).join(" · "),
           onclick: () => go(idx),
         },
-        el("img", { src: slide.src, alt: slide.thumbLabel || slide.label, loading: "lazy" }),
+        el("img", {
+          src: slide.src,
+          class: slide.isPhoto ? "is-photo" : "",
+          alt: slide.thumbLabel || slide.label,
+          loading: "lazy",
+        }),
         el("span", {}, slide.thumbLabel || slide.label)
       )
     );
@@ -3320,14 +3597,14 @@ function getGallery() {
   return galleryController;
 }
 
-function openGallery(slides, startIndex = 0) {
-  getGallery().open(slides, startIndex);
+function openGallery(slides, startIndex = 0, options = {}) {
+  getGallery().open(slides, startIndex, options);
 }
 
-function renderFigureGrid(slides, onOpen) {
+function renderFigureGrid(slides, onOpen, { paperBg = false } = {}) {
   return el(
     "div",
-    { class: "renders renders-sheet" },
+    { class: `renders renders-sheet renders-grid${paperBg ? " paper-bg" : ""}` },
     slides.map((slide, index) =>
       el(
         "figure",
@@ -3352,11 +3629,16 @@ function renderFigureGrid(slides, onOpen) {
               onOpen(index);
             },
           },
-          el("img", {
-            src: slide.src,
-            alt: `${slide.title}: vista ${slide.label}`,
-            loading: "lazy",
-          })
+          el(
+            "div",
+            { class: `render-frame${slide.isPhoto ? " is-photo-frame" : ""}` },
+            el("img", {
+              src: slide.src,
+              class: slide.isPhoto ? "is-photo" : "",
+              alt: `${slide.title}: ${slide.label}`,
+              loading: "lazy",
+            })
+          )
         ),
         el("figcaption", {}, slide.label)
       )
@@ -3374,6 +3656,7 @@ function makeRenderSlides(paths, title, subtitle, blockName = "") {
       subtitle,
       label,
       thumbLabel: blockName ? `${blockName} · ${label}` : label,
+      isPhoto: false,
     };
   });
 }
@@ -3383,11 +3666,12 @@ function buildRenders(piece) {
   const dimensioned = piece.renders_dimensioned || [];
   const blocks = piece.block_renders || [];
   if (!clean.length && !dimensioned.length) {
-    return el("div", { class: "empty" }, "Sin renders.");
+    return el("div", { class: "empty" }, "No renders available.");
   }
 
   let mode = dimensioned.length ? "dimensioned" : "clean";
   let scope = "assembly";
+  let paperBg = false;
 
   const toolbar = el("div", { class: "illo-bar renders-bar" });
   const content = el("div", {});
@@ -3430,8 +3714,8 @@ function buildRenders(piece) {
     toolbar.append(
       makeSwitcher(
         [
-          ["dimensioned", "Con cotas"],
-          ["clean", "Limpios"],
+          ["dimensioned", "Dimensioned"],
+          ["clean", "Clean"],
         ],
         () => mode,
         (value) => {
@@ -3445,8 +3729,8 @@ function buildRenders(piece) {
     toolbar.append(
       makeSwitcher(
         [
-          ["assembly", "Conjunto"],
-          ["blocks", `Por piezas (${blocks.length})`],
+          ["assembly", "Assembly"],
+          ["blocks", `By block (${blocks.length})`],
         ],
         () => scope,
         (value) => {
@@ -3456,12 +3740,29 @@ function buildRenders(piece) {
     );
   }
 
+  const paperBtn = el(
+    "button",
+    {
+      class: "btn",
+      type: "button",
+      "aria-pressed": "false",
+      onclick: () => {
+        paperBg = !paperBg;
+        paperBtn.setAttribute("aria-pressed", String(paperBg));
+        paperBtn.textContent = paperBg ? "Blueprint mat" : "Paper background";
+        renderContent();
+      },
+    },
+    "Paper background"
+  );
+  toolbar.append(paperBtn);
+
   function renderContent() {
     if (scope === "blocks" && blocks.length > 1) {
       const intro = el(
         "p",
         { class: "muted small" },
-        `${blocks.length} piezas impresas por separado. Haz clic en una vista para abrir la galería y recorrer todas las piezas.`
+        `${plural(blocks.length, "block")} printed separately. Click any view to open the gallery (arrow keys to navigate).`
       );
       const allSlides = [];
       const sections = blocks.map((block) => {
@@ -3472,7 +3773,7 @@ function buildRenders(piece) {
         const dims = Array.isArray(block.size_mm)
           ? `${block.size_mm.map((v) => fmtNumber(v)).join(" × ")} mm`
           : "";
-        const heading = dims ? `${block.name} — ${dims}` : block.name;
+        const heading = dims ? `${block.name} · ${dims}` : block.name;
         const offset = allSlides.length;
         const slides = makeRenderSlides(paths, piece.title, heading, block.name);
         allSlides.push(...slides);
@@ -3480,58 +3781,47 @@ function buildRenders(piece) {
           "section",
           { class: "render-block" },
           el("h3", {}, heading),
-          renderFigureGrid(slides, (idx) => openGallery(allSlides, offset + idx))
+          renderFigureGrid(slides, (idx) => openGallery(allSlides, offset + idx, { paperBg }), {
+            paperBg,
+          })
         );
       });
       content.replaceChildren(intro, ...sections);
       return;
     }
     const paths = mode === "dimensioned" && dimensioned.length ? dimensioned : clean;
-    const modeLabel = mode === "dimensioned" && dimensioned.length ? "Con cotas" : "Limpios";
+    const modeLabel = mode === "dimensioned" && dimensioned.length ? "Dimensioned" : "Clean";
     const slides = makeRenderSlides(paths, piece.title, modeLabel);
     const hint = el(
       "p",
       { class: "muted small" },
-      "Haz clic en una vista para abrir la galería (flechas ← → para pasar de página)."
+      "Click any view to open the gallery (use ← → arrow keys to step through)."
     );
     content.replaceChildren(
       hint,
-      renderFigureGrid(slides, (idx) => openGallery(slides, idx))
+      renderFigureGrid(slides, (idx) => openGallery(slides, idx, { paperBg }), { paperBg })
     );
   }
 
   renderContent();
-  return toolbar.children.length ? el("div", {}, toolbar, content) : content;
+  return el("div", {}, toolbar, content);
 }
 
-/** Imágenes que el README de la pieza enlaza (bocetos y fotos), en su propia pestaña. */
 function buildReferences(piece) {
   const list = piece.references || [];
-  if (!list.length) return el("div", { class: "empty" }, "Sin referencias.");
-  return el(
-    "div",
-    { class: "renders" },
-    list.map((ref) =>
-      el(
-        "figure",
-        {},
-        el(
-          "a",
-          { href: ref.path, target: "_blank", rel: "noopener" },
-          el("img", {
-            src: ref.path,
-            alt: `Referencia de ${piece.title}: ${ref.name}`,
-            loading: "lazy",
-          })
-        ),
-        el("figcaption", {}, ref.name)
-      )
-    )
-  );
+  if (!list.length) return el("div", { class: "empty" }, "No reference images.");
+  const slides = list.map((ref) => ({
+    src: ref.path,
+    title: piece.title,
+    subtitle: "Reference",
+    label: ref.name,
+    isPhoto: true,
+  }));
+  return renderFigureGrid(slides, (idx) => openGallery(slides, idx, { paperBg: false }), {
+    paperBg: false,
+  });
 }
 
-/** Pestaña de ilustraciones de la pieza: selector por dibujo y un solo iframe, que se carga al
- * elegirla (select). Devuelve el panel con ese método; vacío si la pieza no tiene dibujos. */
 function buildIllustrations(piece, list) {
   const pane = el("div", { class: "illos" });
   if (!list.length) {
@@ -3542,7 +3832,7 @@ function buildIllustrations(piece, list) {
   const open = el(
     "a",
     { class: "hint", target: "_blank", rel: "noopener" },
-    "abrir en una pestaña nueva ↗"
+    "Open in new tab ↗"
   );
   const frame = el("iframe", { class: "illo-frame", sandbox: "allow-scripts" });
   list.forEach((illo) => {
@@ -3557,8 +3847,8 @@ function buildIllustrations(piece, list) {
   pane.append(
     el(
       "p",
-      { class: "muted" },
-      "Dibujos del montaje hechos a partir de las cotas del README; la geometría la lleva el visor 3D."
+      { class: "muted small" },
+      "Assembly diagrams generated from README dimensions. Geometry truth lives in the 3D viewer."
     ),
     el("div", { class: "illo-bar" }, switcher, open),
     frame
@@ -3569,21 +3859,22 @@ function buildIllustrations(piece, list) {
       link.classList.toggle("active", link.dataset.illo === illo.name);
     });
     if (frame.getAttribute("src") !== illo.html) frame.src = illo.html;
-    frame.title = `Ilustración ${illo.name}`;
+    frame.title = `Illustration ${illo.name}`;
     open.href = illo.html;
   };
   return pane;
 }
 
 function pageIllustrations() {
-  setActiveNav("illustrations");
+  setActiveNav("illustrations", true);
+  document.title = "Illustrations — light-cad";
   const list = manifest.illustrations;
   app.replaceChildren(
-    el("h1", {}, "Ilustraciones"),
+    el("h1", {}, "Illustrations"),
     el(
       "p",
       { class: "lead" },
-      "Dibujos isométricos hechos con la skill anatomy a partir de las cotas del README. Explican el montaje; la geometría la lleva el visor 3D."
+      "Isometric assembly diagrams generated from README specifications. Open any drawing inside its part tab."
     ),
     list.length
       ? el(
@@ -3597,7 +3888,7 @@ function pageIllustrations() {
                 "span",
                 {},
                 el("strong", {}, illo.name),
-                " — ",
+                " · ",
                 manifest.pieces.find((piece) => piece.id === illo.piece)?.title || illo.piece
               ),
               el("span", { class: "hint" }, fmtBytes(illo.bytes))
@@ -3607,27 +3898,32 @@ function pageIllustrations() {
       : el(
           "div",
           { class: "empty" },
-          "No hay ilustraciones generadas. Ejecuta los build.mjs de las piezas y después scripts/build_catalog.py."
+          "No illustrations generated yet. Run the part's build.mjs and rebuild with scripts/build_catalog.py."
         )
   );
 }
 
-/** Ruta antigua #/illustration/<html>: ahora cada dibujo vive en la pestaña de su pieza. */
 function pageIllustration(htmlPath) {
   const illo = manifest.illustrations.find((entry) => entry.html === htmlPath);
-  if (!illo) return pageMissing("No existe esa ilustración.");
+  if (!illo) return pageMissing("That illustration does not exist.");
   location.replace(`#/piece/${illo.piece}/illustrations/${illo.name}`);
 }
 
+function isTemplateDoc(doc) {
+  return /\/_template\.md$/i.test(doc.path || "") || /^<title>$/i.test(String(doc.title || "").trim());
+}
+
 function pageDocs() {
-  setActiveNav("docs");
+  setActiveNav("docs", true);
+  document.title = "Docs — light-cad";
+  const visibleDocs = manifest.docs.filter((doc) => !isTemplateDoc(doc));
   const groups = [
-    ["Documentación", manifest.docs.filter((doc) => doc.group === "docs")],
-    ["Probes — mediciones", manifest.docs.filter((doc) => doc.group === "probes")],
+    ["Documentation", visibleDocs.filter((doc) => doc.group === "docs")],
+    ["Probes & measurements", visibleDocs.filter((doc) => doc.group === "probes")],
   ];
   app.replaceChildren(
-    el("h1", {}, "Documentos"),
-    el("p", { class: "lead" }, "status, roadmap, decisions y probes, tal como están en docs/."),
+    el("h1", {}, "Docs"),
+    el("p", { class: "lead" }, "Status, roadmap, architectural decisions, and calibration probes from docs/."),
     ...groups
       .filter(([, docs]) => docs.length)
       .map(([title, docs]) =>
@@ -3642,7 +3938,7 @@ function pageDocs() {
               el(
                 "a",
                 { class: "list-item", href: `#/doc/${doc.id}` },
-                el("span", {}, doc.title),
+                el("span", {}, plainInline(doc.title)),
                 el("span", { class: "hint" }, doc.path)
               )
             )
@@ -3653,14 +3949,15 @@ function pageDocs() {
 }
 
 async function pageDoc(id) {
-  setActiveNav("docs");
+  setActiveNav("docs", false);
   const doc = docById(id);
-  if (!doc) return pageMissing(`No existe el documento "${id}".`);
-  document.title = `${doc.title} — light-cad`;
-  const container = el("div", { class: "md" }, el("p", { class: "muted" }, "Cargando…"));
+  if (!doc) return pageMissing(`Document "${id}" does not exist.`);
+  const title = plainInline(doc.title);
+  document.title = `${title} — light-cad`;
+  const container = el("div", { class: "md" }, el("p", { class: "muted" }, "Loading…"));
   app.replaceChildren(
-    el("a", { class: "back", href: "#/docs" }, "← Documentos"),
-    el("h1", {}, doc.title),
+    el("a", { class: "back", href: "#/docs" }, "← Docs"),
+    el("h1", {}, title),
     container
   );
   try {
@@ -3669,13 +3966,12 @@ async function pageDoc(id) {
     const anchor = location.hash.split("#")[2];
     if (anchor) document.getElementById(anchor)?.scrollIntoView();
   } catch {
-    container.replaceChildren(el("p", { class: "muted" }, "No se pudo cargar el documento."));
+    container.replaceChildren(el("p", { class: "muted" }, "Could not load document."));
   }
 }
 
-/* ---------- papelera ---------- */
+/* ---------- trash ---------- */
 
-/** POST/GET de la papelera (light_cad/trash.py); el servidor valida todo, esto solo muestra. */
 async function trashApi(url, body) {
   const response = await fetch(
     url,
@@ -3691,11 +3987,11 @@ async function trashApi(url, body) {
   try {
     data = await response.json();
   } catch {
-    /* respuesta que no es JSON */
+    /* non-JSON response */
   }
   if (!response.ok) {
     throw new Error(
-      data?.error || `${response.status}: requiere abrir el catálogo con scripts/serve_catalog.py`
+      data?.error || `${response.status}: requires launching the catalog with scripts/serve_catalog.py`
     );
   }
   return data;
@@ -3706,7 +4002,6 @@ async function reloadManifest() {
   piecePage = null;
 }
 
-/** Botón «Eliminar» de la ficha: confirma y mueve la pieza a la papelera (se puede restaurar). */
 function buildTrashButton(piece) {
   const status = el("span", { class: "params-status", role: "status" });
   const button = el(
@@ -3715,19 +4010,36 @@ function buildTrashButton(piece) {
       class: "btn danger",
       type: "button",
       onclick: async () => {
-        const confirmed = window.confirm(
-          `¿Eliminar «${piece.title}»?\n\n` +
-            `La carpeta projects/${piece.id}/ se mueve a la papelera (artifacts/trash/): no se borra y ` +
-            "se puede restaurar desde Papelera."
-        );
+        const confirmed = await confirmDialog({
+          title: `Move "${piece.title}" to Trash?`,
+          message:
+            `Moves projects/${piece.id}/ into artifacts/trash/. Nothing is permanently deleted until you empty Trash.`,
+          confirmLabel: "Move to Trash",
+          danger: true,
+        });
         if (!confirmed) return;
         button.disabled = true;
         status.className = "params-status muted";
-        status.textContent = "Moviendo a la papelera…";
+        status.textContent = "Moving to Trash…";
         try {
-          await trashApi("/api/trash", { piece: piece.id });
+          const result = await trashApi("/api/trash", { piece: piece.id });
           await reloadManifest();
-          location.hash = "#/trash";
+          const trashId = result?.trashed?.id || result?.id || null;
+          location.hash = "#/";
+          showUndoToast({
+            message: `Moved "${piece.title}" to Trash.`,
+            undoLabel: "Undo",
+            linkHref: "#/trash",
+            linkLabel: "Open Trash",
+            onUndo: trashId
+              ? async () => {
+                  await trashApi("/api/trash/restore", { id: trashId });
+                  await reloadManifest();
+                  clearToast();
+                  route();
+                }
+              : null,
+          });
         } catch (error) {
           status.className = "params-status error";
           status.textContent = error.message;
@@ -3735,34 +4047,28 @@ function buildTrashButton(piece) {
         }
       },
     },
-    "Eliminar"
+    "Delete"
   );
   return el("div", { class: "trash-action" }, button, status);
 }
 
-function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 async function pageTrash() {
-  setActiveNav("trash");
-  document.title = "Papelera — light-cad";
+  setActiveNav("trash", true);
+  document.title = "Trash — light-cad";
   const status = el("p", { class: "params-status", role: "status" });
   const list = el("div", { class: "list" });
-  const emptyButton = el("button", { class: "btn danger", type: "button" }, "Vaciar papelera");
+  const emptyButton = el("button", { class: "btn danger", type: "button" }, "Empty Trash");
   const none = el(
-    "p",
-    { class: "muted" },
-    "La papelera está vacía. Al eliminar una pieza desde su ficha, aparece aquí."
+    "div",
+    { class: "empty" },
+    "Trash is empty. Parts deleted from their detail page appear here."
   );
   app.replaceChildren(
-    el("div", { class: "page-head" }, el("h1", {}, "Papelera"), emptyButton),
+    el("div", { class: "page-head" }, el("h1", {}, "Trash"), emptyButton),
     el(
       "p",
       { class: "lead" },
-      "Piezas eliminadas del catálogo. Siguen en artifacts/trash/ (fuera de git) hasta que se vacía la papelera; restaurar nunca sobrescribe una carpeta existente."
+      "Removed parts remain in artifacts/trash/ (gitignored) until emptied. Restoring never overwrites an existing folder."
     ),
     status,
     none,
@@ -3786,31 +4092,37 @@ async function pageTrash() {
             type: "button",
             onclick: async () => {
               restore.disabled = true;
-              say(`Restaurando ${item.piece}…`);
+              say(`Restoring ${item.piece}…`);
               try {
                 const data = await trashApi("/api/trash/restore", { id: item.id });
                 await reloadManifest();
                 render(data.trash);
-                say(
-                  data.catalog_rebuilt === false
-                    ? `«${item.piece}» restaurada en projects/, pero no se pudo reconstruir su ficha: ejecuta scripts/build_catalog.py.`
-                    : `«${item.piece}» restaurada en projects/${item.piece}/.`,
-                  data.catalog_rebuilt === false ? "error" : "ok"
-                );
+                if (data.catalog_rebuilt === false) {
+                  say(
+                    `Restored "${item.piece}" to projects/, but rebuilding failed. Run scripts/build_catalog.py.`,
+                    "error"
+                  );
+                } else {
+                  status.className = "params-status ok";
+                  status.replaceChildren(
+                    `Restored "${item.piece}" to projects/${item.piece}/. `,
+                    el("a", { href: `#/piece/${item.piece}` }, "Open part →")
+                  );
+                }
               } catch (error) {
                 say(error.message, "error");
                 restore.disabled = false;
               }
             },
           },
-          "Restaurar"
+          "Restore"
         );
-        const when = item.trashed_at ? new Date(item.trashed_at).toLocaleString("es-ES") : "fecha desconocida";
+        const when = item.trashed_at ? new Date(item.trashed_at).toLocaleString("en-GB") : "unknown date";
         return el(
           "div",
           { class: "list-item trash-item" },
-          el("span", {}, el("strong", {}, item.piece), ` · eliminada ${when}`),
-          el("span", { class: "hint" }, `${item.files} ficheros, ${formatBytes(item.bytes)} · ${item.id}`),
+          el("span", {}, el("strong", {}, item.piece), ` · removed ${when}`),
+          el("span", { class: "hint" }, `${plural(item.files, "file")}, ${fmtBytes(item.bytes)} · ${item.id}`),
           restore
         );
       })
@@ -3818,16 +4130,19 @@ async function pageTrash() {
   }
 
   emptyButton.addEventListener("click", async () => {
-    const confirmed = window.confirm(
-      "¿Vaciar la papelera?\n\nSe borrarán para siempre todas las piezas que contiene. " +
-        "Esta es la única acción que borra piezas de verdad y no se puede deshacer."
-    );
+    const confirmed = await confirmDialog({
+      title: "Empty Trash permanently?",
+      message:
+        "All parts inside Trash will be deleted permanently. This action cannot be undone.",
+      confirmLabel: "Empty Trash",
+      danger: true,
+    });
     if (!confirmed) return;
     emptyButton.disabled = true;
     try {
       const data = await trashApi("/api/trash/empty", { confirm: "empty" });
       render(data.trash);
-      say(`Papelera vaciada (${data.removed} ${data.removed === 1 ? "pieza borrada" : "piezas borradas"}).`, "ok");
+      say(`Trash emptied (${plural(data.removed, "part")} removed).`, "ok");
     } catch (error) {
       say(error.message, "error");
     } finally {
@@ -3845,16 +4160,17 @@ async function pageTrash() {
 }
 
 function pageMissing(message) {
+  setActiveNav("", false);
+  document.title = "Not found — light-cad";
   app.replaceChildren(
-    el("a", { class: "back", href: "#/" }, "← Catálogo"),
-    el("h1", {}, "No encontrado"),
+    el("a", { class: "back", href: "#/" }, "← Parts"),
+    el("h1", {}, "Not found"),
     el("p", { class: "lead" }, message)
   );
 }
 
-/* ---------- nueva pieza ---------- */
+/* ---------- new part form ---------- */
 
-// Mismas reglas que light_cad/newpiece.py (el servidor es quien decide; esto solo avisa antes).
 const NEW_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const NEW_SLUG_MAX = 50;
 const NEW_RESERVED = new Set([
@@ -3867,22 +4183,21 @@ const NEW_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const NEW_MAX_MODELS = 3;
 const NEW_MAX_MODEL_BYTES = 25 * 1024 * 1024;
 const NEW_MODEL_EXTENSIONS = [".stl", ".step", ".stp"];
-// 40 MB de texto e imágenes, más lo que ocupan los modelos ya convertidos a base64, más holgura.
 const NEW_MAX_BODY_BYTES =
   40 * 1024 * 1024 + Math.ceil((NEW_MAX_MODELS * NEW_MAX_MODEL_BYTES * 4) / 3) + 1024 * 1024;
 const NEW_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const NEW_MATERIALS = [
   ["PLA", "PLA"],
   ["PETG", "PETG"],
-  ["other", "Otro"],
-  ["unknown", "No lo sé"],
+  ["other", "Other"],
+  ["unknown", "Not sure"],
 ];
+const NEW_DRAFT_KEY = "light-cad-new-draft";
 
-/** «Soporte para tubo Ø20» -> «soporte-para-tubo-20» (minúsculas, sin acentos, guiones simples). */
 function slugify(text) {
   return text
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
@@ -3890,17 +4205,17 @@ function slugify(text) {
     .replace(/-+$/g, "");
 }
 
-/** Por qué este identificador no sirve como carpeta, o "" si sirve. */
 function slugProblem(slug) {
-  if (!slug) return "Escribe un identificador.";
-  if (slug.length > NEW_SLUG_MAX) return `Como mucho ${NEW_SLUG_MAX} caracteres.`;
-  if (!NEW_SLUG.test(slug)) return "Solo minúsculas, números y guiones simples entre ellos (sin espacios ni acentos).";
-  if (NEW_RESERVED.has(slug)) return "Ese nombre está reservado en Windows (con, nul, com1…). Elige otro.";
-  if (manifest.pieces.some((piece) => piece.id.toLowerCase() === slug)) return "Ya existe una pieza con ese identificador.";
+  if (!slug) return "Enter a folder slug.";
+  if (slug.length > NEW_SLUG_MAX) return `Maximum ${NEW_SLUG_MAX} characters.`;
+  if (!NEW_SLUG.test(slug)) return "Use lowercase letters, numbers, and single hyphens only.";
+  if (NEW_RESERVED.has(slug)) return "That name is reserved on Windows (con, nul, com1…). Pick another.";
+  if (manifest.pieces.some((piece) => piece.id.toLowerCase() === slug)) {
+    return "A part with that slug already exists.";
+  }
   return "";
 }
 
-/** Número de un campo de texto con coma o punto decimal; null si está vacío, NaN si no es un número. */
 function parseMeasure(text) {
   const clean = text.trim().replace(",", ".");
   if (!clean) return null;
@@ -3911,42 +4226,38 @@ function readBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-    reader.onerror = () => reject(new Error(`No se pudo leer ${file.name}`));
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
     reader.readAsDataURL(file);
   });
 }
 
-/** Si `name` acaba en una extensión de modelo 3D, sin distinguir mayúsculas. */
 function isModelName(name) {
   const lower = (name || "").toLowerCase();
   return NEW_MODEL_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
 
-/** Si el navegador dice que `file` es una imagen JPEG, PNG o WebP. */
 function isImageFile(file) {
   return NEW_IMAGE_TYPES.includes(file.type);
 }
 
-/** Mensaje en español para un fallo al crear el borrador; el texto del servidor va en el detalle. */
 function newPieceFailure(status) {
   if (status === 0) {
     return location.protocol === "file:"
-      ? "Has abierto el catálogo como fichero, sin servidor, y así no se pueden crear piezas. Ábrelo con scripts/serve_catalog.py."
-      : "No se pudo hablar con el servidor local. Comprueba que scripts/serve_catalog.py sigue en marcha y vuelve a intentarlo; lo que has escrito sigue aquí.";
+      ? "You opened the catalog directly as a file. Launch it with scripts/serve_catalog.py to create parts."
+      : "Could not reach the local server. Confirm scripts/serve_catalog.py is running and retry; your text is preserved.";
   }
   if (status === 404 || status === 405 || status === 501) {
-    return "Este servidor no crea piezas. Abre el catálogo con scripts/serve_catalog.py.";
+    return "This server cannot create parts. Launch the catalog with scripts/serve_catalog.py.";
   }
-  if (status === 409) return "Ya hay una carpeta con ese identificador en projects/. Cambia el identificador; no se ha tocado nada.";
-  if (status === 413) return "Las imágenes o los modelos pesan demasiado. Quita alguno o usa versiones más pequeñas.";
-  if (status === 415) return "Algún fichero no es una imagen JPEG, PNG o WebP ni un modelo STL o STEP. Quítalo o conviértelo.";
-  if (status === 429) return "Hay otra operación en curso. Espera a que termine y pulsa «Crear borrador» otra vez.";
-  if (status === 422) return "El servidor no acepta algún dato, alguna imagen o algún modelo. Mira el detalle técnico y corrígelo.";
-  if (status >= 400 && status < 500) return "El servidor rechazó la petición. Recarga la página y vuelve a intentarlo.";
-  return "No se pudo guardar el borrador. No se ha creado nada; vuelve a intentarlo.";
+  if (status === 409) return "A folder with that slug already exists in projects/. Choose a different slug.";
+  if (status === 413) return "Images or models exceed the total size limit. Remove a file or upload smaller copies.";
+  if (status === 415) return "One file is not a JPEG, PNG, or WebP image or an STL/STEP model.";
+  if (status === 429) return "Another operation is running. Wait for it to finish and submit again.";
+  if (status === 422) return "The server rejected part of the form or an attachment. Check Technical detail below.";
+  if (status >= 400 && status < 500) return "The server rejected the request. Reload the page and retry.";
+  return "Could not save draft. Nothing was written; please try again.";
 }
 
-/** Copia `text` al portapapeles; false si el navegador no lo permite. */
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -3969,21 +4280,16 @@ async function copyText(text) {
   }
 }
 
-/**
- * Formulario «Nueva pieza»: nombre, para qué sirve, material, medidas críticas e imágenes. El
- * servidor local (POST /api/new-piece) escribe projects/<slug>/README.md con las imágenes limpias;
- * el agente IA lo completa después con la skill `new-piece` (`/new-piece <slug>` en Claude Code).
- * Si la petición falla, el formulario se queda como estaba.
- */
 function pageNewPiece() {
-  setActiveNav("pieces");
-  document.title = "Nueva pieza — light-cad";
-  const images = []; // { id, file, url, caption }
-  const models = []; // { id, file, role, caption }
+  setActiveNav("pieces", false);
+  document.title = "New part — light-cad";
+  const images = [];
+  const models = [];
   let imageSeq = 0;
   let modelSeq = 0;
   let measureSeq = 0;
   let slugTouched = false;
+  let savedDone = false;
 
   const field = (id, label, control, hint) =>
     el(
@@ -3994,26 +4300,35 @@ function pageNewPiece() {
       hint ? el("p", { class: "muted small", id: `${id}-hint` }, hint) : null
     );
 
-  /* nombre e identificador */
-  const name = el("input", { id: "nm-name", type: "text", maxlength: "80", autocomplete: "off", required: "", "aria-describedby": "nm-name-hint" });
-  const slug = el("input", { id: "nm-slug", type: "text", maxlength: String(NEW_SLUG_MAX), autocomplete: "off", spellcheck: "false", "aria-describedby": "nm-slug-hint nm-slug-error" });
+  const name = el("input", {
+    id: "nm-name",
+    type: "text",
+    maxlength: "80",
+    autocomplete: "off",
+    required: "",
+    "aria-describedby": "nm-name-hint",
+  });
+  const slug = el("input", {
+    id: "nm-slug",
+    type: "text",
+    maxlength: String(NEW_SLUG_MAX),
+    autocomplete: "off",
+    spellcheck: "false",
+    "aria-describedby": "nm-slug-hint nm-slug-error",
+  });
   const slugError = el("p", { class: "nm-error small", id: "nm-slug-error" });
   const slugPath = el("code", {}, "projects/…/");
+
   function showSlug() {
     slugPath.textContent = `projects/${slug.value || "…"}/`;
   }
-  name.addEventListener("input", () => {
-    if (!slugTouched) slug.value = slugify(name.value);
-    showSlug();
-    slugError.textContent = "";
-  });
-  slug.addEventListener("input", () => {
-    slugTouched = slug.value !== "" && slug.value !== slugify(name.value);
-    showSlug();
-    slugError.textContent = "";
-  });
 
-  const purpose = el("textarea", { id: "nm-purpose", rows: "4", maxlength: "4000", "aria-describedby": "nm-purpose-hint" });
+  const purpose = el("textarea", {
+    id: "nm-purpose",
+    rows: "4",
+    maxlength: "4000",
+    "aria-describedby": "nm-purpose-hint",
+  });
   const material = el(
     "fieldset",
     { class: "nm-fieldset" },
@@ -4025,46 +4340,128 @@ function pageNewPiece() {
         el(
           "label",
           { class: "nm-radio" },
-          el("input", { type: "radio", name: "nm-material", value, ...(value === "unknown" ? { checked: "" } : {}) }),
+          el("input", {
+            type: "radio",
+            name: "nm-material",
+            value,
+            ...(value === "unknown" ? { checked: "" } : {}),
+            onchange: persistDraft,
+          }),
           text
         )
       )
     )
   );
 
-  /* medidas críticas */
   const measureList = el("div", { class: "nm-measures" });
+
+  function readMeasuresDraft() {
+    return [...measureList.children].map((row) => ({
+      what: row.querySelector('[data-key="what"]').value,
+      value: row.querySelector('[data-key="value"]').value,
+      tolerance: row.querySelector('[data-key="tolerance"]').value,
+      why: row.querySelector('[data-key="why"]').value,
+    }));
+  }
+
+  function hasUnsavedWork() {
+    if (savedDone) return false;
+    if (name.value.trim() || purpose.value.trim() || images.length || models.length) return true;
+    return readMeasuresDraft().some((m) => m.what || m.value || m.tolerance || m.why);
+  }
+
+  function persistDraft() {
+    if (savedDone) return;
+    try {
+      const checked = form.querySelector('input[name="nm-material"]:checked');
+      sessionStorage.setItem(
+        NEW_DRAFT_KEY,
+        JSON.stringify({
+          name: name.value,
+          slug: slug.value,
+          slugTouched,
+          purpose: purpose.value,
+          material: checked ? checked.value : "unknown",
+          measures: readMeasuresDraft(),
+        })
+      );
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  function clearSavedDraft() {
+    try {
+      sessionStorage.removeItem(NEW_DRAFT_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  name.addEventListener("input", () => {
+    if (!slugTouched) slug.value = slugify(name.value);
+    showSlug();
+    slugError.textContent = "";
+    persistDraft();
+  });
+  slug.addEventListener("input", () => {
+    slugTouched = slug.value !== "" && slug.value !== slugify(name.value);
+    showSlug();
+    slugError.textContent = "";
+    persistDraft();
+  });
+  purpose.addEventListener("input", persistDraft);
+
   function renumberMeasures() {
     [...measureList.children].forEach((row, index) => {
-      row.setAttribute("aria-label", `Medida ${index + 1}`);
-      row.querySelector("button").setAttribute("aria-label", `Quitar la medida ${index + 1}`);
+      row.setAttribute("aria-label", `Measure ${index + 1}`);
+      row.querySelector("button").setAttribute("aria-label", `Remove measure ${index + 1}`);
     });
   }
-  function addMeasure(focus = false) {
+
+  function addMeasure(focus = false, initial = null) {
     const id = `nm-m${++measureSeq}`;
     const input = (suffix, label, extra = {}) =>
       el(
         "div",
         { class: "nm-field" },
         el("label", { for: `${id}-${suffix}` }, label),
-        el("input", { id: `${id}-${suffix}`, type: "text", autocomplete: "off", "data-key": suffix, ...extra })
+        el("input", {
+          id: `${id}-${suffix}`,
+          type: "text",
+          autocomplete: "off",
+          "data-key": suffix,
+          value: initial?.[suffix] || "",
+          oninput: persistDraft,
+          ...extra,
+        })
       );
     const row = el(
       "div",
       { class: "nm-measure", role: "group" },
-      input("what", "Qué se mide", { maxlength: "120", placeholder: "p. ej. diámetro interior" }),
-      input("value", "Valor (mm)", { inputmode: "decimal", placeholder: "20.4" }),
+      input("what", "Feature", { maxlength: "120", placeholder: "e.g. inner bore" }),
+      input("value", "Value (mm)", { inputmode: "decimal", placeholder: "20.4" }),
       input("tolerance", "Tol. ± (mm)", { inputmode: "decimal", placeholder: "0.2" }),
-      input("why", "Por qué importa", { maxlength: "300", placeholder: "p. ej. encaja con un tubo" }),
-      el("button", { class: "btn", type: "button", onclick: () => { row.remove(); renumberMeasures(); } }, "Quitar")
+      input("why", "Why it matters", { maxlength: "300", placeholder: "e.g. press-fit tube" }),
+      el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: () => {
+            row.remove();
+            renumberMeasures();
+            persistDraft();
+          },
+        },
+        "Remove"
+      )
     );
     measureList.append(row);
     renumberMeasures();
     if (focus) row.querySelector("input").focus();
   }
-  addMeasure();
 
-  /* imágenes */
   const fileInput = el("input", {
     id: "nm-files",
     type: "file",
@@ -4078,82 +4475,92 @@ function pageNewPiece() {
   const drop = el(
     "div",
     { class: "nm-drop" },
-    el("label", { class: "btn", for: "nm-files" }, "Elegir imágenes…"),
+    el("label", { class: "btn", for: "nm-files" }, "Choose images…"),
     fileInput,
     el(
       "p",
       { class: "muted small", id: "nm-files-hint" },
-      `O suelta aquí las imágenes, o pégalas con Ctrl+V. JPEG, PNG o WebP; hasta ${NEW_MAX_IMAGES}, de ${NEW_MAX_IMAGE_BYTES / 1024 / 1024} MB como máximo cada una. La primera es el boceto principal. Se guardan sin metadatos (ubicación incluida) y reducidas a 2400 px.`
+      `Drag & drop images here or paste with Ctrl+V. JPEG, PNG, or WebP; up to ${NEW_MAX_IMAGES}, max ${NEW_MAX_IMAGE_BYTES / 1024 / 1024} MB each. First image becomes the main sketch. Metadata (including GPS) is stripped and images are scaled to 2400 px.`
     )
   );
 
   function renderImages() {
     imageList.replaceChildren(
       ...images.map((image, index) => {
-        const label = index === 0 ? "Boceto principal" : `Referencia ${index + 1}`;
+        const label = index === 0 ? "Main sketch" : `Reference ${index + 1}`;
         const captionId = `nm-cap-${image.id}`;
         return el(
           "li",
           { class: "nm-image" },
-          el("img", { src: image.url, alt: `Vista previa: ${image.file.name || label}`, width: "96", height: "96" }),
+          el("img", { src: image.url, alt: `Preview: ${image.file.name || label}`, width: "96", height: "96" }),
           el(
             "div",
             { class: "nm-image-body" },
             el("p", { class: "nm-image-title" }, el("strong", {}, label), ` · ${fmtBytes(image.file.size)}`),
-            el("label", { for: captionId, class: "small" }, `Pie de la imagen ${index + 1} (opcional)`),
+            el("label", { for: captionId, class: "small" }, `Caption for image ${index + 1} (optional)`),
             el("input", {
               id: captionId,
               type: "text",
               maxlength: "200",
               value: image.caption,
-              oninput: (event) => { image.caption = event.target.value; },
+              oninput: (event) => {
+                image.caption = event.target.value;
+              },
             }),
             el(
               "div",
               { class: "nm-image-actions" },
               index > 0
-                ? el("button", { class: "btn", type: "button", onclick: () => makeMain(image) }, "Hacer principal")
+                ? el("button", { class: "btn", type: "button", onclick: () => makeMain(image) }, "Make main")
                 : null,
-              el("button", { class: "btn", type: "button", "aria-label": `Quitar la imagen ${index + 1}`, onclick: () => removeImage(image) }, "Quitar")
+              el(
+                "button",
+                {
+                  class: "btn",
+                  type: "button",
+                  "aria-label": `Remove image ${index + 1}`,
+                  onclick: () => removeImage(image),
+                },
+                "Remove"
+              )
             )
           )
         );
       })
     );
   }
+
   function makeMain(image) {
     images.splice(images.indexOf(image), 1);
     images.unshift(image);
-    imageStatus.textContent = "Boceto principal cambiado.";
-    renderImages();
-  }
-  function removeImage(image) {
-    images.splice(images.indexOf(image), 1);
-    URL.revokeObjectURL(image.url);
-    imageStatus.textContent = `Imagen quitada. ${images.length} ${images.length === 1 ? "imagen" : "imágenes"}.`;
+    imageStatus.textContent = "Main sketch updated.";
     renderImages();
   }
 
-  /**
-   * Reparte los ficheros soltados o elegidos: una extensión de modelo va a la lista de modelos,
-   * el resto (imágenes y lo que no sirva) a la de imágenes, que es quien sabe avisar de esto.
-   */
+  function removeImage(image) {
+    images.splice(images.indexOf(image), 1);
+    URL.revokeObjectURL(image.url);
+    imageStatus.textContent = `Image removed. ${plural(images.length, "image")}.`;
+    renderImages();
+  }
+
   function addFiles(files) {
     const modelFiles = files.filter((file) => isModelName(file.name));
     const rest = files.filter((file) => !isModelName(file.name));
     if (modelFiles.length) addModels(modelFiles);
     addImages(rest);
   }
+
   function addImages(files) {
     const problems = [];
     let added = 0;
     for (const file of files) {
       if (!NEW_IMAGE_TYPES.includes(file.type)) {
-        problems.push(`${file.name || "Imagen"}: solo JPEG, PNG o WebP.`);
+        problems.push(`${file.name || "Image"}: JPEG, PNG, or WebP only.`);
       } else if (file.size > NEW_MAX_IMAGE_BYTES) {
-        problems.push(`${file.name || "Imagen"}: pesa ${fmtBytes(file.size)}; el máximo es 10 MB.`);
+        problems.push(`${file.name || "Image"}: ${fmtBytes(file.size)} exceeds the 10 MB limit.`);
       } else if (images.length >= NEW_MAX_IMAGES) {
-        problems.push(`Ya hay ${NEW_MAX_IMAGES} imágenes; la sobrante no se ha añadido.`);
+        problems.push(`Maximum ${NEW_MAX_IMAGES} images reached.`);
         break;
       } else {
         images.push({ id: ++imageSeq, file, url: URL.createObjectURL(file), caption: "" });
@@ -4161,9 +4568,12 @@ function pageNewPiece() {
       }
     }
     imageStatus.classList.toggle("nm-error", problems.length > 0);
-    imageStatus.textContent = [added ? `${added} ${added === 1 ? "imagen añadida" : "imágenes añadidas"}.` : "", ...problems].filter(Boolean).join(" ");
+    imageStatus.textContent = [added ? `Added ${plural(added, "image")}.` : "", ...problems]
+      .filter(Boolean)
+      .join(" ");
     renderImages();
   }
+
   fileInput.addEventListener("change", () => {
     addFiles([...fileInput.files]);
     fileInput.value = "";
@@ -4180,20 +4590,27 @@ function pageNewPiece() {
     drop.classList.remove("over");
     addFiles([...(event.dataTransfer?.files || [])]);
   });
-  // Pegar una captura: solo cuando hay ficheros en el portapapeles (el texto pegado no se toca).
+
   function onPaste(event) {
-    if (!form.isConnected) {
-      document.removeEventListener("paste", onPaste);
-      return;
-    }
     const files = [...(event.clipboardData?.files || [])];
     if (!files.length) return;
     event.preventDefault();
     addFiles(files);
   }
+  function onBeforeUnload(event) {
+    if (hasUnsavedWork()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  }
   document.addEventListener("paste", onPaste);
+  window.addEventListener("beforeunload", onBeforeUnload);
+  registerCleanup(() => {
+    document.removeEventListener("paste", onPaste);
+    window.removeEventListener("beforeunload", onBeforeUnload);
+    images.forEach((image) => URL.revokeObjectURL(image.url));
+  });
 
-  /* modelos 3D */
   const modelInput = el("input", {
     id: "nm-models",
     type: "file",
@@ -4207,12 +4624,12 @@ function pageNewPiece() {
   const modelDrop = el(
     "div",
     { class: "nm-drop" },
-    el("label", { class: "btn", for: "nm-models" }, "Elegir modelos…"),
+    el("label", { class: "btn", for: "nm-models" }, "Choose models…"),
     modelInput,
     el(
       "p",
       { class: "muted small", id: "nm-models-hint" },
-      `O suéltalos aquí. STL o STEP, hasta ${NEW_MAX_MODELS}, de ${NEW_MAX_MODEL_BYTES / 1024 / 1024} MB como máximo cada uno. Sobre todo el objeto que la pieza tiene que sostener o con el que encaja. Un STL no tiene unidades: se asume mm. Se guardan en projects/<id>/modelos/ y no se suben a git (licencia y tamaño).`
+      `Drag & drop STL or STEP files here. Up to ${NEW_MAX_MODELS}, max ${NEW_MAX_MODEL_BYTES / 1024 / 1024} MB each. STL files assume millimetres. Stored locally under projects/<id>/modelos/ (gitignored).`
     )
   );
 
@@ -4227,37 +4644,55 @@ function pageNewPiece() {
         return el(
           "li",
           { class: "nm-model" },
-          el("p", { class: "nm-image-title" }, model.file.name || `Modelo ${position}`, ` · ${fmtBytes(model.file.size)}`),
-          el("label", { for: roleId, class: "small" }, "Qué es"),
+          el("p", { class: "nm-image-title" }, model.file.name || `Model ${position}`, ` · ${fmtBytes(model.file.size)}`),
+          el("label", { for: roleId, class: "small" }, "Role"),
           el(
             "select",
-            { id: roleId, onchange: (event) => { model.role = event.target.value; } },
-            option("fit", "Lo que la pieza sostiene o con lo que encaja"),
-            option("reference", "Diseño de referencia (ideas, no se copia)")
+            {
+              id: roleId,
+              onchange: (event) => {
+                model.role = event.target.value;
+              },
+            },
+            option("fit", "Mating object (what this part holds or fits)"),
+            option("reference", "Reference design (inspiration only)")
           ),
-          el("label", { for: captionId, class: "small" }, `Nota sobre el modelo ${position} (opcional)`),
+          el("label", { for: captionId, class: "small" }, `Note for model ${position} (optional)`),
           el("input", {
             id: captionId,
             type: "text",
             maxlength: "200",
             value: model.caption,
-            oninput: (event) => { model.caption = event.target.value; },
+            oninput: (event) => {
+              model.caption = event.target.value;
+            },
           }),
           el(
             "div",
             { class: "nm-image-actions" },
-            el("button", { class: "btn", type: "button", "aria-label": `Quitar el modelo ${position}`, onclick: () => removeModel(model) }, "Quitar")
+            el(
+              "button",
+              {
+                class: "btn",
+                type: "button",
+                "aria-label": `Remove model ${position}`,
+                onclick: () => removeModel(model),
+              },
+              "Remove"
+            )
           )
         );
       })
     );
   }
+
   function removeModel(model) {
     models.splice(models.indexOf(model), 1);
     modelStatus.classList.remove("nm-error");
-    modelStatus.textContent = `Modelo quitado. ${models.length} ${models.length === 1 ? "modelo" : "modelos"}.`;
+    modelStatus.textContent = `Model removed. ${plural(models.length, "model")}.`;
     renderModels();
   }
+
   function addModels(files) {
     const imageFiles = files.filter((file) => isImageFile(file));
     if (imageFiles.length) addImages(imageFiles);
@@ -4265,11 +4700,11 @@ function pageNewPiece() {
     let added = 0;
     for (const file of files.filter((file) => !isImageFile(file))) {
       if (!isModelName(file.name)) {
-        problems.push(`${file.name || "Modelo"}: solo STL o STEP.`);
+        problems.push(`${file.name || "Model"}: STL or STEP only.`);
       } else if (file.size > NEW_MAX_MODEL_BYTES) {
-        problems.push(`${file.name || "Modelo"}: pesa ${fmtBytes(file.size)}; el máximo es 25 MB.`);
+        problems.push(`${file.name || "Model"}: ${fmtBytes(file.size)} exceeds the 25 MB limit.`);
       } else if (models.length >= NEW_MAX_MODELS) {
-        problems.push(`Ya hay ${NEW_MAX_MODELS} modelos; el sobrante no se ha añadido.`);
+        problems.push(`Maximum ${NEW_MAX_MODELS} models reached.`);
         break;
       } else {
         models.push({ id: ++modelSeq, file, role: "fit", caption: "" });
@@ -4277,9 +4712,12 @@ function pageNewPiece() {
       }
     }
     modelStatus.classList.toggle("nm-error", problems.length > 0);
-    modelStatus.textContent = [added ? `${added} ${added === 1 ? "modelo añadido" : "modelos añadidos"}.` : "", ...problems].filter(Boolean).join(" ");
+    modelStatus.textContent = [added ? `Added ${plural(added, "model")}.` : "", ...problems]
+      .filter(Boolean)
+      .join(" ");
     renderModels();
   }
+
   modelInput.addEventListener("change", () => {
     addModels([...modelInput.files]);
     modelInput.value = "";
@@ -4297,15 +4735,14 @@ function pageNewPiece() {
     addModels([...(event.dataTransfer?.files || [])]);
   });
 
-  /* envío */
   const status = el("p", { class: "params-status muted", role: "status" });
   const detail = el("div", {});
-  const submit = el("button", { class: "btn primary", type: "submit" }, "Crear borrador");
+  const submit = el("button", { class: "btn primary", type: "submit" }, "Create draft");
 
   function collect() {
     if (!name.value.trim()) {
       name.focus();
-      return { error: "Escribe un nombre para la pieza." };
+      return { error: "Enter a part name." };
     }
     const problem = slugProblem(slug.value);
     if (problem) {
@@ -4320,7 +4757,7 @@ function pageNewPiece() {
       const tolerance = parseMeasure(get("tolerance").value);
       if (Number.isNaN(value) || Number.isNaN(tolerance)) {
         (Number.isNaN(value) ? get("value") : get("tolerance")).focus();
-        return { error: `Medida ${index + 1}: el valor y la tolerancia son números en mm (por ejemplo 20,4).` };
+        return { error: `Measure ${index + 1}: value and tolerance must be numeric (mm).` };
       }
       const what = get("what").value.trim();
       const why = get("why").value.trim();
@@ -4329,7 +4766,7 @@ function pageNewPiece() {
     }
     const weight = [...images, ...models].reduce((sum, item) => sum + (item.file.size * 4) / 3, 0);
     if (weight > NEW_MAX_BODY_BYTES - 1024 * 1024) {
-      return { error: "Las imágenes y los modelos pesan demasiado en total. Quita alguno o usa versiones más pequeñas." };
+      return { error: "Attachments exceed the total size limit. Remove a file or use smaller versions." };
     }
     const checked = form.querySelector('input[name="nm-material"]:checked');
     return {
@@ -4346,29 +4783,38 @@ function pageNewPiece() {
   const form = el(
     "form",
     { class: "nm-form", novalidate: "" },
-    field("nm-name", "Nombre de la pieza", name, "Cómo la llamas tú: «Soporte para el tubo del manillar»."),
+    field("nm-name", "Part name", name, 'Plain description, e.g. "Handlebar tube clamp".'),
     el(
       "div",
       { class: "nm-field" },
-      el("label", { for: "nm-slug" }, "Identificador (nombre de la carpeta)"),
+      el("label", { for: "nm-slug" }, "Slug (folder name)"),
       slug,
-      el("p", { class: "muted small", id: "nm-slug-hint" }, "Se deriva del nombre; puedes cambiarlo. Se guardará en ", slugPath, "."),
+      el("p", { class: "muted small", id: "nm-slug-hint" }, "Derived from name; editable. Saved under ", slugPath, "."),
       slugError
     ),
-    field("nm-purpose", "Para qué sirve", purpose, "Qué tiene que hacer, con qué objeto encaja y dónde se usa. Cuanto más concreto, menos preguntas."),
+    field(
+      "nm-purpose",
+      "Purpose",
+      purpose,
+      "What it must hold or do, mating objects, and operating environment."
+    ),
     material,
     el(
       "fieldset",
       { class: "nm-fieldset" },
-      el("legend", {}, "Medidas críticas (opcional)"),
-      el("p", { class: "muted small" }, "Las que tienen que salir exactas porque encajan con otra cosa. Lo que no sepas, déjalo vacío: el agente te lo preguntará, no lo inventa."),
+      el("legend", {}, "Critical dimensions (optional)"),
+      el(
+        "p",
+        { class: "muted small" },
+        "Leave unknown values blank: your AI agent will ask rather than guess."
+      ),
       measureList,
-      el("button", { class: "btn", type: "button", onclick: () => addMeasure(true) }, "Añadir medida")
+      el("button", { class: "btn", type: "button", onclick: () => addMeasure(true) }, "Add dimension")
     ),
     el(
       "fieldset",
       { class: "nm-fieldset" },
-      el("legend", {}, "Imágenes (opcional)"),
+      el("legend", {}, "Images (optional)"),
       drop,
       imageStatus,
       imageList
@@ -4376,15 +4822,37 @@ function pageNewPiece() {
     el(
       "fieldset",
       { class: "nm-fieldset" },
-      el("legend", {}, "Modelos 3D (opcional)"),
+      el("legend", {}, "Reference 3D models (optional)"),
       modelDrop,
       modelStatus,
       modelList
     ),
-    el("div", { class: "params-actions" }, submit, el("a", { class: "btn", href: "#/" }, "Cancelar")),
+    el("div", { class: "params-actions" }, submit, el("a", { class: "btn", href: "#/" }, "Cancel")),
     status,
     detail
   );
+
+  // Restore any text draft preserved in sessionStorage.
+  let restored = null;
+  try {
+    restored = JSON.parse(sessionStorage.getItem(NEW_DRAFT_KEY) || "null");
+  } catch {
+    restored = null;
+  }
+  if (restored && typeof restored === "object") {
+    name.value = restored.name || "";
+    slug.value = restored.slug || "";
+    slugTouched = Boolean(restored.slugTouched);
+    purpose.value = restored.purpose || "";
+    if (restored.material) {
+      const radio = form.querySelector(`input[name="nm-material"][value="${CSS.escape(restored.material)}"]`);
+      if (radio) radio.checked = true;
+    }
+    const ms = Array.isArray(restored.measures) && restored.measures.length ? restored.measures : [null];
+    ms.forEach((entry) => addMeasure(false, entry));
+  } else {
+    addMeasure();
+  }
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -4397,7 +4865,7 @@ function pageNewPiece() {
     }
     submit.disabled = true;
     status.className = "params-status muted";
-    status.textContent = "Guardando el borrador…";
+    status.textContent = "Saving draft…";
     let httpStatus = 0;
     try {
       body.images = await Promise.all(
@@ -4423,24 +4891,25 @@ function pageNewPiece() {
       try {
         data = await response.json();
       } catch {
-        /* respuesta que no es JSON: la cubre el mensaje de abajo */
+        /* non-JSON response handled below */
       }
       if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
-      images.forEach((image) => URL.revokeObjectURL(image.url));
-      document.removeEventListener("paste", onPaste);
+      savedDone = true;
+      clearSavedDraft();
+      runRouteCleanups();
       showSaved(data);
     } catch (failure) {
       status.className = "params-status error";
       status.textContent = newPieceFailure(httpStatus);
       if (httpStatus === 409) {
-        slugError.textContent = "Ya existe una carpeta con ese identificador.";
+        slugError.textContent = "A folder with that slug already exists.";
         slug.focus();
       }
       detail.append(
         el(
           "details",
           { class: "error-detail" },
-          el("summary", {}, "Detalle técnico"),
+          el("summary", {}, "Technical detail"),
           el("pre", {}, httpStatus ? `HTTP ${httpStatus}: ${failure.message}` : failure.message)
         )
       );
@@ -4452,40 +4921,44 @@ function pageNewPiece() {
   function showSaved(data) {
     const agentPrompt = `Follow the new-piece skill for ${data.folder}/`;
     const copyStatus = el("p", { class: "params-status muted", role: "status" });
-    const copyAgent = el("button", { class: "btn primary", type: "button" }, "Copiar prompt");
+    const copyAgent = el("button", { class: "btn primary", type: "button" }, "Copy prompt");
     copyAgent.addEventListener("click", async () => {
       const done = await copyText(agentPrompt);
       copyStatus.className = `params-status ${done ? "ok" : "error"}`;
-      copyStatus.textContent = done ? "Copiado. Pégalo en tu agente IA." : "No se pudo copiar: selecciona el texto y cópialo a mano.";
+      copyStatus.textContent = done ? "Copied. Paste it into your AI agent." : "Could not copy: select the text manually.";
     });
-    const copyClaude = el("button", { class: "btn", type: "button" }, "Copiar comando");
+    const copyClaude = el("button", { class: "btn", type: "button" }, "Copy command");
     copyClaude.addEventListener("click", async () => {
       const done = await copyText(data.prompt);
       copyStatus.className = `params-status ${done ? "ok" : "error"}`;
-      copyStatus.textContent = done ? "Copiado. Pégalo en Claude Code." : "No se pudo copiar: selecciona el texto y cópialo a mano.";
+      copyStatus.textContent = done ? "Copied. Paste it into Claude Code." : "Could not copy: select the text manually.";
     });
-    const written = data.files.filter((name) => name !== "README.md");
-    const writtenImages = written.filter((name) => !name.startsWith("modelos/")).length;
-    const writtenModels = written.filter((name) => name.startsWith("modelos/")).length;
+    const written = data.files.filter((fname) => fname !== "README.md");
+    const writtenImages = written.filter((fname) => !fname.startsWith("modelos/")).length;
+    const writtenModels = written.filter((fname) => fname.startsWith("modelos/")).length;
     const parts = ["README.md"];
-    if (writtenImages) parts.push(`${writtenImages} ${writtenImages === 1 ? "imagen" : "imágenes"}`);
-    if (writtenModels) parts.push(`${writtenModels} ${writtenModels === 1 ? "modelo 3D" : "modelos 3D"}`);
-    const summary = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}`;
+    if (writtenImages) parts.push(plural(writtenImages, "image"));
+    if (writtenModels) parts.push(plural(writtenModels, "3D model"));
+    const summary = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
     app.replaceChildren(
-      el("a", { class: "back", href: "#/" }, "← Piezas"),
-      el("h1", {}, "Borrador guardado"),
+      el("a", { class: "back", href: "#/" }, "← Parts"),
+      el("h1", {}, "Draft saved"),
       el(
         "div",
         { class: "nm-saved" },
         el(
           "p",
           { role: "status" },
-          "Guardado en ",
+          "Saved in ",
           el("code", {}, `${data.folder}/`),
-          `: ${summary}. Todavía no es una pieza del catálogo: no tiene script.`
+          `: ${summary}. No build script has been written yet.`
         ),
-        el("p", {}, "Siguiente paso: pega el prompt en tu agente IA (Antigravity, Codex, Claude Code…), en este repositorio. Leerá el borrador, te preguntará lo que falte y esperará tu visto bueno antes de modelar."),
-        el("p", { class: "muted small" }, "Antigravity, Codex u otro agente:"),
+        el(
+          "p",
+          {},
+          "Next step: paste the prompt into your AI agent in this repository. It will read the draft, ask about missing critical values, and wait for approval before modeling."
+        ),
+        el("p", { class: "muted small" }, "Any AI agent (Antigravity, Codex, etc.):"),
         el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, agentPrompt), copyAgent),
         el("p", { class: "muted small" }, "Claude Code:"),
         el("div", { class: "nm-prompt" }, el("code", { class: "nm-prompt-text" }, data.prompt), copyClaude),
@@ -4493,8 +4966,8 @@ function pageNewPiece() {
         el(
           "div",
           { class: "params-actions" },
-          el("button", { class: "btn", type: "button", onclick: () => pageNewPiece() }, "Crear otra pieza"),
-          el("a", { class: "btn", href: "#/" }, "Volver a Piezas")
+          el("button", { class: "btn", type: "button", onclick: () => pageNewPiece() }, "Create another part"),
+          el("a", { class: "btn", href: "#/" }, "Back to Parts")
         )
       )
     );
@@ -4502,21 +4975,51 @@ function pageNewPiece() {
 
   showSlug();
   app.replaceChildren(
-    el("a", { class: "back", href: "#/" }, "← Piezas"),
-    el("h1", {}, "Nueva pieza"),
+    el("a", { class: "back", href: "#/" }, "← Parts"),
+    el("h1", {}, "New part"),
     el(
       "p",
       { class: "lead" },
-      "Cuenta qué necesitas y adjunta un boceto o fotos. Se guarda un borrador en projects/ y tu agente IA lo termina de especificar contigo antes de modelar."
+      "Describe what you need and attach sketches, photos, or mating 3D models. Your draft is saved under projects/ with no modeling script yet."
     ),
     form
   );
   name.focus();
 }
 
+/* ---------- keyboard shortcuts ---------- */
+
+function initShortcuts() {
+  document.addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const tag = event.target?.tagName || "";
+    const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target?.isContentEditable;
+    if (event.key === "Escape" && piecePage && !document.querySelector("dialog[open]")) {
+      piecePage.clearDimension();
+      return;
+    }
+    if (inField) return;
+    const hash = location.hash.replace(/^#/, "") || "/";
+    if (event.key === "/" && hash === "/") {
+      const search = document.getElementById("piece-search");
+      if (search) {
+        event.preventDefault();
+        search.focus();
+      }
+      return;
+    }
+    if (piecePage && piecePage.getTab() === "model") {
+      if (event.key === "1") piecePage.setView("iso");
+      else if (event.key === "2") piecePage.setView("front");
+      else if (event.key === "3") piecePage.setView("top");
+      else if (event.key === "4") piecePage.setView("side");
+      else if (event.key === "r" || event.key === "R" || event.key === "0") piecePage.fitView();
+    }
+  });
+}
+
 /* ---------- router ---------- */
 
-/** Ruta y consulta de un hash: `#/piece/x?A=1#ancla` -> [`/piece/x`, `A=1`]. El ancla queda fuera. */
 function splitQuery(hash) {
   const [beforeAnchor] = hash.split("#");
   const cut = beforeAnchor.indexOf("?");
@@ -4525,7 +5028,6 @@ function splitQuery(hash) {
     : [beforeAnchor.slice(0, cut), beforeAnchor.slice(cut + 1)];
 }
 
-/** Deja `query` en la parte `?…` del hash, con `history.replaceState`: sin entrada de historial. */
 function setHashQuery(query) {
   pieceQuery = query;
   const [path] = splitQuery(location.hash.replace(/^#/, ""));
@@ -4539,20 +5041,19 @@ function route() {
   const segments = path.split("/").filter(Boolean).map(decodeURIComponent);
   const [head, ...rest] = segments;
 
-  // Misma pieza, otra pestaña: no se desmonta nada. Los enlaces de las pestañas no llevan la
-  // consulta, así que aquí se repone la que había (o se aplican los valores de una URL nueva).
   if (head === "piece" && piecePage && piecePage.id === rest[0]) {
     if (query) piecePage.fill(query);
     else if (pieceQuery) history.replaceState(null, "", `#${path}?${pieceQuery}`);
     return piecePage.show(rest[1], rest.slice(2).join("/"));
   }
+  runRouteCleanups();
   piecePage = null;
   pieceQuery = "";
   if (disposeViewer) {
     disposeViewer();
     disposeViewer = null;
   }
-  document.title = "Catálogo — light-cad";
+  document.title = "Catalog — light-cad";
 
   if (!segments.length) return pageCatalog();
   if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
@@ -4562,28 +5063,30 @@ function route() {
   if (head === "illustration") return pageIllustration(rest.join("/"));
   if (head === "docs") return pageDocs();
   if (head === "doc") return pageDoc(rest.join("/"));
-  return pageMissing("Esa página no existe.");
+  return pageMissing("That page does not exist.");
 }
 
-/* ---------- arranque ---------- */
+/* ---------- boot ---------- */
 
 async function boot() {
+  initThemeToggle();
+  initShortcuts();
   try {
     manifest = await (await fetch("manifest.json")).json();
   } catch {
     app.replaceChildren(
-      el("h1", {}, "Catálogo sin construir"),
+      el("h1", {}, "Catalog not built"),
       el(
         "p",
         { class: "lead" },
-        "No hay manifest.json. Ejecuta ",
+        "manifest.json is missing. Run ",
         el("code", {}, "python scripts/build_catalog.py"),
-        " y vuelve a cargar."
+        " and reload."
       )
     );
     return;
   }
-  document.getElementById("generated").textContent = `Catálogo generado el ${manifest.generated}`;
+  document.getElementById("generated").textContent = `Generated ${manifest.generated}`;
   window.addEventListener("hashchange", route);
   route();
 }

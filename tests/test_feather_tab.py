@@ -85,9 +85,9 @@ def test_catalog_feather_stl_api(tmp_path):
 
 def test_feather_panel_is_opt_in_and_lazy():
     app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    assert "Resistencia (FEAther, opcional)" in app
-    assert "Descargar STL para FEAther" in app
-    assert "abrir FEAther en pestaña nueva" in app
+    assert "Strength (FEAther, optional)" in app
+    assert "Download STL for FEAther" in app
+    assert "open FEAther in a new tab" in app
     # The panel is a collapsed <details> (no `open`) and the iframe is only
     # created on first toggle: no network until the user opts in.
     panel = app.split("function buildFeatherPanel", 1)[1].split(
