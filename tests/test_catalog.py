@@ -68,6 +68,7 @@ def test_manifest_lists_real_pieces_and_skips_template(manifest):
         "calibration-holes",
         "calibration-walls",
         "lamp-truncated-triangle",
+        "lens-stand",
     ]
     assert not any(piece.startswith("_") for piece in ids)
 
