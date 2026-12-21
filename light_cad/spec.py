@@ -21,6 +21,7 @@ from types import ModuleType
 
 from light_cad.measure import Segment
 from light_cad.parts import ROOT
+from light_cad.projects import read_variant
 
 CRITICAL_HEADING = re.compile(r"^(critical (measures|dimensions)|medidas cr[ií]ticas)\b", re.I)
 PRINTS_HEADING = re.compile(r"^(prints|impresiones)$", re.I)
@@ -176,6 +177,20 @@ def unmatched(rows: list[dict], modelled: dict[str, float]) -> list[str]:
     return sorted(set(modelled) - labels)
 
 
+def _piece_file(piece: str, filename: str, root: Path) -> Path:
+    """Resolve `filename` inside `projects/<piece>/`, falling back to a variant's template."""
+    projects_dir = root / "projects"
+    direct = projects_dir / piece / filename
+    if direct.is_file():
+        return direct
+    variant = read_variant(piece, projects_dir=projects_dir)
+    if variant is not None:
+        fallback = projects_dir / variant["template"] / filename
+        if fallback.is_file():
+            return fallback
+    return direct
+
+
 def load_measures(
     piece: str, part: ModuleType, shape, root: Path = ROOT
 ) -> tuple[dict[str, float], dict[str, list], str]:
@@ -187,12 +202,12 @@ def load_measures(
     error text, and the others still show. `ends` has the end points, rounded to 0.0001 mm, of
     the measures that gave a Segment.
     """
-    path = root / "projects" / piece / SIDECAR
+    path = _piece_file(piece, SIDECAR, root)
     if not path.is_file():
         return {}, {}, ""
     try:
         module_spec = importlib.util.spec_from_file_location(
-            f"lc_{piece}_spec_measures".replace("-", "_"), path
+            f"lc_{piece}_spec_measures".replace("/", "_").replace("-", "_"), path
         )
         module = importlib.util.module_from_spec(module_spec)
         module_spec.loader.exec_module(module)
@@ -226,7 +241,7 @@ def load_modelled(
 
 def dimensions(piece: str, part: ModuleType, shape, root: Path = ROOT) -> dict:
     """The dimensions panel for a built piece: rows, plus an error text if measuring failed."""
-    readme = root / "projects" / piece / "README.md"
+    readme = _piece_file(piece, "README.md", root)
     rows = critical_rows(readme.read_text(encoding="utf-8")) if readme.is_file() else []
     modelled, ends, error = load_measures(piece, part, shape, root)
     stray = unmatched(rows, modelled)

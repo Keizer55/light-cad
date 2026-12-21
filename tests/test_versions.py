@@ -228,7 +228,9 @@ def test_diff_and_restore_with_backup_and_script_rename(temp_env):
     assert not (folder / "old.py").exists()
 
 
-@pytest.mark.parametrize("bad_piece", ["", "_template", "../evil", "a/b", ".hidden"])
+@pytest.mark.parametrize(
+    "bad_piece", ["", "_template", "../evil", "a/b/c", "a/_hidden", "a\\b", ".hidden"]
+)
 def test_rejects_unsafe_piece_names(temp_env, bad_piece):
     projects, versions_dir = temp_env
     with pytest.raises(ValueError):

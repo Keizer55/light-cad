@@ -105,3 +105,20 @@ Monochrome black-on-white orthographic renders and card thumbnails must never sl
 - **Confirmations & Feedback:** Use native accessible `<dialog class="confirm-dialog">` instead of `window.confirm()`. Pair non-destructive trash actions with an inline **Undo** toast banner.
 - **Parameter safety:** Display a modified-parameter badge (`N edited`) when values differ from script defaults. Disable `Slice` (which estimates defaults only) whenever parameters are edited, explaining why inline.
 - **No silent errors:** Wrap HTTP/network errors in plain English recovery instructions with collapsible `<details class="error-detail">` technical logs.
+
+---
+
+## Projects & Fixed/Locked Parts
+
+Core (`v0.2.0`) and Server share the same **Templates · Projects · Parts (`Editable` / `Fixed`)** hierarchy so calibrated configurations (such as per-lens stands) coexist safely alongside live parametric templates.
+
+- **Local layout (Core Enfoque 2):**
+  - Standalone templates remain unchanged at `projects/<slug>/part.py` (+ optional `meta.json`).
+  - Project containers hold `projects/<project>/project.json` (with no top-level `def build(` script) and contain either template variants (`projects/<project>/<part>/variant.json`) or custom code-backed parts (`projects/<project>/<part>/part.py`).
+  - Two-segment IDs (`<project>/<part>`) are URL-encoded with `encodeURIComponent` in hash links (`#/piece/<encoded>`) and mapped to `artifacts/versions/<project>__<part>/`.
+- **Badges & iconography:**
+  - **Fixed (`locked: true`):** `.badge.fixed` using `--accent-soft` / `--accent-text` / `--accent-border` paired with a `11px` inline SVG padlock (`.badge-lock-icon`, zero raw emoji).
+  - **Editable (`locked: false`):** `.badge.editable` in `--surface-subtle` / `--muted` / `--border`.
+  - **Project pill:** `.badge.project-pill` in `--blueprint-soft` / `--link` / `--blueprint-border`.
+- **Locked parameter panel:** Renders open by default with a `.locked-banner` notice, read-only `.locked-params-table` (`Parameter | Value | Def.` in `tabular-nums`, highlighting modified rows in `--accent-text`), **`Duplicate as editable`**, and **`Unlock dimensions`** (guarded by native `<dialog class="confirm-dialog">`).
+- **Dialogs:** `New project`, `Add from template` / `Save to project…`, and `Edit part` use native `<dialog class="modal-dialog">` shells with explicit labels, checkboxes, inline status feedback, and Esc/backdrop dismissal.

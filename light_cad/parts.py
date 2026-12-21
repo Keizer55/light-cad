@@ -11,6 +11,8 @@ from types import ModuleType
 
 from build123d import Shape
 
+from light_cad.projects import is_project_dir, is_variant_dir, read_piece_meta, read_variant
+
 # Raíz del repo. Los scripts la añaden al sys.path antes de importar light_cad/.
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,28 +50,55 @@ def _projects_root(projects_dir: Path | None) -> Path:
 def piece_ids(*, projects_dir: Path | None = None) -> list[str]:
     """The pieces of projects/ (or of `projects_dir`), sorted.
 
-    A piece is a folder with at least one script that defines build().
+    A piece is either:
+    - a top-level folder with at least one script that defines `build()`, or
+    - a child folder (`<project>/<part>`) inside a project container (`project.json`,
+      no top-level `build()`) holding either `variant.json` or a `build()` script.
 
     Folders starting with an underscore or a dot (the template, a draft being written) and
     drafts without a script (a README and images, see `light_cad/newpiece.py`) are not pieces.
     A folder with two scripts with build() is listed: `_script_path` fails loudly on it.
     """
-    return sorted(
-        entry.name
-        for entry in _projects_root(projects_dir).iterdir()
-        if entry.is_dir() and not entry.name.startswith(("_", ".")) and _build_scripts(entry)
-    )
+    ids: list[str] = []
+    for entry in _projects_root(projects_dir).iterdir():
+        if not entry.is_dir() or entry.is_symlink() or entry.name.startswith(("_", ".")):
+            continue
+        if _build_scripts(entry):
+            ids.append(entry.name)
+        elif is_project_dir(entry):
+            for child in entry.iterdir():
+                if not child.is_dir() or child.is_symlink() or child.name.startswith(("_", ".")):
+                    continue
+                if is_variant_dir(child) or _build_scripts(child):
+                    ids.append(f"{entry.name}/{child.name}")
+    return sorted(ids)
+
+
+def _resolve_piece(
+    piece: str, script: str | None = None, *, projects_dir: Path | None = None
+) -> tuple[Path, dict | None]:
+    """Return `(script_path, variant_dict_or_None)` for standalone, project, or variant IDs."""
+    root = _projects_root(projects_dir)
+    variant = read_variant(piece, projects_dir=root)
+    if variant is not None:
+        template = variant["template"]
+        if "/" in template or template.startswith(("_", ".")):
+            raise SystemExit(f"Invalid template {template!r} referenced by {piece}")
+        folder = root / template
+    else:
+        folder = root / piece
+    candidates = [folder / script] if script else _build_scripts(folder)
+    if len(candidates) != 1 or not candidates[0].is_file():
+        found = ", ".join(path.name for path in candidates) or "ninguno"
+        raise SystemExit(f"Se esperaba un script con build() en {folder} (encontrados: {found})")
+    return candidates[0], variant
 
 
 def _script_path(
     piece: str, script: str | None = None, *, projects_dir: Path | None = None
 ) -> Path:
-    folder = _projects_root(projects_dir) / piece
-    candidates = [folder / script] if script else _build_scripts(folder)
-    if len(candidates) != 1 or not candidates[0].is_file():
-        found = ", ".join(path.name for path in candidates) or "ninguno"
-        raise SystemExit(f"Se esperaba un script con build() en {folder} (encontrados: {found})")
-    return candidates[0]
+    path, _ = _resolve_piece(piece, script, projects_dir=projects_dir)
+    return path
 
 
 def load_module(
@@ -79,25 +108,30 @@ def load_module(
     *,
     projects_dir: Path | None = None,
 ) -> ModuleType:
-    """Importa el script de projects/<piece>/ que define build().
+    """Importa el script de projects/<piece>/ (o la plantilla de su variant.json).
 
     `overrides` ({PARAMETER: value}) rebuilds the module with other values for some design
-    parameters (see `discover_params`). The script file is never touched: its syntax tree is
-    read, the literal of each overridden constant is replaced by the given number, and that tree
-    is compiled and run, so derived constants are computed from the new values. Without
-    `overrides` the script loads exactly as before.
+    parameters (see `discover_params`). For variants (`variant.json`), saved parameters are
+    applied first and `overrides` layer on top. The script file is never touched: its syntax
+    tree is read, the literal of each overridden constant is replaced, and that tree is
+    compiled and run so derived constants recompute cleanly.
     """
-    path = _script_path(piece, script, projects_dir=projects_dir)
-    name = f"lc_{piece}_{path.stem}".replace("-", "_")
+    path, variant = _resolve_piece(piece, script, projects_dir=projects_dir)
+    name = f"lc_{piece}_{path.stem}".replace("/", "_").replace("-", "_")
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    if not overrides:
+    merged: dict[str, object] = {}
+    if variant is not None:
+        merged.update(variant.get("parameters") or {})
+    if overrides:
+        merged.update(overrides)
+    if not merged:
         spec.loader.exec_module(module)
         return module
 
     source = path.read_text(encoding="utf-8")
     known = {param.name: param for param in _params_from_source(source)}
-    unknown = sorted(set(overrides) - set(known))
+    unknown = sorted(set(merged) - set(known))
     if unknown:
         raise ValueError(f"not a design parameter of {piece}: {', '.join(unknown)}")
     tree = ast.parse(source, filename=str(path))
@@ -106,10 +140,10 @@ def load_module(
             isinstance(node, ast.Assign)
             and len(node.targets) == 1
             and isinstance(node.targets[0], ast.Name)
-            and node.targets[0].id in overrides
+            and node.targets[0].id in merged
         ):
             param = known[node.targets[0].id]
-            value = overrides[param.name]
+            value = merged[param.name]
             if param.kind == "boolean":
                 if not isinstance(value, bool):
                     raise ValueError(f"{param.name} must be true or false")
@@ -516,7 +550,11 @@ class RequestError(ValueError):
 
 
 def validate_request(
-    piece: object, values: object, *, projects_dir: Path | None = None
+    piece: object,
+    values: object,
+    *,
+    projects_dir: Path | None = None,
+    allow_locked: bool = False,
 ) -> tuple[str, dict[str, object]]:
     """Check a regeneration request and return (piece, {parameter: value}).
 
@@ -527,7 +565,12 @@ def validate_request(
     boolean parameters, strings for string parameters) and satisfy its declared schema:
     bounds (declared, or the heuristic fallback), step grid and choices. A value off the
     step grid is refused, not snapped: silently changing a requested dimension would build
-    a different part than the one asked for. Values equal to the default are dropped.
+    a different part than the one asked for.
+
+    For variants (`variant.json`), values are compared against the variant's saved parameter
+    value (falling back to the script default) so resetting a value back to the template
+    default is preserved. When `locked` is true and `allow_locked` is false, any parameter
+    differing from the saved baseline raises `RequestError(..., 409)`.
     """
     if not isinstance(piece, str):
         raise RequestError("piece must be a string")
@@ -538,6 +581,9 @@ def validate_request(
     if not isinstance(values, dict):
         raise RequestError("params must be an object")
     known = {param.name: param for param in discover_params(piece, projects_dir=projects_dir)}
+    meta = read_piece_meta(piece, projects_dir=projects_dir)
+    saved_params = meta.get("parameters") or {}
+    is_locked = bool(meta.get("locked", False))
     clean: dict[str, object] = {}
     for key, value in values.items():
         param = known.get(key)
@@ -578,7 +624,13 @@ def validate_request(
         if param.choices is not None and value not in param.choices:
             allowed = ", ".join(repr(choice) for choice in param.choices)
             raise RequestError(f"{key} must be one of: {allowed}", 422)
-        if value != param.default:
+        baseline = saved_params.get(key, param.default)
+        if value != baseline:
+            if is_locked and not allow_locked:
+                raise RequestError(
+                    f"Part {piece!r} is locked (Fixed). Unlock or duplicate it before changing parameters.",
+                    409,
+                )
             clean[key] = value
     return piece, clean
 

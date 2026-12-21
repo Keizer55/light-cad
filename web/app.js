@@ -310,7 +310,7 @@ function fixLinks(container, base) {
     if (doc) {
       link.setAttribute("href", `#/doc/${doc.id}${anchor ? "#" + anchor : ""}`);
     } else if (piece) {
-      link.setAttribute("href", `#/piece/${piece.id}`);
+      link.setAttribute("href", pieceHref(piece.id));
     } else if (path.endsWith(".md")) {
       link.replaceWith(document.createTextNode(link.textContent));
     }
@@ -321,6 +321,364 @@ function fixLinks(container, base) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(src)) continue;
     img.setAttribute("src", resolveHref(base, src));
   }
+}
+
+/* ---------- projects, variants & lock helpers ---------- */
+
+function pieceHref(id, tab = "", sub = "") {
+  let href = `#/piece/${encodeURIComponent(id)}`;
+  if (tab) href += `/${encodeURIComponent(tab)}`;
+  if (sub) href += `/${sub.split("/").map(encodeURIComponent).join("/")}`;
+  return href;
+}
+
+function createLockSvg(size = 12) {
+  const svg = svgEl("svg", {
+    class: "badge-lock-icon",
+    viewBox: "0 0 16 16",
+    width: String(size),
+    height: String(size),
+    fill: "none",
+    "aria-hidden": "true",
+  });
+  svg.append(
+    svgEl("rect", {
+      x: "3",
+      y: "7",
+      width: "10",
+      height: "7",
+      rx: "1.6",
+      stroke: "currentColor",
+      "stroke-width": "1.6",
+    }),
+    svgEl("path", {
+      d: "M5 7V5a3 3 0 0 1 6 0v2",
+      stroke: "currentColor",
+      "stroke-width": "1.6",
+      "stroke-linecap": "round",
+    })
+  );
+  return svg;
+}
+
+function makeFixedBadge(label = "Fixed") {
+  return el("span", { class: "badge fixed" }, createLockSvg(11), label);
+}
+
+function projectList() {
+  return Array.isArray(manifest?.projects) ? manifest.projects : [];
+}
+
+function projectById(slug) {
+  return projectList().find((entry) => entry.id === slug || entry.slug === slug) || null;
+}
+
+function standaloneTemplates() {
+  return (manifest?.pieces || []).filter((entry) => !entry.is_variant && !entry.project);
+}
+
+async function localApi(url, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    /* non-JSON response handled below */
+  }
+  if (!response.ok) {
+    throw new Error(
+      data?.error ||
+        `${response.status}: start the catalog with scripts/serve_catalog.py to save changes`
+    );
+  }
+  return data;
+}
+
+function buildModalShell(titleText) {
+  const closeBtn = el(
+    "button",
+    { class: "btn", type: "button", "aria-label": "Close dialog" },
+    "Close"
+  );
+  const status = el("p", { class: "params-status muted", role: "status" });
+  const form = el("form", { class: "modal-form", novalidate: "" });
+  const dialog = el("dialog", { class: "modal-dialog" }, form);
+  form.append(el("div", { class: "modal-head" }, el("h3", {}, titleText), closeBtn));
+
+  const close = () => {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+  };
+  closeBtn.addEventListener("click", close);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) close();
+  });
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  });
+  document.body.append(dialog);
+  return { dialog, form, status, close };
+}
+
+function openProjectDialog(existing = null, { onSaved } = {}) {
+  const { dialog, form, status, close } = buildModalShell(
+    existing ? "Edit project" : "New project"
+  );
+  const nameInput = el("input", {
+    type: "text",
+    required: "",
+    maxlength: "120",
+    placeholder: "e.g. Camera shelf",
+    value: existing?.name || "",
+  });
+  const descInput = el("textarea", {
+    rows: "3",
+    maxlength: "500",
+    placeholder: "Optional notes about this project group.",
+  });
+  descInput.value = existing?.description || "";
+  const cancelBtn = el("button", { class: "btn", type: "button", onclick: close }, "Cancel");
+  const submitBtn = el(
+    "button",
+    { class: "btn primary", type: "submit" },
+    existing ? "Save project" : "Create project"
+  );
+  form.append(
+    el("label", { class: "modal-field" }, el("span", {}, "Project name"), nameInput),
+    el("label", { class: "modal-field" }, el("span", {}, "Description (optional)"), descInput),
+    status,
+    el("div", { class: "modal-actions" }, cancelBtn, submitBtn)
+  );
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) {
+      status.className = "params-status error";
+      status.textContent = "Enter a project name.";
+      nameInput.focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    status.className = "params-status muted";
+    status.textContent = "Saving…";
+    try {
+      const payload = existing
+        ? { id: existing.id, name, description: descInput.value.trim() }
+        : { name, description: descInput.value.trim() };
+      const data = await localApi(
+        existing ? "/api/projects/update" : "/api/projects",
+        payload
+      );
+      await reloadManifest();
+      close();
+      if (onSaved) onSaved(data.project);
+      else location.hash = `#/projects/${encodeURIComponent(data.project.id)}`;
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent = error.message;
+      submitBtn.disabled = false;
+    }
+  });
+  dialog.showModal();
+  nameInput.focus();
+}
+
+function openVariantCreateDialog({ project = "", template = "", parameters = null } = {}) {
+  const projects = projectList();
+  const templates = standaloneTemplates();
+  const { dialog, form, status, close } = buildModalShell(
+    template ? "Save to project" : "Add part from template"
+  );
+  if (!projects.length) {
+    form.append(
+      el("p", { class: "muted" }, "Create a project first before saving template variants."),
+      el(
+        "div",
+        { class: "modal-actions" },
+        el("button", { class: "btn", type: "button", onclick: close }, "Cancel"),
+        el(
+          "button",
+          {
+            class: "btn primary",
+            type: "button",
+            onclick: () => {
+              close();
+              openProjectDialog(null, {
+                onSaved: (created) =>
+                  openVariantCreateDialog({
+                    project: created.id,
+                    template,
+                    parameters,
+                  }),
+              });
+            },
+          },
+          "New project"
+        )
+      )
+    );
+    dialog.showModal();
+    return;
+  }
+
+  const projectSelect = el(
+    "select",
+    {},
+    projects.map((p) =>
+      el("option", { value: p.id, ...(p.id === project ? { selected: "" } : {}) }, p.name)
+    )
+  );
+  const templateSelect = el(
+    "select",
+    {},
+    templates.map((t) =>
+      el(
+        "option",
+        { value: t.id, ...(t.id === template ? { selected: "" } : {}) },
+        `${t.title} (${t.id})`
+      )
+    )
+  );
+  const nameInput = el("input", {
+    type: "text",
+    required: "",
+    maxlength: "120",
+    placeholder: "e.g. Sony FE 50mm f/1.8",
+  });
+  const notesInput = el("textarea", {
+    rows: "2",
+    maxlength: "1000",
+    placeholder: "Optional caliper measurements or lens notes.",
+  });
+  const lockInput = el("input", { type: "checkbox" });
+  const paramCount = parameters ? Object.keys(parameters).length : 0;
+  const cancelBtn = el("button", { class: "btn", type: "button", onclick: close }, "Cancel");
+  const submitBtn = el("button", { class: "btn primary", type: "submit" }, "Create part");
+
+  form.append(
+    el("label", { class: "modal-field" }, el("span", {}, "Project"), projectSelect),
+    el("label", { class: "modal-field" }, el("span", {}, "Template"), templateSelect),
+    el("label", { class: "modal-field" }, el("span", {}, "Part name"), nameInput),
+    el("label", { class: "modal-field" }, el("span", {}, "Notes (optional)"), notesInput),
+    paramCount
+      ? el(
+          "p",
+          { class: "muted small" },
+          `Saves ${plural(paramCount, "edited parameter")} from the current preview.`
+        )
+      : null,
+    el(
+      "label",
+      { class: "modal-check" },
+      lockInput,
+      el("span", {}, "Lock dimensions immediately (Fixed)")
+    ),
+    status,
+    el("div", { class: "modal-actions" }, cancelBtn, submitBtn)
+  );
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) {
+      status.className = "params-status error";
+      status.textContent = "Enter a part name.";
+      nameInput.focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    status.className = "params-status muted";
+    status.textContent = "Creating variant and rendering geometry…";
+    try {
+      const payload = {
+        project: projectSelect.value,
+        template: templateSelect.value,
+        name,
+        notes: notesInput.value.trim(),
+        locked: lockInput.checked,
+      };
+      if (parameters && Object.keys(parameters).length) payload.parameters = parameters;
+      const data = await localApi("/api/variants/create", payload);
+      await reloadManifest();
+      close();
+      location.hash = pieceHref(data.variant.id, "model");
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent = error.message;
+      submitBtn.disabled = false;
+    }
+  });
+  dialog.showModal();
+  nameInput.focus();
+}
+
+function openVariantEditDialog(piece) {
+  const { dialog, form, status, close } = buildModalShell("Edit part");
+  const nameInput = el("input", {
+    type: "text",
+    required: "",
+    maxlength: "120",
+    value: piece.title || "",
+  });
+  const notesInput = el("textarea", {
+    rows: "3",
+    maxlength: "1000",
+    placeholder: "Optional notes or caliper checks.",
+  });
+  notesInput.value = piece.notes || "";
+  const lockInput = el("input", {
+    type: "checkbox",
+    ...(piece.locked ? { checked: "" } : {}),
+  });
+  const cancelBtn = el("button", { class: "btn", type: "button", onclick: close }, "Cancel");
+  const submitBtn = el("button", { class: "btn primary", type: "submit" }, "Save changes");
+
+  form.append(
+    el("label", { class: "modal-field" }, el("span", {}, "Part name"), nameInput),
+    el("label", { class: "modal-field" }, el("span", {}, "Notes (optional)"), notesInput),
+    el(
+      "label",
+      { class: "modal-check" },
+      lockInput,
+      el("span", {}, "Lock dimensions (Fixed)")
+    ),
+    status,
+    el("div", { class: "modal-actions" }, cancelBtn, submitBtn)
+  );
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) {
+      status.className = "params-status error";
+      status.textContent = "Enter a part name.";
+      nameInput.focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    status.className = "params-status muted";
+    status.textContent = "Saving…";
+    try {
+      await localApi("/api/variants/update", {
+        piece: piece.id,
+        name,
+        notes: notesInput.value.trim(),
+        locked: lockInput.checked,
+      });
+      await reloadManifest();
+      close();
+      route();
+    } catch (error) {
+      status.className = "params-status error";
+      status.textContent = error.message;
+      submitBtn.disabled = false;
+    }
+  });
+  dialog.showModal();
+  nameInput.focus();
 }
 
 /* ---------- 3D viewer ---------- */
@@ -1068,9 +1426,10 @@ function makeBadge(label, cls = "", { dot = false, title = "" } = {}) {
 function pieceCard(piece) {
   const prints = printCount(piece);
   const stage = stageMeta(piece);
+  const proj = piece.project ? projectById(piece.project) : null;
   return el(
     "a",
-    { class: "card", href: `#/piece/${piece.id}` },
+    { class: "card", href: pieceHref(piece.id) },
     el(
       "div",
       { class: "card-media" },
@@ -1085,13 +1444,24 @@ function pieceCard(piece) {
         "div",
         { class: "card-head" },
         el("div", { class: "card-id" }, piece.id),
-        isCalibration(piece) ? makeBadge("Calibration", "calibration") : null
+        piece.locked
+          ? makeFixedBadge()
+          : isCalibration(piece)
+            ? makeBadge("Calibration", "calibration")
+            : piece.is_variant
+              ? makeBadge("Editable", "editable")
+              : null
       ),
       el("div", { class: "card-title" }, piece.title),
-      piece.description ? el("div", { class: "card-desc" }, plainInline(piece.description)) : null,
+      piece.notes
+        ? el("div", { class: "card-desc" }, piece.notes)
+        : piece.description
+          ? el("div", { class: "card-desc" }, plainInline(piece.description))
+          : null,
       el(
         "div",
         { class: "badges" },
+        proj ? makeBadge(proj.name, "project-pill") : null,
         piece.status ? makeBadge(stage.label, stage.cls, { dot: true, title: piece.status }) : null,
         makeBadge(prints ? plural(prints, "print") : "Unprinted", prints ? "printed" : "unprinted"),
         piece.validation === "validated"
@@ -1386,7 +1756,16 @@ function pageCatalog() {
       "div",
       { class: "page-head" },
       el("h1", {}, "Parts"),
-      el("a", { class: "btn primary", href: "#/new" }, "New part")
+      el(
+        "div",
+        { class: "page-head-actions" },
+        el(
+          "button",
+          { class: "btn", type: "button", onclick: () => openProjectDialog() },
+          "New project"
+        ),
+        el("a", { class: "btn primary", href: "#/new" }, "New part")
+      )
     ),
     el(
       "p",
@@ -1415,6 +1794,172 @@ function pageCatalog() {
         )
   );
   if (total) renderGrid();
+}
+
+function pageProjects() {
+  setActiveNav("projects", true);
+  document.title = "Projects — light-cad";
+  const projects = projectList();
+  app.replaceChildren(
+    el(
+      "div",
+      { class: "page-head" },
+      el("h1", {}, "Projects"),
+      el(
+        "div",
+        { class: "page-head-actions" },
+        el(
+          "button",
+          { class: "btn primary", type: "button", onclick: () => openProjectDialog() },
+          "New project"
+        )
+      )
+    ),
+    el(
+      "p",
+      { class: "lead" },
+      "Group fixed and editable template variants or custom parts under projects/<project>/project.json."
+    ),
+    projects.length
+      ? el(
+          "div",
+          { class: "grid" },
+          projects.map((proj) => {
+            const count = proj.part_count ?? (proj.part_ids || []).length;
+            const fixed = proj.fixed_count ?? 0;
+            return el(
+              "a",
+              { class: "card project-card", href: `#/projects/${encodeURIComponent(proj.id)}` },
+              el(
+                "div",
+                { class: "card-body" },
+                el(
+                  "div",
+                  { class: "card-head" },
+                  el("div", { class: "card-id" }, proj.id),
+                  fixed > 0 ? makeFixedBadge(`${fixed} fixed`) : null
+                ),
+                el("div", { class: "card-title" }, proj.name),
+                proj.description ? el("div", { class: "card-desc" }, proj.description) : null,
+                el(
+                  "div",
+                  { class: "project-card-foot" },
+                  el("span", { class: "project-card-cta" }, "Open project →"),
+                  el("span", { class: "project-card-count" }, plural(count, "part"))
+                )
+              )
+            );
+          })
+        )
+      : el(
+          "div",
+          { class: "empty" },
+          "No projects yet. Create a project to store fixed lens stands or grouped parts. ",
+          el(
+            "button",
+            { class: "btn primary", type: "button", onclick: () => openProjectDialog() },
+            "New project"
+          )
+        )
+  );
+}
+
+function pageProjectDetail(slug) {
+  setActiveNav("projects", false);
+  const project = projectById(slug);
+  if (!project) return pageMissing(`Project "${slug}" does not exist.`);
+
+  document.title = `${project.name} — light-cad`;
+  const parts = manifest.pieces.filter((piece) => piece.project === project.id);
+  const fixedCount = parts.filter((piece) => piece.locked).length;
+  const status = el("p", { class: "params-status muted", role: "status" });
+
+  const deleteBtn = el(
+    "button",
+    {
+      class: "btn danger",
+      type: "button",
+      onclick: async () => {
+        const confirmed = await confirmDialog({
+          title: `Delete "${project.name}"?`,
+          message:
+            "Deletes this empty project folder from projects/. Projects containing parts must be emptied first.",
+          confirmLabel: "Delete project",
+          danger: true,
+        });
+        if (!confirmed) return;
+        deleteBtn.disabled = true;
+        try {
+          await localApi("/api/projects/delete", { id: project.id });
+          await reloadManifest();
+          location.hash = "#/projects";
+        } catch (error) {
+          status.className = "params-status error";
+          status.textContent = error.message;
+          deleteBtn.disabled = false;
+        }
+      },
+    },
+    "Delete project"
+  );
+
+  app.replaceChildren(
+    el(
+      "nav",
+      { class: "breadcrumb", "aria-label": "Breadcrumb" },
+      el("a", { href: "#/" }, "Parts"),
+      el("span", { "aria-hidden": "true" }, "/"),
+      el("a", { href: "#/projects" }, "Projects"),
+      el("span", { "aria-hidden": "true" }, "/"),
+      el("span", {}, project.name)
+    ),
+    el(
+      "div",
+      { class: "page-head project-header" },
+      el(
+        "div",
+        { class: "page-title-group" },
+        el(
+          "div",
+          { class: "page-title-row" },
+          el("h1", {}, project.name),
+          makeBadge(`${plural(parts.length, "part")} · ${fixedCount} fixed`)
+        ),
+        project.description ? el("p", { class: "lead" }, project.description) : null
+      ),
+      el(
+        "div",
+        { class: "project-actions" },
+        el(
+          "button",
+          {
+            class: "btn primary",
+            type: "button",
+            onclick: () => openVariantCreateDialog({ project: project.id }),
+          },
+          "Add from template"
+        ),
+        el(
+          "button",
+          {
+            class: "btn",
+            type: "button",
+            onclick: () => openProjectDialog(project, { onSaved: () => route() }),
+          },
+          "Edit project"
+        ),
+        deleteBtn
+      )
+    ),
+    status,
+    parts.length
+      ? el("div", { class: "grid" }, parts.map(pieceCard))
+      : el(
+          "div",
+          { class: "empty" },
+          "No parts in this project yet. Add a fixed or editable part from any standalone template."
+        )
+  );
 }
 
 const PIECE_TABS = [
@@ -1537,7 +2082,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
       const count = tabCount(key);
       return el(
         "a",
-        { href: `#/piece/${piece.id}/${key}`, "data-tab": key },
+        { href: pieceHref(piece.id, key), "data-tab": key },
         label,
         count === null ? null : el("span", { class: "count" }, String(count))
       );
@@ -1575,12 +2120,129 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   };
 
   const lead = piece.description ? el("p", { class: "lead" }) : null;
-  if (lead) renderInline(piece.description, lead, `projects/${piece.id}`);
+  if (lead) renderInline(piece.description, lead, `projects/${piece.template || piece.id}`);
+  const proj = piece.project ? projectById(piece.project) : null;
+  const actionStatus = el("p", { class: "params-status muted", role: "status" });
+
+  const headerActions = [];
+  if (piece.is_variant) {
+    headerActions.push(
+      el(
+        "button",
+        { class: "btn", type: "button", onclick: () => openVariantEditDialog(piece) },
+        "Edit"
+      ),
+      el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: async () => {
+            actionStatus.className = "params-status muted";
+            actionStatus.textContent = "Duplicating as editable…";
+            try {
+              const data = await localApi("/api/variants/duplicate", { piece: piece.id });
+              await reloadManifest();
+              location.hash = pieceHref(data.variant.id, "model");
+            } catch (error) {
+              actionStatus.className = "params-status error";
+              actionStatus.textContent = error.message;
+            }
+          },
+        },
+        "Duplicate"
+      ),
+      el(
+        "button",
+        {
+          class: "btn danger",
+          type: "button",
+          onclick: async () => {
+            const confirmed = await confirmDialog({
+              title: `Delete variant "${piece.title}"?`,
+              message: `Removes projects/${piece.id}/ (variant.json only; the template script is untouched).`,
+              confirmLabel: "Delete variant",
+              danger: true,
+            });
+            if (!confirmed) return;
+            try {
+              await localApi("/api/variants/delete", { piece: piece.id });
+              await reloadManifest();
+              location.hash = proj ? `#/projects/${encodeURIComponent(proj.id)}` : "#/projects";
+            } catch (error) {
+              actionStatus.className = "params-status error";
+              actionStatus.textContent = error.message;
+            }
+          },
+        },
+        "Delete variant"
+      )
+    );
+  } else {
+    headerActions.push(
+      el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: () =>
+            openVariantCreateDialog({
+              template: piece.id,
+              parameters: params.values() || {},
+            }),
+        },
+        "Save to project…"
+      ),
+      buildTrashButton(piece)
+    );
+  }
+
+  const crumb = proj
+    ? el(
+        "nav",
+        { class: "breadcrumb", "aria-label": "Breadcrumb" },
+        el("a", { href: "#/" }, "Parts"),
+        el("span", { "aria-hidden": "true" }, "/"),
+        el("a", { href: `#/projects/${encodeURIComponent(proj.id)}` }, proj.name),
+        el("span", { "aria-hidden": "true" }, "/"),
+        el("span", {}, piece.title)
+      )
+    : el("a", { class: "back", href: "#/" }, "← All parts");
 
   app.replaceChildren(
     ...[
-      el("a", { class: "back", href: "#/" }, "← All parts"),
-      el("div", { class: "page-head" }, el("h1", {}, piece.title), buildTrashButton(piece)),
+      crumb,
+      el(
+        "div",
+        { class: "page-head" },
+        el(
+          "div",
+          { class: "page-title-group" },
+          el(
+            "div",
+            { class: "page-title-row" },
+            el("h1", {}, piece.title),
+            piece.locked
+              ? makeFixedBadge()
+              : piece.is_variant
+                ? makeBadge("Editable", "editable")
+                : null,
+            proj
+              ? el(
+                  "a",
+                  {
+                    class: "badge project-pill",
+                    href: `#/projects/${encodeURIComponent(proj.id)}`,
+                  },
+                  proj.name
+                )
+              : null
+          ),
+          piece.notes ? el("p", { class: "part-notes" }, piece.notes) : null
+        ),
+        el("div", { class: "page-head-actions" }, ...headerActions)
+      ),
+      actionStatus,
       lead,
       tabs,
       ...Object.values(panes),
@@ -1808,12 +2470,25 @@ function buildViewControls(viewer, canvas) {
 }
 
 function buildMetaTable(piece) {
-  const rows = [
-    ["Folder", el("code", {}, `projects/${piece.id}`)],
+  const proj = piece.project ? projectById(piece.project) : null;
+  const rows = [["Folder", el("code", {}, `projects/${piece.id}`)]];
+  if (proj) {
+    rows.push([
+      "Project",
+      el("a", { href: `#/projects/${encodeURIComponent(proj.id)}` }, proj.name),
+    ]);
+  }
+  if (piece.template) {
+    rows.push(["Template", el("a", { href: pieceHref(piece.template) }, piece.template)]);
+  }
+  if (piece.is_variant || piece.locked) {
+    rows.push(["State", piece.locked ? makeFixedBadge() : makeBadge("Editable", "editable")]);
+  }
+  rows.push(
     ["Script", piece.script ? el("code", {}, piece.script) : "—"],
     ["Blocks", piece.blocks.map((block) => block.name).join(", ")],
-    ["Status", piece.status || "—"],
-  ];
+    ["Status", piece.status || "—"]
+  );
   return el(
     "table",
     { class: "meta-table" },
@@ -3152,6 +3827,117 @@ function buildParams(piece) {
     };
   }
 
+  const saved = piece.saved_params || {};
+  const baselineOf = (param) =>
+    Object.prototype.hasOwnProperty.call(saved, param.name) ? saved[param.name] : param.default;
+
+  if (piece.locked) {
+    const lockStatus = el("p", { class: "params-status muted", role: "status" });
+    const table = el(
+      "table",
+      { class: "locked-params-table" },
+      el(
+        "thead",
+        {},
+        el("tr", {}, el("th", {}, "Parameter"), el("th", { class: "num" }, "Value"), el("th", { class: "num" }, "Def."))
+      ),
+      el(
+        "tbody",
+        {},
+        list.map((param) => {
+          const current = baselineOf(param);
+          const modified = current !== param.default;
+          const unit = param.unit ? ` ${param.unit}` : "";
+          return el(
+            "tr",
+            { class: modified ? "is-modified" : "" },
+            el(
+              "td",
+              {},
+              el("span", { class: "locked-param-name" }, param.description || param.name),
+              el("span", { class: "locked-param-key" }, param.name)
+            ),
+            el("td", { class: "num" }, `${fmtNumber(current)}${unit}`),
+            el("td", { class: "num" }, `${fmtNumber(param.default)}${unit}`)
+          );
+        })
+      )
+    );
+    const dupBtn = el(
+      "button",
+      {
+        class: "btn primary",
+        type: "button",
+        onclick: async () => {
+          dupBtn.disabled = true;
+          lockStatus.className = "params-status muted";
+          lockStatus.textContent = "Creating editable copy…";
+          try {
+            const data = await localApi("/api/variants/duplicate", { piece: piece.id });
+            await reloadManifest();
+            location.hash = pieceHref(data.variant.id, "model");
+          } catch (error) {
+            lockStatus.className = "params-status error";
+            lockStatus.textContent = error.message;
+            dupBtn.disabled = false;
+          }
+        },
+      },
+      "Duplicate as editable"
+    );
+    const unlockBtn = el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        onclick: async () => {
+          const confirmed = await confirmDialog({
+            title: `Unlock "${piece.title}"?`,
+            message:
+              "Unlocking re-enables parameter edits on this part. Duplicate it first if you want to keep these fixed dimensions.",
+            confirmLabel: "Unlock dimensions",
+          });
+          if (!confirmed) return;
+          unlockBtn.disabled = true;
+          lockStatus.className = "params-status muted";
+          lockStatus.textContent = "Unlocking…";
+          try {
+            await localApi("/api/variants/update", { piece: piece.id, locked: false });
+            await reloadManifest();
+            route();
+          } catch (error) {
+            lockStatus.className = "params-status error";
+            lockStatus.textContent = error.message;
+            unlockBtn.disabled = false;
+          }
+        },
+      },
+      "Unlock dimensions"
+    );
+    const node = el(
+      "details",
+      { class: "params-card", open: "" },
+      el("summary", {}, `Fixed dimensions (${list.length})`, makeFixedBadge()),
+      el(
+        "div",
+        { class: "locked-banner" },
+        createLockSvg(15),
+        el("span", {}, "Dimensions are locked (Fixed) and protected from regeneration edits.")
+      ),
+      el("div", { class: "table-wrap" }, table),
+      el("div", { class: "params-actions" }, dupBtn, unlockBtn),
+      lockStatus
+    );
+    return {
+      node,
+      bind() {},
+      fill() {},
+      values: () => ({}),
+      changedCount: () => 0,
+      onChange() {},
+    };
+  }
+
   let hooks = null;
   let filling = false;
   const status = el("p", { class: "params-status muted", role: "status" });
@@ -3163,7 +3949,7 @@ function buildParams(piece) {
     let n = 0;
     for (const param of list) {
       const input = inputs.get(param.name);
-      if (input.value !== "" && Number(input.value) !== param.default) n += 1;
+      if (input.value !== "" && Number(input.value) !== baselineOf(param)) n += 1;
     }
     return n;
   }
@@ -3176,17 +3962,22 @@ function buildParams(piece) {
   }
 
   const rows = list.map((param) => {
+    const baseVal = baselineOf(param);
     const input = el("input", {
       type: "number",
       step: param.integer ? "1" : "any",
       min: String(param.min),
       max: String(param.max),
-      value: String(param.default),
+      value: String(baseVal),
       id: `param-${param.name}`,
       "aria-describedby": `hint-${param.name}`,
     });
     inputs.set(param.name, input);
     const labelText = param.description ? param.description : param.name;
+    const hintText =
+      baseVal !== param.default
+        ? `saved ${fmtNumber(baseVal)} · default ${fmtNumber(param.default)} · range ${fmtNumber(param.min)} to ${fmtNumber(param.max)}`
+        : `default ${fmtNumber(param.default)} · range ${fmtNumber(param.min)} to ${fmtNumber(param.max)}`;
     const row = el(
       "div",
       { class: "param" },
@@ -3202,14 +3993,10 @@ function buildParams(piece) {
         )
       ),
       input,
-      el(
-        "span",
-        { class: "hint", id: `hint-${param.name}` },
-        `default ${fmtNumber(param.default)} · range ${fmtNumber(param.min)} to ${fmtNumber(param.max)}`
-      )
+      el("span", { class: "hint", id: `hint-${param.name}` }, hintText)
     );
     input.addEventListener("input", () => {
-      row.classList.toggle("changed", Number(input.value) !== param.default);
+      row.classList.toggle("changed", Number(input.value) !== baseVal);
       row.classList.toggle("invalid", !input.checkValidity());
       notifyChanged();
       if (!filling) setHashQuery(valuesQuery());
@@ -3223,7 +4010,7 @@ function buildParams(piece) {
     for (const param of list) {
       const input = inputs.get(param.name);
       const value = paramNumber(input, input.value);
-      if (value !== null && value !== param.default) parts.push(`${param.name}=${value}`);
+      if (value !== null && value !== baselineOf(param)) parts.push(`${param.name}=${value}`);
     }
     return parts.join("&");
   }
@@ -3248,6 +4035,19 @@ function buildParams(piece) {
     return [...grouped];
   }
 
+  function collectAll() {
+    const values = {};
+    for (const param of list) {
+      const input = inputs.get(param.name);
+      if (!input.checkValidity() || input.value === "") {
+        input.reportValidity();
+        return null;
+      }
+      values[param.name] = Number(input.value);
+    }
+    return values;
+  }
+
   function collect() {
     const changed = {};
     for (const param of list) {
@@ -3256,7 +4056,7 @@ function buildParams(piece) {
         input.reportValidity();
         return null;
       }
-      if (Number(input.value) !== param.default) changed[param.name] = Number(input.value);
+      if (Number(input.value) !== baselineOf(param)) changed[param.name] = Number(input.value);
     }
     return changed;
   }
@@ -3324,14 +4124,78 @@ function buildParams(piece) {
       onclick: () => {
         for (const param of list) {
           const input = inputs.get(param.name);
-          input.value = String(param.default);
+          input.value = String(baselineOf(param));
           input.dispatchEvent(new Event("input"));
         }
         if (hooks) restoreDefaults();
       },
     },
-    "Reset defaults"
+    piece.is_variant ? "Reset saved" : "Reset defaults"
   );
+
+  const extraActions = [];
+  if (piece.is_variant) {
+    const saveBtn = el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        onclick: async () => {
+          const allValues = collectAll();
+          if (allValues === null) return;
+          saveBtn.disabled = true;
+          const timer = startElapsedTimer(status, "Saving parameters & rebuilding");
+          try {
+            await localApi("/api/variants/update", { piece: piece.id, parameters: allValues });
+            await reloadManifest();
+            route();
+          } catch (error) {
+            setStatus(`Could not save parameters: ${error.message}`, "error");
+            saveBtn.disabled = false;
+          } finally {
+            timer.stop();
+          }
+        },
+      },
+      "Save parameters"
+    );
+    const lockBtn = el(
+      "button",
+      {
+        class: "btn",
+        type: "button",
+        onclick: async () => {
+          lockBtn.disabled = true;
+          try {
+            await localApi("/api/variants/update", { piece: piece.id, locked: true });
+            await reloadManifest();
+            route();
+          } catch (error) {
+            setStatus(`Could not lock part: ${error.message}`, "error");
+            lockBtn.disabled = false;
+          }
+        },
+      },
+      "Lock dimensions"
+    );
+    extraActions.push(saveBtn, lockBtn);
+  } else {
+    extraActions.push(
+      el(
+        "button",
+        {
+          class: "btn",
+          type: "button",
+          onclick: () => {
+            const changed = collect();
+            if (changed === null) return;
+            openVariantCreateDialog({ template: piece.id, parameters: changed });
+          },
+        },
+        "Save to project…"
+      )
+    );
+  }
 
   const groups = groupParams();
   const fields = groups
@@ -3352,7 +4216,9 @@ function buildParams(piece) {
     el(
       "p",
       { class: "muted small" },
-      "Read from the part script. Regenerating updates this preview and exports without changing the source script."
+      piece.is_variant
+        ? "Preview changes live, save them into variant.json, or lock dimensions once finalized."
+        : "Read from the part script. Regenerating updates this preview without changing the source script."
     ),
     el(
       "form",
@@ -3360,7 +4226,7 @@ function buildParams(piece) {
       groups
         ? el("div", { class: "params-groups" }, fields)
         : el("div", { class: "params-list" }, fields),
-      el("div", { class: "params-actions" }, submit, reset),
+      el("div", { class: "params-actions" }, submit, ...extraActions, reset),
       status
     )
   );
@@ -3839,7 +4705,7 @@ function buildIllustrations(piece, list) {
     switcher.append(
       el(
         "a",
-        { href: `#/piece/${piece.id}/illustrations/${illo.name}`, "data-illo": illo.name },
+        { href: pieceHref(piece.id, "illustrations", illo.name), "data-illo": illo.name },
         illo.name
       )
     );
@@ -3883,7 +4749,7 @@ function pageIllustrations() {
           list.map((illo) =>
             el(
               "a",
-              { class: "list-item", href: `#/piece/${illo.piece}/illustrations/${illo.name}` },
+              { class: "list-item", href: pieceHref(illo.piece, "illustrations", illo.name) },
               el(
                 "span",
                 {},
@@ -3906,7 +4772,7 @@ function pageIllustrations() {
 function pageIllustration(htmlPath) {
   const illo = manifest.illustrations.find((entry) => entry.html === htmlPath);
   if (!illo) return pageMissing("That illustration does not exist.");
-  location.replace(`#/piece/${illo.piece}/illustrations/${illo.name}`);
+  location.replace(pieceHref(illo.piece, "illustrations", illo.name));
 }
 
 function isTemplateDoc(doc) {
@@ -4106,7 +4972,7 @@ async function pageTrash() {
                   status.className = "params-status ok";
                   status.replaceChildren(
                     `Restored "${item.piece}" to projects/${item.piece}/. `,
-                    el("a", { href: `#/piece/${item.piece}` }, "Open part →")
+                    el("a", { href: pieceHref(item.piece) }, "Open part →")
                   );
                 }
               } catch (error) {
@@ -5056,6 +5922,9 @@ function route() {
   document.title = "Catalog — light-cad";
 
   if (!segments.length) return pageCatalog();
+  if (head === "projects") {
+    return rest.length ? pageProjectDetail(rest[0]) : pageProjects();
+  }
   if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
   if (head === "new") return pageNewPiece();
   if (head === "trash") return pageTrash();

@@ -81,6 +81,18 @@ from light_cad.bambu import SLICE_TIMEOUT
 from light_cad.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
 from light_cad.newpiece import NewPieceError, create_draft
 from light_cad.parts import ROOT, RequestError, piece_ids, validate_request
+from light_cad.projects import (
+    ProjectError,
+    create_project,
+    create_variant,
+    delete_project,
+    delete_variant,
+    duplicate_variant,
+    list_projects,
+    read_variant,
+    update_project,
+    update_variant,
+)
 from light_cad.trash import (
     TRASH_DIR,
     TrashError,
@@ -126,6 +138,13 @@ FEATHER_STL_PATH = "/api/feather/stl"
 TRASH_PATH = "/api/trash"
 TRASH_RESTORE_PATH = "/api/trash/restore"
 TRASH_EMPTY_PATH = "/api/trash/empty"
+PROJECTS_PATH = "/api/projects"
+PROJECTS_UPDATE_PATH = "/api/projects/update"
+PROJECTS_DELETE_PATH = "/api/projects/delete"
+VARIANTS_CREATE_PATH = "/api/variants/create"
+VARIANTS_UPDATE_PATH = "/api/variants/update"
+VARIANTS_DUPLICATE_PATH = "/api/variants/duplicate"
+VARIANTS_DELETE_PATH = "/api/variants/delete"
 PRESET_PLATES = {
     "calibration": ("calibration-holes", "calibration-clearance", "calibration-walls"),
 }
@@ -194,12 +213,19 @@ def stale_sources(directory: Path, root: Path = ROOT) -> list[Path]:
 def _source_stamp(piece: str) -> list:
     """Name, size and mtime of the piece's files, so edited sources do not reuse old results."""
     folders = [ROOT / "projects" / piece, ROOT / "light_cad"]
-    return [
-        (path.parent.name, path.name, path.stat().st_size, path.stat().st_mtime_ns)
-        for folder in folders
-        for path in sorted(folder.iterdir())
-        if path.is_file() and path.suffix in {".py", ".md"}
-    ]
+    variant = read_variant(piece, projects_dir=PROJECTS)
+    if variant is not None:
+        folders.append(ROOT / "projects" / variant["template"])
+    stamp = []
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.iterdir()):
+            if path.is_file() and (
+                path.suffix in {".py", ".md"} or path.name in {"variant.json", "meta.json"}
+            ):
+                stamp.append((path.parent.name, path.name, path.stat().st_size, path.stat().st_mtime_ns))
+    return stamp
 
 
 def run_regeneration(piece: str, params: dict, regen_dir: Path) -> dict:
@@ -784,14 +810,204 @@ def run_empty_trash(trash_dir: Path = TRASH_DIR) -> dict:
     return {**empty_trash(trash_dir), "trash": list_trash(trash_dir)}
 
 
+def _rebuild_catalog_piece(piece: str, site_dir: Path) -> bool:
+    env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
+    try:
+        done = subprocess.run(  # no shell; fixed argument list
+            [
+                sys.executable,
+                "-I",
+                str(BUILD_CATALOG_WORKER),
+                "--out",
+                str(site_dir),
+                "--update-piece",
+                piece,
+                "--no-snapshot",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=REGEN_TIMEOUT,
+            cwd=ROOT,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RequestError(f"rebuilding {piece} took more than {REGEN_TIMEOUT} s", 504) from error
+    if done.returncode != 0:
+        last = (done.stderr.strip().splitlines() or ["no output"])[-1][:200]
+        raise RequestError(f"catalog rebuild failed for {piece} ({last})", 422)
+    return True
+
+
+def run_list_projects(projects_dir: Path = PROJECTS) -> dict:
+    return {"projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_create_project(
+    request: dict, site_dir: Path, projects_dir: Path = PROJECTS
+) -> dict:
+    try:
+        project = create_project(
+            name=request.get("name", ""),
+            description=request.get("description", ""),
+            slug=request.get("slug"),
+            projects_dir=projects_dir,
+        )
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+    _write_manifest(
+        site_dir, lambda m: m.__setitem__("projects", list_projects(projects_dir=projects_dir))
+    )
+    return {"project": project, "projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_update_project(
+    request: dict, site_dir: Path, projects_dir: Path = PROJECTS
+) -> dict:
+    try:
+        project = update_project(
+            request.get("id", ""),
+            name=request.get("name"),
+            description=request.get("description"),
+            projects_dir=projects_dir,
+        )
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+    _write_manifest(
+        site_dir, lambda m: m.__setitem__("projects", list_projects(projects_dir=projects_dir))
+    )
+    return {"project": project, "projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_delete_project(
+    request: dict, site_dir: Path, projects_dir: Path = PROJECTS
+) -> dict:
+    try:
+        delete_project(request.get("id", ""), projects_dir=projects_dir)
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+    _write_manifest(
+        site_dir, lambda m: m.__setitem__("projects", list_projects(projects_dir=projects_dir))
+    )
+    return {"deleted": request.get("id"), "projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_create_variant(
+    request: dict,
+    site_dir: Path,
+    projects_dir: Path = PROJECTS,
+    rebuild_site: bool = True,
+) -> dict:
+    try:
+        variant = create_variant(
+            project=request.get("project", ""),
+            name=request.get("name", ""),
+            template=request.get("template", ""),
+            parameters=request.get("parameters"),
+            locked=request.get("locked", False),
+            notes=request.get("notes", ""),
+            slug=request.get("slug"),
+            projects_dir=projects_dir,
+        )
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+    if rebuild_site:
+        _rebuild_catalog_piece(variant["id"], site_dir)
+    else:
+        _write_manifest(
+            site_dir, lambda m: m.__setitem__("projects", list_projects(projects_dir=projects_dir))
+        )
+    return {"variant": variant, "projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_update_variant(
+    request: dict,
+    site_dir: Path,
+    projects_dir: Path = PROJECTS,
+    rebuild_site: bool = True,
+) -> dict:
+    params_changed = "parameters" in request and request.get("parameters") is not None
+    try:
+        updated = update_variant(
+            request.get("piece", ""),
+            name=request.get("name"),
+            parameters=request.get("parameters"),
+            locked=request.get("locked"),
+            notes=request.get("notes"),
+            projects_dir=projects_dir,
+        )
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+    piece_id = updated["id"]
+    if params_changed and rebuild_site:
+        _rebuild_catalog_piece(piece_id, site_dir)
+    else:
+        def patch_meta(manifest: dict) -> None:
+            for item in manifest.get("pieces", []):
+                if item.get("id") == piece_id:
+                    if updated.get("name"):
+                        item["title"] = updated["name"]
+                    item["locked"] = bool(updated.get("locked", False))
+                    item["notes"] = updated.get("notes", "")
+                    if "parameters" in updated:
+                        item["saved_params"] = dict(updated["parameters"])
+            manifest["projects"] = list_projects(projects_dir=projects_dir)
+
+        _write_manifest(site_dir, patch_meta)
+    return {"variant": updated, "projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_duplicate_variant(
+    request: dict,
+    site_dir: Path,
+    projects_dir: Path = PROJECTS,
+    rebuild_site: bool = True,
+) -> dict:
+    try:
+        variant = duplicate_variant(
+            request.get("piece", ""),
+            target_project=request.get("project"),
+            name=request.get("name"),
+            notes=request.get("notes"),
+            slug=request.get("slug"),
+            projects_dir=projects_dir,
+        )
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+    if rebuild_site:
+        _rebuild_catalog_piece(variant["id"], site_dir)
+    else:
+        _write_manifest(
+            site_dir, lambda m: m.__setitem__("projects", list_projects(projects_dir=projects_dir))
+        )
+    return {"variant": variant, "projects": list_projects(projects_dir=projects_dir)}
+
+
+def run_delete_variant(
+    request: dict, site_dir: Path, projects_dir: Path = PROJECTS
+) -> dict:
+    piece_id = request.get("piece", "")
+    try:
+        delete_variant(piece_id, projects_dir=projects_dir)
+    except ProjectError as error:
+        raise RequestError(str(error), error.status) from error
+
+    def drop(manifest: dict) -> None:
+        manifest["pieces"] = [p for p in manifest.get("pieces", []) if p.get("id") != piece_id]
+        manifest["projects"] = list_projects(projects_dir=projects_dir)
+
+    _write_manifest(site_dir, drop)
+    return {"deleted": piece_id, "projects": list_projects(projects_dir=projects_dir)}
+
+
 def _prune(regen_dir: Path) -> None:
-    """Keep the newest REGEN_KEEP rebuilds."""
+    """Keep the newest REGEN_KEEP rebuilds (supporting both 1- and 2-segment piece IDs)."""
+    if not regen_dir.is_dir():
+        return
     folders = [
-        path
-        for piece in regen_dir.iterdir()
-        if piece.is_dir() and not piece.is_symlink()
-        for path in piece.iterdir()
-        if path.is_dir() and not path.is_symlink()
+        marker.parent
+        for marker in regen_dir.rglob("result.json")
+        if marker.is_file() and not marker.is_symlink()
     ]
     folders.sort(key=lambda path: path.stat().st_mtime, reverse=True)
     for old in folders[REGEN_KEEP:]:
@@ -939,7 +1155,7 @@ class CatalogHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
-        if parsed.path not in (VERSIONS_PATH, TRASH_PATH):
+        if parsed.path not in (VERSIONS_PATH, TRASH_PATH, PROJECTS_PATH):
             return super().do_GET()
         if self.headers.get("Host", "") not in self._own_hosts():
             return self._reply_json(403, {"error": "host not allowed"})
@@ -947,6 +1163,8 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             return self._reply_json(403, {"error": "cross-site request"})
         if parsed.path == TRASH_PATH:
             return self._reply_json(200, self.server.list_trash())
+        if parsed.path == PROJECTS_PATH:
+            return self._reply_json(200, self.server.list_projects())
         query = parse_qs(parsed.query)
         piece_values = query.get("piece") or []
         if len(piece_values) != 1 or not piece_values[0]:
@@ -1207,7 +1425,62 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _project_or_variant_route(self) -> None:
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        if not isinstance(request, dict):
+            return self._reply_json(400, {"error": "body must be a JSON object"})
+        allowed_keys = {
+            PROJECTS_PATH: {"name", "description", "slug"},
+            PROJECTS_UPDATE_PATH: {"id", "name", "description"},
+            PROJECTS_DELETE_PATH: {"id"},
+            VARIANTS_CREATE_PATH: {"project", "name", "template", "parameters", "locked", "notes", "slug"},
+            VARIANTS_UPDATE_PATH: {"piece", "name", "parameters", "locked", "notes"},
+            VARIANTS_DUPLICATE_PATH: {"piece", "project", "name", "notes", "slug"},
+            VARIANTS_DELETE_PATH: {"piece"},
+        }[self.path]
+        extra = set(request) - allowed_keys
+        if extra:
+            return self._reply_json(400, {"error": f"unknown keys: {', '.join(sorted(extra))}"})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        site_dir = Path(self.directory)
+        try:
+            if self.path == PROJECTS_PATH:
+                result = self.server.create_project(request, site_dir)
+            elif self.path == PROJECTS_UPDATE_PATH:
+                result = self.server.update_project(request, site_dir)
+            elif self.path == PROJECTS_DELETE_PATH:
+                result = self.server.delete_project(request, site_dir)
+            elif self.path == VARIANTS_CREATE_PATH:
+                result = self.server.create_variant(request, site_dir)
+            elif self.path == VARIANTS_UPDATE_PATH:
+                result = self.server.update_variant(request, site_dir)
+            elif self.path == VARIANTS_DUPLICATE_PATH:
+                result = self.server.duplicate_variant(request, site_dir)
+            else:
+                result = self.server.delete_variant(request, site_dir)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def do_POST(self):
+        if self.path in (
+            PROJECTS_PATH,
+            PROJECTS_UPDATE_PATH,
+            PROJECTS_DELETE_PATH,
+            VARIANTS_CREATE_PATH,
+            VARIANTS_UPDATE_PATH,
+            VARIANTS_DUPLICATE_PATH,
+            VARIANTS_DELETE_PATH,
+        ):
+            return self._project_or_variant_route()
         if self.path == FEATHER_STL_PATH:
             return self._feather_stl_route()
         if self.path in (VALIDATION_PATH, VALIDATION_VALIDATE_PATH):
@@ -1278,6 +1551,14 @@ def make_server(
     empty_trash=run_empty_trash,
     validation=run_validation,
     feather_stl=run_feather_stl,
+    list_projects_fn=run_list_projects,
+    create_project_fn=run_create_project,
+    update_project_fn=run_update_project,
+    delete_project_fn=run_delete_project,
+    create_variant_fn=run_create_variant,
+    update_variant_fn=run_update_variant,
+    duplicate_variant_fn=run_duplicate_variant,
+    delete_variant_fn=run_delete_variant,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -1315,6 +1596,14 @@ def make_server(
     server.empty_trash = empty_trash
     server.validation = validation
     server.feather_stl = feather_stl
+    server.list_projects = list_projects_fn
+    server.create_project = create_project_fn
+    server.update_project = update_project_fn
+    server.delete_project = delete_project_fn
+    server.create_variant = create_variant_fn
+    server.update_variant = update_variant_fn
+    server.duplicate_variant = duplicate_variant_fn
+    server.delete_variant = delete_variant_fn
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

@@ -29,6 +29,7 @@ from pathlib import Path
 
 import light_cad
 from light_cad.parts import ROOT, Param, discover_params, validate_request
+from light_cad.projects import read_variant
 from light_cad.versions import collect_piece_files, model_fingerprint
 
 # Versioned so the canonicalisation can evolve without silently reusing keys:
@@ -51,11 +52,15 @@ def build_identity(
     """
     piece, applied = validate_request(piece, params or {}, projects_dir=projects_dir)
     declared = discover_params(piece, projects_dir=projects_dir)
+    root = Path(projects_dir) if projects_dir is not None else ROOT / "projects"
+    variant = read_variant(piece, projects_dir=root)
+    saved = variant["parameters"] if variant is not None else {}
     resolved = {
-        param.name: _canonical_value(param, applied.get(param.name, param.default))
+        param.name: _canonical_value(
+            param, applied.get(param.name, saved.get(param.name, param.default))
+        )
         for param in declared
     }
-    root = Path(projects_dir) if projects_dir is not None else ROOT / "projects"
     files, script = collect_piece_files(piece, projects_dir=root)
     identity = {
         "schema": SCHEMA,
@@ -64,7 +69,9 @@ def build_identity(
         "core_version": light_cad.__version__,
         "source_hash": model_fingerprint(files),
         "script": script,
-        "files": sorted(name for name in files if name.endswith(".py") or name == "print.json"),
+        "files": sorted(
+            name for name in files if name.endswith(".py") or name in ("print.json", "variant.json")
+        ),
     }
     identity["fingerprint"] = _fingerprint(identity, declared)
     return identity

@@ -40,6 +40,18 @@ _LAZY = {
     "validation_status": "validation",
     "validate_piece": "validation",
     "ValidationRefused": "validation",
+    "ProjectError": "projects",
+    "list_projects": "projects",
+    "get_project": "projects",
+    "create_project": "projects",
+    "update_project": "projects",
+    "delete_project": "projects",
+    "create_variant": "projects",
+    "update_variant": "projects",
+    "duplicate_variant": "projects",
+    "delete_variant": "projects",
+    "read_variant": "projects",
+    "read_piece_meta": "projects",
 }
 
 __all__ = ["__version__", *_LAZY]

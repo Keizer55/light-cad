@@ -14,6 +14,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from light_cad.projects import ProjectError, is_variant_dir, read_variant, validate_piece_id
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS_DIR = ROOT / "artifacts" / "versions"
 DEFAULT_KEEP = 10
@@ -21,18 +23,15 @@ MAX_NOTE_LEN = 240
 VALID_SOURCES = ("manual", "export", "slice", "catalog", "pre-restore", "validated")
 VERSION_ID_RE = re.compile(r"^v\d{4}-\d{8}-\d{6}(?:-[0-9a-f]{4})?$")
 PIECE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-EXTRA_FILES = ("print.json", "README.md")
+EXTRA_FILES = ("print.json", "README.md", "variant.json")
 
 
 def _validate_piece_name(piece: object) -> str:
-    """Validate that `piece` is a safe single-segment part folder name."""
-    if not isinstance(piece, str) or not piece:
-        raise ValueError("piece must be a non-empty string")
-    if piece.startswith(("_", ".")) or "/" in piece or "\\" in piece:
-        raise ValueError(f"invalid piece name: {piece!r}")
-    if not PIECE_NAME_RE.fullmatch(piece):
-        raise ValueError(f"invalid piece name: {piece!r}")
-    return piece
+    """Validate a 1-segment standalone ID (`slug`) or 2-segment project ID (`project/part`)."""
+    try:
+        return validate_piece_id(piece)
+    except ProjectError as error:
+        raise ValueError(str(error)) from error
 
 
 def _validate_version_id(version_id: object) -> str:
@@ -44,8 +43,9 @@ def _validate_version_id(version_id: object) -> str:
 
 def _safe_piece_versions_dir(versions_dir: Path, piece: str) -> Path:
     piece = _validate_piece_name(piece)
+    storage_name = piece.replace("/", "__")
     base = versions_dir.resolve()
-    target = (base / piece).resolve()
+    target = (base / storage_name).resolve()
     if target.parent != base:
         raise ValueError(f"unsafe piece path: {piece!r}")
     return target
@@ -79,21 +79,26 @@ def _is_snapshot_filename(name: str) -> bool:
 
 
 def _is_model_filename(name: str) -> bool:
-    return name.endswith(".py") or name == "print.json"
+    return name.endswith(".py") or name in ("print.json", "variant.json")
 
 
 def collect_piece_files(
     piece: str, projects_dir: Path = ROOT / "projects"
 ) -> tuple[dict[str, bytes], str]:
-    """Collect snapshot files (`*.py`, `print.json`, `README.md`) and main build script name."""
+    """Collect snapshot files (`*.py`, `print.json`, `README.md`, `variant.json`) and build script."""
     piece = _validate_piece_name(piece)
     folder = projects_dir / piece
     if not folder.is_dir() or folder.is_symlink():
         raise FileNotFoundError(f"piece folder not found: {piece}")
 
+    variant = read_variant(piece, projects_dir=projects_dir)
+    script_folder = (projects_dir / variant["template"]) if variant is not None else folder
+    if not script_folder.is_dir() or script_folder.is_symlink():
+        raise FileNotFoundError(f"template folder not found for {piece}: {script_folder.name}")
+
     files: dict[str, bytes] = {}
     build_scripts: list[str] = []
-    for path in sorted(folder.iterdir(), key=lambda p: p.name):
+    for path in sorted(script_folder.iterdir(), key=lambda p: p.name):
         if path.is_symlink() or not path.is_file():
             continue
         if path.suffix == ".py":
@@ -107,6 +112,10 @@ def collect_piece_files(
         path = folder / extra
         if path.is_file() and not path.is_symlink():
             files[extra] = path.read_bytes()
+        elif variant is not None and extra in ("print.json", "README.md"):
+            fallback = script_folder / extra
+            if fallback.is_file() and not fallback.is_symlink():
+                files[extra] = fallback.read_bytes()
 
     if len(build_scripts) != 1:
         found = ", ".join(build_scripts) or "none"
@@ -115,12 +124,26 @@ def collect_piece_files(
 
 
 def model_fingerprint(files: dict[str, bytes]) -> str:
-    """SHA-256 hex digest over model-defining files (`*.py` and `print.json`, not `README.md`)."""
+    """SHA-256 hex digest over model-defining files (`*.py`, `print.json`, `variant.json`).
+
+    For `variant.json`, only `template` and `parameters` are hashed canonically so updating
+    `name`, `notes`, or toggling `locked` does not invalidate the geometry hash.
+    """
     hasher = hashlib.sha256()
     for name in sorted(files):
         if not _is_model_filename(name):
             continue
         data = files[name]
+        if name == "variant.json":
+            try:
+                parsed = json.loads(data.decode("utf-8"))
+                canonical = {
+                    "template": parsed.get("template"),
+                    "parameters": parsed.get("parameters", {}),
+                }
+                data = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            except (UnicodeDecodeError, ValueError, AttributeError):
+                pass
         name_bytes = name.encode("utf-8")
         hasher.update(len(name_bytes).to_bytes(4, "big"))
         hasher.update(name_bytes)
@@ -149,6 +172,22 @@ def extract_params(source_bytes: bytes) -> tuple[dict[str, float | int], dict[st
         return {}, {}
     params = {param.name: param.default for param in found}
     units = {param.name: param.unit for param in found if param.unit}
+    return params, units
+
+
+def _extract_effective_params(
+    files: dict[str, bytes], script_name: str
+) -> tuple[dict[str, object], dict[str, str]]:
+    """Extract template script params and overlay `variant.json` parameters when present."""
+    params, units = extract_params(files[script_name])
+    raw_variant = files.get("variant.json")
+    if raw_variant:
+        try:
+            parsed = json.loads(raw_variant.decode("utf-8"))
+            if isinstance(parsed, dict) and isinstance(parsed.get("parameters"), dict):
+                params.update(parsed["parameters"])
+        except (UnicodeDecodeError, ValueError, TypeError):
+            pass
     return params, units
 
 
@@ -375,7 +414,7 @@ def record_snapshot(
 
     files, script_name = collect_piece_files(piece, projects_dir=projects_dir)
     model_hash = model_fingerprint(files)
-    params, param_units = extract_params(files[script_name])
+    params, param_units = _extract_effective_params(files, script_name)
 
     existing = list_versions(piece, versions_dir=versions_dir, projects_dir=None)
     if existing and existing[0].get("model_hash") == model_hash and not force:
@@ -471,7 +510,7 @@ def diff_versions(
 
     if version_b is None:
         files_b, script_b = collect_piece_files(piece, projects_dir=projects_dir)
-        params_b, units_b = extract_params(files_b[script_b])
+        params_b, units_b = _extract_effective_params(files_b, script_b)
         to_label = "current"
     else:
         dir_b = _safe_version_dir(versions_dir, piece, version_b)
@@ -534,13 +573,23 @@ def restore_version(
     if not target_dir.is_dir() or target_dir.is_symlink():
         raise FileNotFoundError(f"piece folder not found: {piece}")
 
-    to_restore = {
-        name: data
-        for name, data in files.items()
-        if _is_model_filename(name) or (include_readme and name == "README.md")
-    }
-    if not any(name.endswith(".py") for name in to_restore):
-        raise ValueError(f"snapshot {version_id} contains no Python scripts")
+    is_variant = is_variant_dir(target_dir)
+    if is_variant:
+        to_restore = {
+            name: data
+            for name, data in files.items()
+            if name in ("variant.json", "print.json") or (include_readme and name == "README.md")
+        }
+        if "variant.json" not in to_restore:
+            raise ValueError(f"snapshot {version_id} contains no variant.json")
+    else:
+        to_restore = {
+            name: data
+            for name, data in files.items()
+            if _is_model_filename(name) or (include_readme and name == "README.md")
+        }
+        if not any(name.endswith(".py") for name in to_restore):
+            raise ValueError(f"snapshot {version_id} contains no Python scripts")
 
     backup_id: str | None = None
     if backup:
@@ -553,11 +602,12 @@ def restore_version(
         )
         backup_id = backup_meta["id"]
 
-    for existing in sorted(target_dir.iterdir(), key=lambda p: p.name):
-        if existing.is_symlink() or not existing.is_file():
-            continue
-        if _is_model_filename(existing.name) and existing.name not in to_restore:
-            existing.unlink()
+    if not is_variant:
+        for existing in sorted(target_dir.iterdir(), key=lambda p: p.name):
+            if existing.is_symlink() or not existing.is_file():
+                continue
+            if _is_model_filename(existing.name) and existing.name not in to_restore:
+                existing.unlink()
 
     for name, data in sorted(to_restore.items()):
         _atomic_write_bytes(target_dir / name, data)
@@ -595,7 +645,7 @@ def load_version_module(
     if script_path.parent != files_dir or script_path.is_symlink() or not script_path.is_file():
         raise FileNotFoundError(f"snapshot script missing: {script_path}")
 
-    mod_name = f"lc_ver_{piece}_{version_id}_{script_path.stem}".replace("-", "_")
+    mod_name = f"lc_ver_{piece}_{version_id}_{script_path.stem}".replace("/", "_").replace("-", "_")
     spec = importlib.util.spec_from_file_location(mod_name, script_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"could not load module spec from {script_path}")

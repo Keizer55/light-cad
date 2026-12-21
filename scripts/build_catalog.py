@@ -42,6 +42,7 @@ from light_cad.parts import (
 )
 from light_cad.plate import BED_X, BED_Y, BED_Z, print_shapes
 from light_cad.printfacts import block_facts
+from light_cad.projects import list_projects, read_piece_meta, read_variant
 from light_cad.validation import validation_state
 from light_cad.versions import VERSIONS_DIR, list_versions, record_snapshot
 from scripts.render import (
@@ -139,8 +140,12 @@ def print_panel(piece: str, module, readme_text: str, piece_dir: Path = PROJECTS
         }
     except Exception as error:  # a facts failure must not stop the catalog
         facts = {"error": f"{type(error).__name__}: {error}"[:300]}
+    variant = read_variant(piece, projects_dir=piece_dir)
+    settings_path = piece_dir / piece / "print.json"
+    if not settings_path.is_file() and variant is not None:
+        settings_path = piece_dir / variant["template"] / "print.json"
     try:
-        settings = load_overrides(piece_dir / piece / "print.json")
+        settings = load_overrides(settings_path)
     except ValueError as error:
         settings = {"error": str(error)[:300]}
     return {
@@ -156,11 +161,17 @@ def build_piece(
     out: Path,
     versions_dir: Path | None = None,
     snapshot: bool = True,
+    projects_dir: Path = PROJECTS_DIR,
 ) -> dict:
     """GLB por bloque, renders y README de una pieza; devuelve su entrada del manifiesto."""
-    module = cache_builders(load_module(piece))
+    module = cache_builders(load_module(piece, projects_dir=projects_dir))
     if not hasattr(module, "build"):
         raise SystemExit(f"{piece} no define build()")
+
+    piece_meta = read_piece_meta(piece, projects_dir=projects_dir)
+    variant = read_variant(piece, projects_dir=projects_dir)
+    leaf = piece.split("/")[-1]
+    project = piece.split("/")[0] if "/" in piece else None
 
     blocks, colors, alphas = part_blocks(module)
     shape = module.build()
@@ -178,15 +189,20 @@ def build_piece(
             }
         )
 
-    piece_dir = PROJECTS_DIR / piece
+    piece_dir = projects_dir / piece
     readme = piece_dir / "README.md"
+    if not readme.is_file() and variant is not None:
+        fallback_readme = projects_dir / variant["template"] / "README.md"
+        if fallback_readme.is_file():
+            readme = fallback_readme
     meta = _readme_meta(readme)
     readme_out = out / "parts" / piece / "README.md"
     if readme.is_file():
         _copy_readme(readme, readme_out)
 
     readme_text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
-    dimensions = spec.dimensions(piece, module, shape)
+    spec_root = projects_dir.parent if projects_dir.name == "projects" else ROOT
+    dimensions = spec.dimensions(piece, module, shape, root=spec_root)
     if dimensions["error"]:
         print(f"Aviso: {piece}: {dimensions['error']}")
 
@@ -196,7 +212,7 @@ def build_piece(
         for path in render(shape, assets, projections=projections)
     ]
     spec_dims = dimensions_from_rows(dimensions["rows"])
-    title = meta["title"] or piece
+    title = piece_meta["name"] or meta["title"] or leaf
     subtitle = f"{len(blocks)} piezas: {', '.join(blocks)}" if len(blocks) > 1 else ""
     renders_dimensioned = [
         path.relative_to(out).as_posix()
@@ -247,7 +263,7 @@ def build_piece(
             "path": path.relative_to(out).as_posix(),
             "bytes": path.stat().st_size,
         }
-        for path in sorted(export_to(shape, out / "exports" / piece, piece))
+        for path in sorted(export_to(shape, out / "exports" / piece, leaf))
     ]
 
     # Las mismas imágenes que _copy_readme copia (dentro de la carpeta de la pieza),
@@ -271,7 +287,7 @@ def build_piece(
         # Cheap state for the grid badge: fingerprint vs last validated, no build.
         try:
             validation = validation_state(
-                piece, projects_dir=PROJECTS_DIR, versions_dir=versions_dir
+                piece, projects_dir=projects_dir, versions_dir=versions_dir
             )["state"]
         except Exception:  # a badge must never break the catalog build
             validation = None
@@ -279,18 +295,24 @@ def build_piece(
             record_snapshot(
                 piece,
                 source="catalog",
-                projects_dir=PROJECTS_DIR,
+                projects_dir=projects_dir,
                 versions_dir=versions_dir,
             )
         versions_count = len(
-            list_versions(piece, versions_dir=versions_dir, projects_dir=PROJECTS_DIR)
+            list_versions(piece, versions_dir=versions_dir, projects_dir=projects_dir)
         )
 
     return {
         "id": piece,
-        "title": meta["title"] or piece,
+        "title": title,
         "description": meta["description"],
         "status": meta["status"],
+        "project": project,
+        "template": piece_meta["template"],
+        "locked": bool(piece_meta["locked"]),
+        "notes": piece_meta["notes"],
+        "saved_params": piece_meta["parameters"],
+        "is_variant": bool(piece_meta["is_variant"]),
         "script": Path(module.__file__).name,
         "versions_count": versions_count,
         "validation": validation,
@@ -310,11 +332,11 @@ def build_piece(
                 "bounds_declared": param.bounds_declared,
                 "schema_declared": param.schema_declared,
             }
-            for param in discover_params(piece)
+            for param in discover_params(piece, projects_dir=projects_dir)
         ],
         "dimensions": dimensions,
         "prints": spec.print_log(readme_text),
-        "print": print_panel(piece, module, readme_text),
+        "print": print_panel(piece, module, readme_text, piece_dir=projects_dir),
         "blocks": block_entries,
         "renders": renders,
         "renders_dimensioned": renders_dimensioned,
@@ -391,15 +413,19 @@ def rebuild_piece_in_site(
     out: Path,
     versions_dir: Path | None = None,
     snapshot: bool = False,
+    projects_dir: Path = PROJECTS_DIR,
 ) -> dict:
     """Rebuild one piece in an existing site `out` and update its entry in manifest.json."""
-    entry = build_piece(piece, out, versions_dir=versions_dir, snapshot=snapshot)
+    entry = build_piece(
+        piece, out, versions_dir=versions_dir, snapshot=snapshot, projects_dir=projects_dir
+    )
     manifest_path = out / "manifest.json"
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     else:
         manifest = {
             "generated": date.today().isoformat(),
+            "projects": [],
             "pieces": [],
             "illustrations": [],
             "docs": [],
@@ -408,6 +434,7 @@ def rebuild_piece_in_site(
     pieces.append(entry)
     pieces.sort(key=lambda item: item.get("id", ""))
     manifest["pieces"] = pieces
+    manifest["projects"] = list_projects(projects_dir=projects_dir)
     manifest["generated"] = date.today().isoformat()
     tmp_path = manifest_path.with_name("manifest.json.tmp")
     tmp_path.write_text(
@@ -423,6 +450,7 @@ def build_catalog(
     workers: int | None = None,
     versions_dir: Path | None = None,
     snapshot: bool = True,
+    projects_dir: Path = PROJECTS_DIR,
 ) -> dict:
     """Construye el catálogo completo en `out` y devuelve su manifiesto."""
     if not WEB_SRC.is_dir():
@@ -430,7 +458,7 @@ def build_catalog(
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(WEB_SRC, out, dirs_exist_ok=True)
 
-    wanted = [piece] if piece else piece_ids()
+    wanted = [piece] if piece else piece_ids(projects_dir=projects_dir)
     max_workers = (
         workers if workers is not None else min(len(wanted), os.cpu_count() or 1, 6)
     )
@@ -441,13 +469,13 @@ def build_catalog(
 
         with ProcessPoolExecutor(max_workers=max_workers) as pool:
             futures = [
-                pool.submit(worker_build_piece, name, out, versions_dir, snapshot)
+                pool.submit(worker_build_piece, name, out, versions_dir, snapshot, projects_dir)
                 for name in wanted
             ]
             entries = [future.result() for future in futures]
     else:
         entries = [
-            build_piece(name, out, versions_dir=versions_dir, snapshot=snapshot)
+            build_piece(name, out, versions_dir=versions_dir, snapshot=snapshot, projects_dir=projects_dir)
             for name in wanted
         ]
     anatomy = build_anatomy(out)
@@ -455,6 +483,7 @@ def build_catalog(
 
     manifest = {
         "generated": date.today().isoformat(),
+        "projects": list_projects(projects_dir=projects_dir),
         "pieces": entries,
         "illustrations": anatomy,
         "docs": docs,
