@@ -1,6 +1,6 @@
 ---
 name: light-cad
-description: Design small FDM 3D-printable parts with light-cad, hosted or local. Use when a user wants a part designed, specified, modelled, adjusted, exported, checked (STL or STEP from any tool), printed or diagnosed, through the light-cad MCP server (lightcad.dicetamer.com), in a light-cad core clone, or with neither by writing the specification. Covers critical measures, drafts, catalogue templates, parameters, FDM fits and printability.
+description: Design small FDM 3D-printable parts with light-cad, hosted or local. Use when a user wants a part designed, specified, modelled, adjusted, exported, checked (STL or STEP from any tool), printed or diagnosed, through the light-cad MCP server (lightcad.eu), in a light-cad core clone, or with neither by writing the specification. Covers critical measures, drafts, catalogue templates, parameters, FDM fits and printability.
 license: MIT
 ---
 

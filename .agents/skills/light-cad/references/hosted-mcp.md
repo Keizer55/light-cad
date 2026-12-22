@@ -11,7 +11,7 @@
 
 ## Connect
 
-- Endpoint: `https://lightcad.dicetamer.com/mcp/` (keep the trailing slash), Streamable HTTP.
+- Endpoint: `https://lightcad.eu/mcp/` (keep the trailing slash), Streamable HTTP.
 - Access is by invitation; each account sees only its own data plus the shared catalogue.
 - **OAuth**, for clients that support it: add the URL, sign in and approve in the browser. No key.
 - **Personal key**: the user creates it on the web under "My account", it is shown once and
@@ -20,7 +20,7 @@
   never goes into a repository, a draft, a link or a log. Example shape (field names vary):
 
 ```json
-{"mcpServers": {"light-cad": {"type": "http", "url": "https://lightcad.dicetamer.com/mcp/",
+{"mcpServers": {"light-cad": {"type": "http", "url": "https://lightcad.eu/mcp/",
   "headers": {"Authorization": "Bearer YOUR_KEY"}}}}
 ```
 

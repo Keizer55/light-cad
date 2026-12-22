@@ -7,6 +7,8 @@
 > Small 3D-printable parts designed as code (Python + build123d), and a test bench to measure how
 > far an LLM can design them instead of drawing them by hand in Fusion 360.
 
+**Hosted app**: [lightcad.eu](https://lightcad.eu) (invite-only, Google sign-in).
+
 **Status**: phase 2 optional (partial calibration done), ready for phase 3. The up-to-date status lives in
 [docs/status.md](docs/status.md) and the phased plan in [docs/roadmap.md](docs/roadmap.md).
 
