@@ -1426,6 +1426,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   if (query) params.fill(query);
   const downloads = buildDownloads(piece);
   const versions = buildVersionsPanel(piece);
+  const feather = buildFeatherPanel(piece, params);
 
   const modelPane = el(
     "div",
@@ -1439,7 +1440,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
         viewerPanel,
         params.node,
         buildValidationPanel(piece, params).node,
-        buildFeatherPanel(piece, params).node,
+        feather.node,
         versions.node
       ),
       el(
@@ -1681,6 +1682,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
       canvas,
     });
     dimensions.bind(viewer, canvas);
+    feather.bind(viewer, canvas);
     const blockRow = buildBlockControls(viewer, canvas, piece.blocks);
     blockControls.replaceWith(buildViewControls(viewer, canvas), blockRow);
     canvas.addEventListener("blocks-loading", () => {
@@ -2065,8 +2067,9 @@ function buildSlice(piece, params) {
 }
 
 /**
- * Optional Strength panel embedding external FEAther lazily on first open.
- * Never loaded automatically; excluded from validation checklists.
+ * Optional Strength panel handing an STL to the external FEAther. It is only
+ * contacted when the user follows the link or presses "Show it here";
+ * excluded from validation checklists.
  */
 function buildFeatherPanel(piece, params) {
   const FEATHER_URL = "https://sphamba.github.io/feather/";
@@ -2078,7 +2081,35 @@ function buildFeatherPanel(piece, params) {
     { class: "btn primary", type: "button" },
     "Download STL for FEAther"
   );
+  const showBtn = el("button", { class: "btn", type: "button" }, "Show it here");
   let frameLoaded = false;
+
+  // Blocks are printed separately, so the merged assembly is never offered.
+  const blockSelect =
+    piece.blocks.length > 1
+      ? el(
+          "select",
+          {},
+          el("option", { value: "" }, "Choose a block…"),
+          piece.blocks.map((block) => el("option", { value: block.name }, block.name))
+        )
+      : null;
+  let blockPicked = false;
+  blockSelect?.addEventListener("change", () => {
+    blockPicked = blockSelect.value !== "";
+  });
+
+  // Follows the block isolated in the viewer until the user picks one here.
+  function bind(viewer, canvas) {
+    if (!blockSelect) return;
+    const follow = () => {
+      if (blockPicked) return;
+      const name = viewer.getIsolated();
+      blockSelect.value = piece.blocks.some((block) => block.name === name) ? name : "";
+    };
+    canvas.addEventListener("isolation-changed", follow);
+    follow();
+  }
 
   function refreshSummary() {
     const values = params.values();
@@ -2098,14 +2129,23 @@ function buildFeatherPanel(piece, params) {
       status.className = "params-status error";
       return;
     }
+    const request = { piece: piece.id, params: values };
+    if (blockSelect) {
+      if (!blockSelect.value) {
+        status.textContent = "Choose a block to study first.";
+        status.className = "params-status error";
+        return;
+      }
+      request.block = blockSelect.value;
+    }
     downloadBtn.disabled = true;
     status.className = "params-status muted";
-    status.textContent = "Generating STL…";
+    status.textContent = "Generating STL… this can take up to a minute.";
     try {
       const response = await fetch("/api/feather/stl", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ piece: piece.id, params: values }),
+        body: JSON.stringify(request),
       });
       if (!response.ok) {
         let message = `${response.status}: requires launching the catalog with scripts/serve_catalog.py`;
@@ -2130,7 +2170,7 @@ function buildFeatherPanel(piece, params) {
       status.textContent =
         `STL downloaded: ${filename}` +
         (fingerprint ? ` (fingerprint ${fingerprint.slice(0, 12)}…)` : "") +
-        ". Drag it into FEAther.";
+        ". Open FEAther and drop the file there.";
     } catch (error) {
       status.className = "params-status error";
       status.textContent = error.message;
@@ -2147,29 +2187,42 @@ function buildFeatherPanel(piece, params) {
       "p",
       { class: "muted small" },
       "Client-side strength estimate via external FEAther. " +
-        "Loads only when expanded and is not required to validate or print."
+        "It is not required to validate or print."
     ),
     summary,
+    blockSelect
+      ? el(
+          "p",
+          { class: "muted small" },
+          "Blocks are printed separately and studied one at a time."
+        )
+      : null,
     el(
       "ol",
       { class: "feather-steps muted small" },
-      el("li", {}, "Download the STL for this build and drop it into FEAther."),
-      el("li", {}, "Choose material, print orientation, walls, and infill."),
-      el("li", {}, "Set supports and loads, run the study, and inspect the safety factor.")
+      el("li", {}, "Download the STL, open FEAther and drop the file there. Units are mm."),
+      el("li", {}, "Choose material, print orientation, walls and infill."),
+      el("li", {}, "Set supports and loads."),
+      el("li", {}, "Run the study and read the safety factor.")
     ),
-    el("div", { class: "versions-save" }, downloadBtn),
+    blockSelect ? el("label", { class: "feather-block" }, "Block to study", blockSelect) : null,
+    el(
+      "div",
+      { class: "versions-save" },
+      downloadBtn,
+      el(
+        "a",
+        { class: "btn primary", href: FEATHER_URL, target: "_blank", rel: "noopener noreferrer" },
+        "Open FEAther in a new tab"
+      ),
+      showBtn
+    ),
     status,
     frameBox,
     el(
       "p",
       { class: "muted small" },
-      "If the embed fails to load (offline or blocked), ",
-      el(
-        "a",
-        { href: FEATHER_URL, target: "_blank", rel: "noopener noreferrer" },
-        "open FEAther in a new tab"
-      ),
-      ". Results are indicative only, not certified: FDM parts are anisotropic (weaker between layers). ",
+      "Results are estimates, not certified: FDM parts are anisotropic and layers are the weak direction. ",
       el(
         "a",
         {
@@ -2184,22 +2237,23 @@ function buildFeatherPanel(piece, params) {
   );
 
   node.addEventListener("toggle", () => {
-    if (!node.open) return;
-    refreshSummary();
-    if (!frameLoaded) {
-      frameLoaded = true;
-      frameBox.append(
-        el("iframe", {
-          class: "feather-frame",
-          src: FEATHER_URL,
-          title: "FEAther browser finite-element analysis",
-          loading: "lazy",
-          referrerpolicy: "no-referrer",
-        })
-      );
-    }
+    if (node.open) refreshSummary();
   });
-  return { node };
+  showBtn.addEventListener("click", () => {
+    if (frameLoaded) return;
+    frameLoaded = true;
+    showBtn.hidden = true;
+    frameBox.append(
+      el("iframe", {
+        class: "feather-frame",
+        src: FEATHER_URL,
+        title: "FEAther browser finite-element analysis",
+        loading: "lazy",
+        referrerpolicy: "no-referrer",
+      })
+    );
+  });
+  return { node, bind };
 }
 
 function buildValidationPanel(piece, params) {

@@ -87,6 +87,15 @@ attached to a draft is not a part and cannot be exported as one.
 `include_base64=false` when you only need the links: it returns `download_url` and `viewer_url`.
 The user must be signed in as the owner; the link exports the parameters saved when it is opened,
 not a snapshot. Never add credentials to a link. State material and orientation assumptions.
+`block` exports one block of an assembly; without it, `stl` and `step` merge them all.
+
+## Strength
+
+`prepare_strength_study` prepares a study of one block for FEAther, an external finite element app.
+**It calculates nothing**: never report a stress or a safety factor from it. If it answers
+`choose_block`, ask which one. Ask the user every item in `questions`, assume none, then give them
+the STL link, the FEAther link and the steps. They run the study and read the result, which is an
+uncertified estimate; a part that can hurt someone needs a physical test with margin.
 
 ## When a write fails or times out
 

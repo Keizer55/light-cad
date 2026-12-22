@@ -204,8 +204,9 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     a new tab. Results are estimates (FDM anisotropy caveat in the panel). Follow-ups, only
     if earned by use: generate a `.fea` study file (published spec) preconfigured from
     `print.json`, and record the safety factor against the fingerprint. Covered by
-    `tests/test_feather_tab.py`; the panel itself has not been visually checked in a
-    browser yet.
+    `tests/test_feather_tab.py`. Checked in a browser on 2026-12-22 (T13): it now exports
+    one block of an assembly, and FEAther opens in a new tab. Still to do: load that STL into
+    FEAther and run a study.
 
 ## Parked
 

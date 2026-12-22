@@ -150,6 +150,7 @@ def export_part(
     angular_tolerance: float | None = None,
     unit: str = "mm",
     timestamp: str | datetime | None = None,
+    block: str | None = None,
 ) -> dict:
     """Export a part to bytes in one format, with the metadata to serve it.
 
@@ -162,6 +163,10 @@ def export_part(
     names). Nothing is written to the caller's filesystem: exporters that
     need a path get a temporary directory that is removed afterwards, also
     on error.
+
+    `block` names one block to export on its own, where it sits in the
+    assembly (`blocks` then lists only it); an unknown name raises
+    `RequestError`. The build identity stays that of the whole piece.
 
     Options are validated per format and never silently ignored — an option
     that does not apply raises `RequestError`, as do an unknown format, unit
@@ -193,6 +198,10 @@ def export_part(
         timestamp=timestamp,
     )
     piece, applied, blocks = _resolve_blocks(target, params, projects_dir)
+    if block is not None:
+        if not isinstance(block, str) or block not in blocks:
+            raise RequestError(f"unknown block {block!r}: use one of {', '.join(blocks)}")
+        blocks = {block: blocks[block]}
     shape = _compound(blocks)
     data = _export_bytes(shape, fmt, options)
     identity = (

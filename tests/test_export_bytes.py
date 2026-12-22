@@ -163,3 +163,43 @@ def test_bad_targets():
         export_bytes(Box(10, 10, 5), "stl", {"LENGTH": 30})
     with pytest.raises(TypeError, match="not a shape"):
         export_bytes({"alpha": "nope"}, "stl")
+
+
+ASSEMBLY = """
+from build123d import Box, Pos
+
+
+def assembly():
+    return {"base": Box(10, 10, 5), "top": Pos(0, 0, 20) * Box(4, 4, 4)}
+
+
+def build():
+    return assembly()["base"] + assembly()["top"]
+"""
+
+
+@pytest.fixture
+def assembly_dir(tmp_path):
+    folder = tmp_path / "my_parts"
+    (folder / "zz-blocks-probe").mkdir(parents=True)
+    (folder / "zz-blocks-probe" / "probe.py").write_text(ASSEMBLY, encoding="utf-8")
+    return folder
+
+
+def test_one_block_of_a_piece(assembly_dir):
+    def export(**kwargs):
+        return export_part("zz-blocks-probe", "stl", projects_dir=assembly_dir, **kwargs)
+
+    whole, top = export(), export(block="top")
+    assert whole["blocks"] == ["base", "top"] and top["blocks"] == ["top"]
+    assert top["size_bytes"] < whole["size_bytes"]
+    # That shape alone, where it sits in the assembly (not moved to the origin).
+    assert top["data"] == export_bytes(Pos(0, 0, 20) * Box(4, 4, 4), "stl")
+    assert top["identity"] == whole["identity"]
+    assert export(block=None)["data"] == whole["data"]
+
+
+@pytest.mark.parametrize("block", ["nope", "", ["top"], 1])
+def test_unknown_block_lists_the_valid_names(assembly_dir, block):
+    with pytest.raises(RequestError, match="unknown block .* use one of base, top"):
+        export_part("zz-blocks-probe", "stl", projects_dir=assembly_dir, block=block)

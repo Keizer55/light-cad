@@ -39,7 +39,8 @@ cada fichero lo genera el servidor, y nunca sobrescribe una carpeta existente.
 
 `POST /api/feather/stl` (decisión 2026-12-19) devuelve el STL de la pieza con los
 parámetros editados para el panel opcional «Resistencia» (FEAther externo, embebido sin
-modificar); solo se ejecuta si el usuario pide la descarga, con las mismas comprobaciones
+modificar; con `block` opcional, un solo bloque); solo se ejecuta si el usuario pide la
+descarga, con las mismas comprobaciones
 y el mismo cerrojo, en un subproceso (`scripts/feather_export.py`).
 
 `POST /api/trash`, `GET /api/trash`, `POST /api/trash/restore` y `POST /api/trash/empty`
@@ -224,7 +225,8 @@ def _source_stamp(piece: str) -> list:
             if path.is_file() and (
                 path.suffix in {".py", ".md"} or path.name in {"variant.json", "meta.json"}
             ):
-                stamp.append((path.parent.name, path.name, path.stat().st_size, path.stat().st_mtime_ns))
+                info = path.stat()
+                stamp.append((path.parent.name, path.name, info.st_size, info.st_mtime_ns))
     return stamp
 
 
@@ -695,19 +697,22 @@ def run_validation(
     return result
 
 
-def run_feather_stl(piece: str, params: dict) -> tuple[str, str, bytes]:
+def run_feather_stl(
+    piece: str, params: dict, block: str | None = None
+) -> tuple[str, str, bytes]:
     """STL for the optional FEAther hand-off, built in a subprocess.
 
     Returns (filename, fingerprint, stl_bytes). Only runs when the user asks
     for the download from the «Resistencia» panel; nothing here is part of
-    validation. The piece and params are already validated.
+    validation. The piece and params are already validated; `block` is only
+    checked to be a string, and the worker refuses a name the piece lacks.
     """
     piece = _validate_piece_id(piece)
     env = {name: os.environ[name] for name in WORKER_ENV if name in os.environ}
     try:
         done = subprocess.run(  # no shell; fixed argument list
             [sys.executable, "-I", str(FEATHER_WORKER)],
-            input=json.dumps({"piece": piece, "params": params}),
+            input=json.dumps({"piece": piece, "params": params, "block": block}),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -1373,8 +1378,14 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         request = self._read_json(MAX_BODY)
         if request is _REFUSED:
             return
-        if not isinstance(request, dict) or set(request) != {"piece", "params"}:
-            return self._reply_json(400, {"error": 'send {"piece": ..., "params": {...}}'})
+        required = {"piece", "params"}
+        if not isinstance(request, dict) or not required <= set(request) <= required | {"block"}:
+            return self._reply_json(
+                400, {"error": 'send {"piece": ..., "params": {...}, "block": optional}'}
+            )
+        block = request.get("block")
+        if "block" in request and not isinstance(block, str):
+            return self._reply_json(400, {"error": "block must be a string"})
         try:
             piece, params = validate_request(request["piece"], request["params"])
         except RequestError as error:
@@ -1383,7 +1394,7 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         if not lock.acquire(blocking=False):
             return self._reply_json(429, {"error": "another operation is running; try again"})
         try:
-            filename, fingerprint, data = self.server.feather_stl(piece, params)
+            filename, fingerprint, data = self.server.feather_stl(piece, params, block)
         except RequestError as error:
             return self._reply_json(error.status, {"error": str(error)})
         finally:
@@ -1437,7 +1448,9 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             PROJECTS_PATH: {"name", "description", "slug"},
             PROJECTS_UPDATE_PATH: {"id", "name", "description"},
             PROJECTS_DELETE_PATH: {"id"},
-            VARIANTS_CREATE_PATH: {"project", "name", "template", "parameters", "locked", "notes", "slug"},
+            VARIANTS_CREATE_PATH: {
+                "project", "name", "template", "parameters", "locked", "notes", "slug"
+            },
             VARIANTS_UPDATE_PATH: {"piece", "name", "parameters", "locked", "notes"},
             VARIANTS_DUPLICATE_PATH: {"piece", "project", "name", "notes", "slug"},
             VARIANTS_DELETE_PATH: {"piece"},
