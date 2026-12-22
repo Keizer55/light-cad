@@ -68,5 +68,6 @@ printer/known_printer.json
 # --- Non-public parts (decision 2026-12-09): stay on disk, not in git ---
 projects/lotus11-rear-wheel/
 projects/lamp-fit-sample/
+projects/camera-shelf/
 tests/test_lotus11_rear_wheel.py
 tests/test_lamp_fit_sample.py
