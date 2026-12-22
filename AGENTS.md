@@ -95,6 +95,9 @@ part):
 
 ### Agent compatibility
 
+`.agents/skills/light-cad/` is the agent-agnostic entry point (also mirrored in `.claude/skills/`):
+designing with a clone, with only the hosted MCP, or with neither. It routes to the skills below.
+
 The four reusable workflows live as standard skills in `.agents/skills/` (`new-piece`,
 `print-setup`, `print-issue`, `threads-gears`) and work across agents:
 
@@ -117,6 +120,7 @@ The four reusable workflows live as standard skills in `.agents/skills/` (`new-p
 | Change export formats or precision (STEP, STL, GLB) | `light_cad/export.py` |
 | Change bed placement (orientation, margins, 3MF) or Bambu Studio invocation | `light_cad/plate.py` (and `PRINT_ROTATIONS` in the script, matching its README) · `light_cad/bambu.py` |
 | Start a new part | `projects/_template/` |
+| Teach any agent to use light-cad or its MCP | `.agents/skills/light-cad/SKILL.md` |
 | Browse parts and docs in the browser | `web/` (source) and `scripts/build_catalog.py` |
 | Manage local per-part version snapshots and rollbacks | `light_cad/versions.py` and `scripts/versions.py` |
 | Find a document | `docs/README.md` |

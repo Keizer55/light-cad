@@ -44,3 +44,5 @@ scope and supplies real data and measurements.
 | T07 README: a quickstart first, the reference in docs/ | Sonnet (`implementer`) | done |
 | T08 Tests that do not depend on the pieces kept out of the public repo | Sonnet (`implementer`) | done |
 | T09 Installable package, `light_cad` | Sonnet (`implementer`) | done |
+| T10 Agent-agnostic `light-cad` skill | Sonnet | done, not tried with any LLM yet |
+| T11 Claude 3D Builds as a probe candidate | Sonnet | done |

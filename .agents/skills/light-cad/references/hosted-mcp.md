@@ -1,0 +1,94 @@
+# Hosted service and MCP
+
+## Concepts
+
+- **Draft**: a private specification (Markdown, reference images and models). It has no 3D model
+  and no downloads. In the web UI it is under "My drafts" (`/app/#/drafts/<slug>`), never in the
+  library or "My parts". `create_draft` is the same as the web "New part" form.
+- **Catalogue template**: a shared parametric part. `list_library` returns templates (with their
+  `parameter_defs`) and your own parts.
+- **Project**: a container of your parts. **Part**: your buildable copy of a template.
+
+## Connect
+
+- Endpoint: `https://lightcad.dicetamer.com/mcp/` (keep the trailing slash), Streamable HTTP.
+- Access is by invitation; each account sees only its own data plus the shared catalogue.
+- **OAuth**, for clients that support it: add the URL, sign in and approve in the browser. No key.
+- **Personal key**: the user creates it on the web under "My account", it is shown once and
+  expires after 90 days. The client sends `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+- **Never ask for a key in the chat.** The user puts it in the client's own configuration; it
+  never goes into a repository, a draft, a link or a log. Example shape (field names vary):
+
+```json
+{"mcpServers": {"light-cad": {"type": "http", "url": "https://lightcad.dicetamer.com/mcp/",
+  "headers": {"Authorization": "Bearer YOUR_KEY"}}}}
+```
+
+A 401 means the key or grant is missing, expired or revoked.
+
+## Before designing
+
+Read the resource `lightcad://guia`. If your client cannot read resources, this file and the
+measure rules in `SKILL.md` cover the essentials. The server also offers a `new_piece` prompt.
+
+## Specify a new part
+
+1. `list_drafts` first, so you do not create a second draft of the same thing.
+2. `create_draft` with `name`, `slug` (lowercase letters, digits, single hyphens, at most 50,
+   unique per account), `purpose` (at most 4000 characters), `material` (`PLA`, `PETG`, `other`
+   or `unknown`) and `measures` (at most 30; each `what`, `value`, `tolerance`, `why`). An
+   unknown measure has `value` null and the tolerance you need. Estimates go in `purpose` or a
+   caption, labelled as estimates, not in `measures`.
+3. `add_draft_reference`: `kind` `image` (JPEG, PNG or WebP, up to 10) or `model` (STL or STEP,
+   up to 3), `content_base64`, `caption` (at most 200 characters). For a model also give `name`
+   and `role`: `fit` (the object the part must hold) or `reference` (ideas only, do not copy its
+   geometry). A whole request is at most 4 MiB, base64 included, so a file over about 2.9 MiB
+   does not fit: shrink the image, or ask the user to attach it on the draft's web page.
+4. `list_draft_references` and report what is attached. `get_draft_reference` returns a file as
+   base64. `edit_draft_reference` changes a caption (for a model, give `role` too).
+5. Tell the user the draft is under "My drafts" and is not a part yet.
+
+## Edit a draft
+
+Call `get_draft`, then `edit_draft` with its `revision` as `expected_revision` and only the
+changed fields: `name`, `purpose`, `material`, `measures`, `function`, `fits`, `printing`, plus an
+optional `note`. `measures` replaces the whole list. Section text is stored literally (Markdown
+is escaped). On a revision conflict, read again, reapply your change to the new text and retry.
+
+## From draft to part
+
+If a template fits, use it; editing one never changes the shared original.
+
+1. `list_library`: pick the template and read its parameter names, units and limits.
+2. `list_projects`; `create_project` if none fits.
+3. `create_part` with `project_id`, `name`, `piece` (the template) and `parameters`.
+4. `set_parameter` on the returned part id for later changes.
+
+- Use parameter names exactly as in `parameter_defs` (uppercase). A lowercase key is accepted
+  without an error but does not change the geometry.
+- `set_parameter` on a template id makes a new private copy each call (in "My projects"), even
+  when the value is then rejected. Use it once, then work on the copy's id.
+
+If no template fits, the part has to be modelled as code in a core clone. Say so. A model
+attached to a draft is not a part and cannot be exported as one.
+
+## Keep finished parts safe
+
+- A part with `locked` true refuses `set_parameter`. To try a change, use `duplicate_part` (the
+  copy is unlocked). Call `update_part` with `locked` false **only when the user asks**.
+- Offer `locked` true (in `create_part` or `update_part`) once a part is printed and measured.
+- **Ask before any delete**: `delete_part`, `delete_project` (only empty, non-default projects),
+  `remove_draft_reference`. Name what will be deleted. `update_project` and `update_part` rename
+  or move.
+
+## Export
+
+`export_part` with `fmt` `stl` (slicer), `step` (CAD editing) or `glb` (viewing). Use
+`include_base64=false` when you only need the links: it returns `download_url` and `viewer_url`.
+The user must be signed in as the owner; the link exports the parameters saved when it is opened,
+not a snapshot. Never add credentials to a link. State material and orientation assumptions.
+
+## When a write fails or times out
+
+Read the current state (`list_library`, `list_drafts`, `get_draft`,
+`list_draft_references`) **before retrying**: the first request may have completed.

@@ -1,6 +1,7 @@
 """Verify .agents/skills/, .claude/skills/ mirrors, .claude/commands/ wrappers, and api.md."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -21,9 +22,37 @@ ALL_SKILLS = (
     "print-setup",
     "print-issue",
     "threads-gears",
+    "light-cad",
 )
 CAD_SKILLS = ("build123d", "fdm-part-design")
 WORKFLOW_COMMANDS = ("new-piece", "print-setup", "print-issue", "threads-gears")
+LIGHT_CAD_DIR = AGENTS_SKILLS_DIR / "light-cad"
+# Copied from TOOLS in light-cad-server's server/app/mcp_server.py (not present in CI).
+MCP_TOOLS = {
+    "list_projects",
+    "create_project",
+    "update_project",
+    "delete_project",
+    "create_part",
+    "update_part",
+    "duplicate_part",
+    "delete_part",
+    "create_draft",
+    "set_parameter",
+    "export_part",
+    "list_library",
+    "list_drafts",
+    "get_draft",
+    "edit_draft",
+    "list_draft_references",
+    "get_draft_reference",
+    "add_draft_reference",
+    "edit_draft_reference",
+    "remove_draft_reference",
+}
+# A backticked name starting like this is read as an MCP tool name.
+_VERBS = "list|create|update|delete|duplicate|set|export|get|edit|add|remove"
+TOOL_NAME = re.compile(rf"`((?:{_VERBS})_\w+)")
 
 
 def load_sync_module():
@@ -59,6 +88,44 @@ def test_claude_cad_skills_mirror_canonical(skill_name):
     canonical = (AGENTS_SKILLS_DIR / skill_name / "SKILL.md").read_text(encoding="utf-8")
     claude_copy = (CLAUDE_SKILLS_DIR / skill_name / "SKILL.md").read_text(encoding="utf-8")
     assert claude_copy == canonical
+
+
+def _files(folder: Path) -> dict[str, str]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8")
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def test_claude_light_cad_skill_mirrors_canonical():
+    assert _files(CLAUDE_SKILLS_DIR / "light-cad") == _files(LIGHT_CAD_DIR)
+
+
+def test_light_cad_skill_is_agent_agnostic_and_small():
+    text = (LIGHT_CAD_DIR / "SKILL.md").read_text(encoding="utf-8")
+    frontmatter = text.split("---\n", 2)[1]
+    fields = dict(line.split(": ", 1) for line in frontmatter.splitlines())
+    assert set(fields) == {"name", "description", "license"}
+    assert fields["license"] == "MIT"
+    assert 0 < len(fields["description"]) <= 1024
+    assert len(text.splitlines()) <= 150
+
+    slash_command = re.compile(rf"(?<![\w./-])/(?:{'|'.join(WORKFLOW_COMMANDS)})\b")
+    for name, content in _files(LIGHT_CAD_DIR).items():
+        assert not slash_command.search(content), name
+        if name != "references/core-repo.md":
+            assert "\\" not in content, name
+
+
+def test_light_cad_skill_links_and_tool_names():
+    files = _files(LIGHT_CAD_DIR)
+    linked = set(re.findall(r"references/[\w-]+\.md", files["SKILL.md"]))
+    assert linked == {name for name in files if name.startswith("references/")}
+    for name, content in files.items():
+        for target in re.findall(r"\]\(([\w./-]+\.md)\)", content):
+            assert ((LIGHT_CAD_DIR / name).parent / target).is_file(), (name, target)
+        assert set(TOOL_NAME.findall(content)) <= MCP_TOOLS, name
 
 
 @pytest.mark.parametrize("command_name", WORKFLOW_COMMANDS)

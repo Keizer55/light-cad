@@ -55,6 +55,9 @@ agent-skills convention, alongside `.claude/` wrappers so Claude Code keeps its 
 | Diagnose a printed-part issue | `/print-issue <part> <symptom>` | `$print-issue <part> <symptom>` | Auto-discovered `print-issue` skill |
 | Add a thread or a gear to a part | `/threads-gears <part>` | `$threads-gears <part>` | Auto-discovered `threads-gears` skill |
 
+The [`light-cad`](.agents/skills/light-cad/SKILL.md) skill is the entry point for any agent, with a
+clone, with only the hosted MCP or with neither.
+
 ---
 
 ## What it is and why
