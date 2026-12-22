@@ -26,7 +26,7 @@ experiments: [LC-E03, LC-E05]
 
 Is it worth designing my parts by describing them to an LLM instead of drawing them? And with
 which language or tool: Claude + build123d, Claude + OpenSCAD, Claude + CadQuery, Claude driving
-SolidCraft through MCP, Claude + Sculta or a text-to-CAD service?
+SolidCraft through MCP, Claude + Sculta, Claude 3D Builds or a text-to-CAD service?
 
 ## What the result would decide
 
@@ -46,7 +46,7 @@ Written before measuring (2026-10-23).
 | **Data** | Specifications of the phase 3 parts + 2–3 new ones of increasing difficulty |
 | **Machine** | Local machine; printer from `docs/printer.md` |
 | **Versions** | Claude model and versions of each tool, fixed when measuring |
-| **Alternatives** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP · Claude + Sculta · text-to-CAD service · Fusion 360 by hand (reference) |
+| **Alternatives** | Claude + build123d · Claude + OpenSCAD · Claude + CadQuery · Claude + SolidCraft via MCP · Claude + Sculta · Claude 3D Builds · text-to-CAD service · Fusion 360 by hand (reference) |
 
 **SolidCraft** (added 2026-10-26): open-source parametric CAD in Rust, with constrained sketches
 and an operation history in the style of Fusion, and an MCP server with which an agent models. It
@@ -64,6 +64,21 @@ keeps exact surfaces only in some cases and falls back to flat facets in the res
 measuring it, check the diameter of a hole and a fit in its STEP and STL against build123d. Its
 published benchmarks are its own and compare with Blender, not with build123d. Very young (repo
 created 2026-12-02, v0.4.6): fix the version and run `/security-review` before adding it.
+
+**Claude 3D Builds** (added 2026-12-22): a beta that designs parts in chat, on Pro, Max and Ultra
+plans, on web, desktop, iOS and Android; it uses more of the plan's limits than a typical chat. It
+starts from text, photos, sketches or files (STEP, STL, 3MF, OBJ, DXF, SVG) and exports STEP, STL
+and 3MF. Exact sizes can be typed per part, and there is a Measure tool, hand editing and versions.
+STEP export has the shapes but no feature history, and meshes cannot be exported as STEP. Physics
+and stress tests are estimates, and stress tests take one part at a time. Not stated in the official
+pages: engine, source code or script, clearances, printability checks, API or MCP access
+([help page](https://support.claude.com/en/articles/19151300-get-started-with-claude-3d-builds) and
+[announcement](https://claude.com/changelog/design-3d-parts-in-claude), read on 2026-12-22; nothing
+was tried). It measures whether a general product, with no script or repo, reaches the same critical
+measures with fewer iterations and human minutes. It gets the same specification and the same
+clearance values as the others; its STEP is measured with `light_cad/measure.py`, and each round in
+which the user asks for a change counts as one iteration. Note the date and the model shown when
+measuring, because a hosted product changes without a version number.
 
 ## Metrics
 
