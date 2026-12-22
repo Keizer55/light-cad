@@ -64,10 +64,10 @@ If a template fits, use it; editing one never changes the shared original.
 3. `create_part` with `project_id`, `name`, `piece` (the template) and `parameters`.
 4. `set_parameter` on the returned part id for later changes.
 
-- Use parameter names exactly as in `parameter_defs` (uppercase). A lowercase key is accepted
-  without an error but does not change the geometry.
-- `set_parameter` on a template id makes a new private copy each call (in "My projects"), even
-  when the value is then rejected. Use it once, then work on the copy's id.
+- Use parameter names exactly as in `parameter_defs` (uppercase). Any other name is refused, and
+  the error gives the valid ones. A rejected name or value creates and changes nothing.
+- `set_parameter` on a template id makes a new private copy each call (in "My projects"). Use it
+  once, then work on the copy's id.
 
 If no template fits, the part has to be modelled as code in a core clone. Say so. A model
 attached to a draft is not a part and cannot be exported as one.
