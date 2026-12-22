@@ -46,3 +46,4 @@ scope and supplies real data and measurements.
 | T09 Installable package, `light_cad` | Sonnet (`implementer`) | done |
 | T10 Agent-agnostic `light-cad` skill | Sonnet | done, not tried with any LLM yet |
 | T11 Claude 3D Builds as a probe candidate | Sonnet | done |
+| T12 Shared viewer module, one block at a time, richer projects | Sonnet (`implementer`) | done, reviewed |

@@ -1,13 +1,19 @@
 /* light-cad local catalog: hash-routed SPA over manifest.json, zero build and zero CDN. */
 
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import {
+  buildBlockControls,
+  buildViewControls,
+  createViewer,
+  el,
+  fmtNumber,
+  isolationKey,
+  plural,
+  svgEl,
+} from "./viewer.js";
 
 const app = document.getElementById("app");
-const loader = new GLTFLoader();
 
 let manifest = null;
 let disposeViewer = null;
@@ -89,32 +95,10 @@ function initThemeToggle() {
 
 /* ---------- utilities ---------- */
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (key === "class") node.className = value;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else if (value !== null && value !== undefined) node.setAttribute(key, value);
-  }
-  for (const child of children.flat()) {
-    if (child === null || child === undefined) continue;
-    node.append(child);
-  }
-  return node;
-}
-
 function fmtBytes(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} kB`;
   return `${bytes} B`;
-}
-
-function fmtNumber(value) {
-  return String(Number(Number(value).toFixed(3)));
-}
-
-function plural(count, singular, pluralWord = `${singular}s`) {
-  return `${count} ${count === 1 ? singular : pluralWord}`;
 }
 
 function startElapsedTimer(statusNode, message) {
@@ -681,657 +665,6 @@ function openVariantEditDialog(piece) {
   nameInput.focus();
 }
 
-/* ---------- 3D viewer ---------- */
-
-// glTF is Y-up: CAD point (x, y, z) maps to viewer (x, z, -y).
-const CAD_AXES = {
-  X: new THREE.Vector3(1, 0, 0),
-  Y: new THREE.Vector3(0, 0, -1),
-  Z: new THREE.Vector3(0, 1, 0),
-};
-
-const VIEW_DIRECTIONS = {
-  iso: new THREE.Vector3(1, 1, 1),
-  front: new THREE.Vector3(0, 0, 1),
-  top: new THREE.Vector3(0, 1, 0.001),
-  side: new THREE.Vector3(1, 0, 0),
-};
-
-const VIEW_LABELS = [
-  ["iso", "Iso"],
-  ["front", "Front"],
-  ["top", "Top"],
-  ["side", "Side"],
-];
-
-const INITIAL_VIEW = new THREE.Vector3(0.7, 0.5, 1);
-const EDGE_ANGLE = 30;
-const XRAY_OPACITY = 0.22;
-const GHOST_COLOR = 0xf59e0b;
-const GHOST_OPACITY = 0.3;
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function cadToViewer([x, y, z]) {
-  return new THREE.Vector3()
-    .addScaledVector(CAD_AXES.X, x)
-    .addScaledVector(CAD_AXES.Y, y)
-    .addScaledVector(CAD_AXES.Z, z);
-}
-
-function viewerToCad(point) {
-  return [CAD_AXES.X, CAD_AXES.Y, CAD_AXES.Z].map(
-    (axis) => Math.round(point.dot(axis) * 1e4) / 1e4
-  );
-}
-
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  return node;
-}
-
-function defaultMaterial() {
-  return new THREE.MeshStandardMaterial({
-    color: 0xc4cad2,
-    roughness: 0.55,
-    metalness: 0.05,
-  });
-}
-
-function applyBlockStyle(material, block) {
-  if (block.color) material.color = new THREE.Color(block.color);
-  const alpha = block.alpha ?? 1;
-  if (alpha < 1) {
-    material.transparent = true;
-    material.opacity = alpha;
-    material.side = THREE.DoubleSide;
-  }
-  return material;
-}
-
-function createViewer(canvas, piece) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-  const scene = new THREE.Scene();
-  const isDark = () => getTheme() === "dark";
-  scene.background = new THREE.Color(isDark() ? 0x0b0f16 : 0xf8fafc);
-
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
-  const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
-
-  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.35);
-  sun.position.set(1, 2, 1.5);
-  scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.55);
-  fill.position.set(-1.5, -0.5, -1);
-  scene.add(fill);
-
-  const group = new THREE.Group();
-  scene.add(group);
-
-  let grid = null;
-  let lastGridSize = 100;
-  let lastGridY = 0;
-
-  function buildGrid(size, yPos) {
-    lastGridSize = size;
-    lastGridY = yPos;
-    if (grid) {
-      scene.remove(grid);
-      grid.geometry.dispose();
-      grid.material.dispose();
-    }
-    const dark = isDark();
-    grid = new THREE.GridHelper(
-      size,
-      Math.max(size / 10, 4),
-      dark ? 0x3b63a8 : 0x94a3b8,
-      dark ? 0x1d293e : 0xdbe4f0
-    );
-    grid.position.y = yPos;
-    const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
-    for (const mat of materials) {
-      mat.transparent = true;
-      mat.opacity = dark ? 0.42 : 0.85;
-      mat.needsUpdate = true;
-    }
-    scene.add(grid);
-  }
-
-  function frameFrom(direction) {
-    const box = new THREE.Box3().setFromObject(group);
-    if (box.isEmpty()) return;
-    const center = box.getCenter(new THREE.Vector3());
-    const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
-    const distance = radius / Math.sin((camera.fov * Math.PI) / 360);
-    camera.position.copy(
-      center.clone().add(direction.clone().normalize().multiplyScalar(distance * 1.15))
-    );
-    camera.near = Math.max(distance / 100, 0.01);
-    camera.far = distance * 100;
-    camera.updateProjectionMatrix();
-    controls.target.copy(center);
-
-    const size = Math.ceil((radius * 4) / 10) * 10;
-    buildGrid(size, box.min.y);
-    controls.update();
-  }
-
-  function onThemeChange() {
-    scene.background.set(isDark() ? 0x0b0f16 : 0xf8fafc);
-    if (grid) buildGrid(lastGridSize, lastGridY);
-  }
-  window.addEventListener("theme-changed", onThemeChange);
-
-  function fitView() {
-    frameFrom(camera.position.clone().sub(controls.target));
-  }
-
-  function setView(name) {
-    if (VIEW_DIRECTIONS[name]) frameFrom(VIEW_DIRECTIONS[name]);
-  }
-
-  // Section cut plane with stencil-capped solid faces.
-  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
-  const cut = { axis: null, fraction: 0.5, flip: false };
-  const capGroup = new THREE.Group();
-  capGroup.visible = false;
-  scene.add(capGroup);
-  const capGeometry = new THREE.PlaneGeometry(1, 1);
-  const stencilMaterial = (side, operation) =>
-    new THREE.MeshBasicMaterial({
-      side,
-      clippingPlanes: [cutPlane],
-      depthWrite: false,
-      depthTest: false,
-      colorWrite: false,
-      stencilWrite: true,
-      stencilFunc: THREE.AlwaysStencilFunc,
-      stencilFail: operation,
-      stencilZFail: operation,
-      stencilZPass: operation,
-    });
-  const stencilBack = stencilMaterial(THREE.BackSide, THREE.IncrementWrapStencilOp);
-  const stencilFront = stencilMaterial(THREE.FrontSide, THREE.DecrementWrapStencilOp);
-  const edgeMaterial = new THREE.LineBasicMaterial({
-    color: 0x0d1117,
-    transparent: true,
-    opacity: 0.55,
-    clippingPlanes: [cutPlane],
-  });
-
-  function buildCaps(entry, index) {
-    const color = new THREE.Color(entry.block.color || 0xc4cad2).lerp(new THREE.Color(0xf59e0b), 0.5);
-    for (const mesh of entry.meshes) {
-      for (const material of [stencilBack, stencilFront]) {
-        const stencil = new THREE.Mesh(mesh.geometry, material);
-        stencil.renderOrder = index * 2 + 1;
-        stencil.visible = cut.axis !== null;
-        stencilMeshes.push(stencil);
-        mesh.add(stencil);
-      }
-    }
-    const cap = new THREE.Mesh(
-      capGeometry,
-      new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.8,
-        side: THREE.DoubleSide,
-        stencilWrite: true,
-        stencilRef: 0,
-        stencilFunc: THREE.NotEqualStencilFunc,
-        stencilFail: THREE.ReplaceStencilOp,
-        stencilZFail: THREE.ReplaceStencilOp,
-        stencilZPass: THREE.ReplaceStencilOp,
-      })
-    );
-    cap.renderOrder = index * 2 + 2;
-    cap.userData.block = entry.block.name;
-    cap.visible = !hidden.has(entry.block.name);
-    cap.onAfterRender = (renderingContext) => renderingContext.clearStencil();
-    caps.push(cap);
-    capGroup.add(cap);
-  }
-
-  function updateCut() {
-    const active = cut.axis !== null && blockRoots.length > 0;
-    renderer.localClippingEnabled = active;
-    capGroup.visible = active;
-    stencilMeshes.forEach((mesh) => {
-      mesh.visible = active;
-    });
-    let value = null;
-    if (active) {
-      const axis = CAD_AXES[cut.axis];
-      const box = new THREE.Box3().setFromObject(group);
-      const ends = [axis.dot(box.min), axis.dot(box.max)];
-      const range = [Math.min(...ends), Math.max(...ends)];
-      value = range[0] + (range[1] - range[0]) * cut.fraction;
-      const keepAbove = (cut.axis === "Y") !== cut.flip;
-      cutPlane.normal.copy(axis).multiplyScalar(keepAbove ? 1 : -1);
-      cutPlane.constant = keepAbove ? -value : value;
-      const size = box.getSize(new THREE.Vector3()).length() * 2;
-      const center = box.getCenter(new THREE.Vector3());
-      caps.forEach((cap) => {
-        cap.position.copy(cutPlane.projectPoint(center, new THREE.Vector3()));
-        cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), cutPlane.normal);
-        cap.scale.setScalar(size);
-      });
-    }
-    canvas.dispatchEvent(
-      new CustomEvent("cut-changed", { detail: { axis: active ? cut.axis : null, value } })
-    );
-  }
-
-  let showEdges = true;
-  let xray = false;
-
-  function applyDisplayMode() {
-    edgeLines.forEach((line) => {
-      line.visible = showEdges;
-    });
-    materials.forEach((material) => {
-      const base = material.userData.base;
-      material.transparent = xray || base.transparent;
-      material.opacity = xray ? Math.min(base.opacity, XRAY_OPACITY) : base.opacity;
-      material.depthWrite = xray ? false : base.depthWrite;
-      material.side = xray ? THREE.DoubleSide : base.side;
-      material.needsUpdate = true;
-    });
-  }
-
-  let blockRoots = [];
-  let origins = [];
-  let offsets = null;
-  let meshes = [];
-  let materials = [];
-  let stencilMeshes = [];
-  let edgeLines = [];
-  let caps = [];
-  let modelSize = null;
-  let explodeFactor = 0;
-  let loadToken = 0;
-  let firstLoad = true;
-  const hidden = new Set();
-  const EXPLODE_GAIN = 1.0;
-  let blockNames = [];
-
-  // 2D SVG dimension overlay synced with the 3D camera.
-  const stage = canvas.parentElement;
-  const dimSvg = svgEl("svg", { class: "dim-overlay", "aria-hidden": "true" });
-  const dimLine = svgEl("line", { class: "dim-line" });
-  const dimTicks = [svgEl("line", { class: "dim-tick" }), svgEl("line", { class: "dim-tick" })];
-  const dimLabel = el("div", { class: "dim-label", "aria-hidden": "true" });
-  dimSvg.append(dimLine, ...dimTicks);
-  stage.append(dimSvg, dimLabel);
-  dimSvg.style.display = dimLabel.style.display = "none";
-  let dimension = null;
-  let dimState = "";
-  const screenEnds = [new THREE.Vector3(), new THREE.Vector3()];
-
-  function refreshDimension() {
-    const shown = dimension !== null && explodeFactor === 0;
-    dimSvg.style.display = dimLabel.style.display = shown ? "" : "none";
-    const exploded = dimension !== null && explodeFactor > 0;
-    const state = `${dimension?.label}|${dimension?.text}|${shown}|${exploded}`;
-    if (state === dimState) return;
-    dimState = state;
-    canvas.dispatchEvent(
-      new CustomEvent("dimension-changed", {
-        detail: {
-          label: dimension?.label ?? null,
-          text: dimension?.text ?? null,
-          shown,
-          exploded,
-          ends: shown ? dimension.points.map(viewerToCad) : null,
-        },
-      })
-    );
-  }
-
-  function updateDimension() {
-    if (dimension === null || explodeFactor !== 0) return;
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    let behind = false;
-    dimension.points.forEach((point, index) => {
-      const end = screenEnds[index].copy(point).project(camera);
-      behind = behind || end.z > 1;
-      end.set(((end.x + 1) / 2) * width, ((1 - end.y) / 2) * height, 0);
-    });
-    dimSvg.style.display = dimLabel.style.display = behind ? "none" : "";
-    if (behind) return;
-    const [a, b] = screenEnds;
-    dimSvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    dimLine.setAttribute("x1", a.x);
-    dimLine.setAttribute("y1", a.y);
-    dimLine.setAttribute("x2", b.x);
-    dimLine.setAttribute("y2", b.y);
-    const along = new THREE.Vector2(b.x - a.x, b.y - a.y);
-    const normal =
-      along.lengthSq() > 1e-6
-        ? new THREE.Vector2(-along.y, along.x).normalize()
-        : new THREE.Vector2(0, 1);
-    [a, b].forEach((end, index) => {
-      dimTicks[index].setAttribute("x1", end.x - normal.x * 7);
-      dimTicks[index].setAttribute("y1", end.y - normal.y * 7);
-      dimTicks[index].setAttribute("x2", end.x + normal.x * 7);
-      dimTicks[index].setAttribute("y2", end.y + normal.y * 7);
-    });
-    const removed =
-      cut.axis !== null && dimension.points.some((point) => cutPlane.distanceToPoint(point) < -1e-6);
-    const text = removed ? `${dimension.text} (in cut section)` : dimension.text;
-    dimSvg.classList.toggle("removed", removed);
-    if (dimLabel.textContent !== text) dimLabel.textContent = text;
-    dimLabel.style.left = `${(a.x + b.x) / 2}px`;
-    dimLabel.style.top = `${(a.y + b.y) / 2}px`;
-  }
-
-  function setDimension(next) {
-    dimension = next
-      ? { label: next.label, text: `${fmtNumber(next.value)} mm`, points: next.ends.map(cadToViewer) }
-      : null;
-    refreshDimension();
-  }
-
-  // Ghost overlay for comparing previous build or historical version.
-  const ghostGroup = new THREE.Group();
-  scene.add(ghostGroup);
-  const ghostMaterial = new THREE.MeshBasicMaterial({
-    color: GHOST_COLOR,
-    transparent: true,
-    opacity: GHOST_OPACITY,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    clippingPlanes: [cutPlane],
-  });
-  const ghostEdgeMaterial = new THREE.LineBasicMaterial({
-    color: GHOST_COLOR,
-    transparent: true,
-    opacity: 0.8,
-    clippingPlanes: [cutPlane],
-  });
-  let ghosts = [];
-  let ghostOn = true;
-  let ghostToken = 0;
-  let shownBlocks = null;
-
-  function disposeRoot(root) {
-    root.traverse((object) => object.geometry?.dispose());
-  }
-
-  function placeGhosts() {
-    ghosts.forEach((ghost) => {
-      const index = blockNames.indexOf(ghost.name);
-      ghost.root.position.copy(ghost.origin);
-      if (offsets && index >= 0) {
-        ghost.root.position.addScaledVector(offsets[index], explodeFactor * EXPLODE_GAIN);
-      }
-      ghost.root.visible = ghostOn && !hidden.has(ghost.name);
-    });
-  }
-
-  function clearGhost() {
-    ghostToken += 1;
-    const had = ghosts.length > 0;
-    ghosts.forEach(({ root }) => {
-      ghostGroup.remove(root);
-      disposeRoot(root);
-    });
-    ghosts = [];
-    if (had) {
-      canvas.dispatchEvent(
-        new CustomEvent("ghost-changed", { detail: { available: false, label: "" } })
-      );
-    }
-  }
-
-  function loadGhost(blocks, label = "") {
-    const token = ++ghostToken;
-    return Promise.all(
-      blocks.map(async (block) => {
-        const gltf = await loader.loadAsync(block.glb);
-        gltf.scene.scale.setScalar(1000);
-        return { name: block.name, root: gltf.scene };
-      })
-    )
-      .then((loaded) => {
-        if (token !== ghostToken) return loaded.forEach(({ root }) => disposeRoot(root));
-        ghosts.forEach(({ root }) => {
-          ghostGroup.remove(root);
-          disposeRoot(root);
-        });
-        ghostOn = true;
-        ghosts = loaded.map(({ name, root }) => {
-          root.traverse((child) => {
-            if (!child.isMesh) return;
-            child.material = ghostMaterial;
-            child.renderOrder = 100;
-            child.add(
-              new THREE.LineSegments(
-                new THREE.EdgesGeometry(child.geometry, EDGE_ANGLE),
-                ghostEdgeMaterial
-              )
-            );
-          });
-          ghostGroup.add(root);
-          return { name, root, origin: root.position.clone() };
-        });
-        placeGhosts();
-        canvas.dispatchEvent(
-          new CustomEvent("ghost-changed", { detail: { available: true, label } })
-        );
-      })
-      .catch(() => {
-        if (token === ghostToken) clearGhost();
-      });
-  }
-
-  function explodeOffsets() {
-    const whole = new THREE.Box3().setFromObject(group);
-    const global = whole.getCenter(new THREE.Vector3());
-    return blockRoots.map((root) =>
-      new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3()).sub(global)
-    );
-  }
-
-  function setExplode(factor) {
-    explodeFactor = factor;
-    if (!offsets) return;
-    blockRoots.forEach((root, index) => {
-      root.position.copy(origins[index]).addScaledVector(offsets[index], factor * EXPLODE_GAIN);
-    });
-    placeGhosts();
-    refreshDimension();
-    updateCut();
-  }
-
-  function clearBlocks() {
-    blockRoots.forEach((root) => {
-      group.remove(root);
-      root.traverse((object) => {
-        if (object.geometry) object.geometry.dispose();
-      });
-    });
-    materials.forEach((material) => material.dispose());
-    caps.forEach((cap) => {
-      capGroup.remove(cap);
-      cap.material.dispose();
-    });
-    blockRoots = [];
-    blockNames = [];
-    origins = [];
-    offsets = null;
-    meshes = [];
-    materials = [];
-    stencilMeshes = [];
-    edgeLines = [];
-    caps = [];
-  }
-
-  function loadBlocks(blocks, { compare = false } = {}) {
-    const token = ++loadToken;
-    canvas.dispatchEvent(new CustomEvent("blocks-loading"));
-    const pending = blocks.map(async (block) => {
-      const gltf = await loader.loadAsync(block.glb);
-      const root = gltf.scene;
-      root.scale.setScalar(1000);
-      const loaded = { root, block, meshes: [], materials: [] };
-      root.traverse((child) => {
-        if (!child.isMesh) return;
-        const material = applyBlockStyle(child.material || defaultMaterial(), block);
-        material.clippingPlanes = [cutPlane];
-        material.polygonOffset = true;
-        material.polygonOffsetFactor = 1;
-        material.polygonOffsetUnits = 1;
-        material.userData.base = {
-          transparent: material.transparent,
-          opacity: material.opacity,
-          depthWrite: material.depthWrite,
-          side: material.side,
-        };
-        child.material = material;
-        child.userData.block = block.name;
-        loaded.materials.push(material);
-        loaded.meshes.push(child);
-      });
-      return loaded;
-    });
-
-    return Promise.all(pending)
-      .then((loaded) => {
-        if (token !== loadToken) return;
-        clearBlocks();
-        loaded.forEach((entry, index) => {
-          group.add(entry.root);
-          blockRoots.push(entry.root);
-          blockNames.push(entry.block.name);
-          origins.push(entry.root.position.clone());
-          meshes.push(...entry.meshes);
-          materials.push(...entry.materials);
-          for (const mesh of entry.meshes) {
-            const edges = new THREE.LineSegments(
-              new THREE.EdgesGeometry(mesh.geometry, EDGE_ANGLE),
-              edgeMaterial
-            );
-            edgeLines.push(edges);
-            mesh.add(edges);
-          }
-          buildCaps(entry, index);
-        });
-        meshes.forEach((mesh) => {
-          mesh.visible = !hidden.has(mesh.userData.block);
-        });
-        applyDisplayMode();
-        offsets = explodeOffsets();
-        const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
-        modelSize = { x: size.x, y: size.z, z: size.y };
-        setExplode(explodeFactor);
-        if (firstLoad) frameFrom(INITIAL_VIEW);
-        firstLoad = false;
-        const previous = shownBlocks;
-        shownBlocks = blocks;
-        const urls = (list) => list.map((block) => block.glb).join();
-        if (!compare) clearGhost();
-        else if (previous && urls(previous) !== urls(blocks)) loadGhost(previous);
-        canvas.dispatchEvent(new CustomEvent("blocks-ready"));
-      })
-      .catch((error) => {
-        if (token !== loadToken) return;
-        canvas.dispatchEvent(
-          new CustomEvent("blocks-error", { detail: String(error.message || error) })
-        );
-      });
-  }
-
-  loadBlocks(piece.blocks);
-
-  function resize() {
-    const { clientWidth, clientHeight } = canvas;
-    if (!clientWidth || !clientHeight) return;
-    renderer.setSize(clientWidth, clientHeight, false);
-    camera.aspect = clientWidth / clientHeight;
-    camera.updateProjectionMatrix();
-  }
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  resize();
-
-  let frame = 0;
-  function loop() {
-    frame = requestAnimationFrame(loop);
-    controls.update();
-    updateDimension();
-    renderer.render(scene, camera);
-  }
-  loop();
-
-  return {
-    fitView,
-    setView,
-    setExplode,
-    loadBlocks,
-    loadGhost,
-    clearGhost,
-    getSize: () => modelSize,
-    setDimension,
-    setGhost(visible) {
-      ghostOn = visible;
-      placeGhosts();
-    },
-    setCut(changes) {
-      Object.assign(cut, changes);
-      updateCut();
-    },
-    setEdges(visible) {
-      showEdges = visible;
-      applyDisplayMode();
-    },
-    setXray(enabled) {
-      xray = enabled;
-      applyDisplayMode();
-    },
-    setVisible(blockName, visible) {
-      if (visible) hidden.delete(blockName);
-      else hidden.add(blockName);
-      meshes.forEach((mesh) => {
-        if (mesh.userData.block === blockName) mesh.visible = visible;
-      });
-      caps.forEach((cap) => {
-        if (cap.userData.block === blockName) cap.visible = visible;
-      });
-      placeGhosts();
-    },
-    dispose() {
-      loadToken += 1;
-      cancelAnimationFrame(frame);
-      window.removeEventListener("theme-changed", onThemeChange);
-      observer.disconnect();
-      controls.dispose();
-      clearBlocks();
-      clearGhost();
-      if (grid) {
-        scene.remove(grid);
-        grid.geometry.dispose();
-        grid.material.dispose();
-      }
-      scene.remove(ghostGroup);
-      ghostMaterial.dispose();
-      ghostEdgeMaterial.dispose();
-      dimSvg.remove();
-      dimLabel.remove();
-      capGeometry.dispose();
-      stencilBack.dispose();
-      stencilFront.dispose();
-      edgeMaterial.dispose();
-      renderer.dispose();
-    },
-  };
-}
-
 /* ---------- pages ---------- */
 
 function setActiveNav(name, exact = true) {
@@ -1378,7 +711,9 @@ function isCalibration(piece) {
   return piece.id.startsWith("calibration-");
 }
 
-const catalogFilter = { query: "", scope: "", stage: "", printed: "", kind: "" };
+const NO_PROJECT = "none:"; // los slugs no admiten ":"
+const catalogFilter = { query: "", scope: "", stage: "", printed: "", kind: "", project: "" };
+let projectQuery = "";
 
 function hasActiveCatalogFilter() {
   return Boolean(
@@ -1386,12 +721,14 @@ function hasActiveCatalogFilter() {
       catalogFilter.scope ||
       catalogFilter.stage ||
       catalogFilter.printed ||
-      catalogFilter.kind
+      catalogFilter.kind ||
+      catalogFilter.project
   );
 }
 
 function activeDropdownCount() {
-  return [catalogFilter.stage, catalogFilter.printed, catalogFilter.kind].filter(Boolean).length;
+  const { stage, printed, kind, project } = catalogFilter;
+  return [stage, printed, kind, project].filter(Boolean).length;
 }
 
 function pieceMatches(piece, filter) {
@@ -1403,6 +740,8 @@ function pieceMatches(piece, filter) {
   if (filter.kind === "assembly" && piece.blocks.length < 2) return false;
   if (filter.kind === "single" && piece.blocks.length > 1) return false;
   if (filter.kind === "params" && !(piece.params || []).length) return false;
+  if (filter.project === NO_PROJECT && piece.project) return false;
+  if (filter.project && filter.project !== NO_PROJECT && piece.project !== filter.project) return false;
   const terms = fold(filter.query).split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
   const haystack = fold(
@@ -1412,6 +751,7 @@ function pieceMatches(piece, filter) {
       piece.description,
       piece.status,
       piece.blocks.map((block) => block.name).join(" "),
+      piece.project ? projectById(piece.project)?.name : "",
     ].join(" ")
   );
   return terms.every((term) => haystack.includes(term));
@@ -1640,6 +980,12 @@ function pageCatalog() {
   const stageCounts = Object.fromEntries(
     STAGES.map(([emoji]) => [emoji, manifest.pieces.filter((p) => stageOf(p) === emoji).length])
   );
+  const projects = projectList();
+  const projectFilter = catalogFilter.project;
+  if (projectFilter && !projects.length) catalogFilter.project = "";
+  else if (projectFilter && projectFilter !== NO_PROJECT && !projects.some((p) => p.id === projectFilter)) {
+    catalogFilter.project = "";
+  }
   const selects = [
     select("stage", "Lifecycle stage", [
       ["", "All stages"],
@@ -1660,6 +1006,15 @@ function pageCatalog() {
       ["single", "Single block"],
       ["params", "Editable parameters"],
     ]),
+    ...(projects.length
+      ? [
+          select("project", "Project", [
+            ["", "All projects"],
+            ...projects.map((proj) => [proj.id, proj.name]),
+            [NO_PROJECT, "No project"],
+          ]),
+        ]
+      : []),
   ];
 
   const filtersExtra = el("div", { class: "filters-extra", id: "catalog-filters-extra" }, ...selects);
@@ -1730,7 +1085,14 @@ function pageCatalog() {
   if (scopeTabs) syncScope();
 
   function clearFilters() {
-    Object.assign(catalogFilter, { query: "", scope: "", stage: "", printed: "", kind: "" });
+    Object.assign(catalogFilter, {
+      query: "",
+      scope: "",
+      stage: "",
+      printed: "",
+      kind: "",
+      project: "",
+    });
     search.value = "";
     selects.forEach((control) => {
       control.value = "";
@@ -1796,10 +1158,79 @@ function pageCatalog() {
   if (total) renderGrid();
 }
 
+function projectThumbs(proj) {
+  const images = manifest.pieces
+    .filter((piece) => piece.project === proj.id && piece.thumbnail)
+    .slice(0, 4);
+  if (!images.length) {
+    return el("div", { class: "card-media" }, el("span", { class: "card-media-empty" }, "No preview yet"));
+  }
+  return el(
+    "div",
+    { class: `card-media project-thumbs count-${images.length}` },
+    images.map((piece) =>
+      el("img", { src: piece.thumbnail, alt: `Render of ${piece.title}`, loading: "lazy" })
+    )
+  );
+}
+
+function projectCard(proj) {
+  const count = proj.part_count ?? (proj.part_ids || []).length;
+  const fixed = proj.fixed_count ?? 0;
+  return el(
+    "a",
+    { class: "card project-card", href: `#/projects/${encodeURIComponent(proj.id)}` },
+    projectThumbs(proj),
+    el(
+      "div",
+      { class: "card-body" },
+      el(
+        "div",
+        { class: "card-head" },
+        el("div", { class: "card-id" }, proj.id),
+        fixed > 0 ? makeFixedBadge(`${fixed} fixed`) : null
+      ),
+      el("div", { class: "card-title" }, proj.name),
+      proj.description ? el("div", { class: "card-desc" }, proj.description) : null,
+      el(
+        "div",
+        { class: "project-card-foot" },
+        el("span", { class: "project-card-cta" }, "Open project →"),
+        el("span", { class: "project-card-count" }, plural(count, "part"))
+      )
+    )
+  );
+}
+
 function pageProjects() {
   setActiveNav("projects", true);
   document.title = "Projects — light-cad";
   const projects = projectList();
+  const grid = el("div", { class: "grid" });
+  const none = el("div", { class: "empty", hidden: "" }, "No projects match your search.");
+
+  function renderGrid() {
+    const terms = fold(projectQuery).split(/\s+/).filter(Boolean);
+    const shown = projects.filter((proj) => {
+      const haystack = fold(`${proj.name} ${proj.description || ""}`);
+      return terms.every((term) => haystack.includes(term));
+    });
+    grid.replaceChildren(...shown.map(projectCard));
+    none.hidden = shown.length > 0;
+  }
+
+  const search = el("input", {
+    type: "search",
+    id: "project-search",
+    placeholder: "Search projects…",
+    value: projectQuery,
+    "aria-label": "Search projects",
+    oninput: (event) => {
+      projectQuery = event.target.value;
+      renderGrid();
+    },
+  });
+
   app.replaceChildren(
     el(
       "div",
@@ -1823,33 +1254,10 @@ function pageProjects() {
     projects.length
       ? el(
           "div",
-          { class: "grid" },
-          projects.map((proj) => {
-            const count = proj.part_count ?? (proj.part_ids || []).length;
-            const fixed = proj.fixed_count ?? 0;
-            return el(
-              "a",
-              { class: "card project-card", href: `#/projects/${encodeURIComponent(proj.id)}` },
-              el(
-                "div",
-                { class: "card-body" },
-                el(
-                  "div",
-                  { class: "card-head" },
-                  el("div", { class: "card-id" }, proj.id),
-                  fixed > 0 ? makeFixedBadge(`${fixed} fixed`) : null
-                ),
-                el("div", { class: "card-title" }, proj.name),
-                proj.description ? el("div", { class: "card-desc" }, proj.description) : null,
-                el(
-                  "div",
-                  { class: "project-card-foot" },
-                  el("span", { class: "project-card-cta" }, "Open project →"),
-                  el("span", { class: "project-card-count" }, plural(count, "part"))
-                )
-              )
-            );
-          })
+          {},
+          el("div", { class: "catalog-controls" }, el("div", { class: "filters" }, search)),
+          grid,
+          none
         )
       : el(
           "div",
@@ -1862,6 +1270,7 @@ function pageProjects() {
           )
         )
   );
+  if (projects.length) renderGrid();
 }
 
 function pageProjectDetail(slug) {
@@ -2117,6 +1526,7 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
     setView: (name) => viewer?.setView(name),
     fitView: () => viewer?.fitView(),
     clearDimension: () => dimensions.clear(),
+    isolationKey: (event) => Boolean(viewer) && isolationKey(viewer, event),
   };
 
   const lead = piece.description ? el("p", { class: "lead" }) : null;
@@ -2271,49 +1681,29 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
       canvas,
     });
     dimensions.bind(viewer, canvas);
-    blockControls.className = "viewer-controls";
-    blockControls.hidden = piece.blocks.length < 2;
-    piece.blocks.forEach((block) => {
-      const checkbox = el("input", {
-        type: "checkbox",
-        checked: "checked",
-        onchange: (event) => viewer.setVisible(block.name, event.target.checked),
-      });
-      blockControls.append(
-        el(
-          "label",
-          {},
-          checkbox,
-          el("span", {
-            class: "swatch",
-            style: `background:${block.color || "#c4cad2"};opacity:${block.alpha ?? 1}`,
-          }),
-          block.name
-        )
-      );
-    });
-    if (piece.blocks.length > 1) {
-      const slider = el("input", {
-        type: "range",
-        min: "0",
-        max: "100",
-        value: "0",
-        "aria-label": "Explode distance",
-        oninput: (event) => viewer.setExplode(event.target.value / 100),
-        onchange: () => viewer.fitView(),
-      });
-      blockControls.append(el("label", {}, "Explode", slider));
-    }
-    blockControls.before(buildViewControls(viewer, canvas));
+    const blockRow = buildBlockControls(viewer, canvas, piece.blocks);
+    blockControls.replaceWith(buildViewControls(viewer, canvas), blockRow);
     canvas.addEventListener("blocks-loading", () => {
       loading.hidden = false;
     });
+    const describe = () => {
+      const name = viewer.getIsolated();
+      const size = name ? viewer.getBlockSize(name) : viewer.getSize();
+      if (!size) return;
+      const mm = [size.x, size.y, size.z].map((value) => fmtNumber(value.toFixed(1))).join(" × ");
+      const names = viewer.getBlockNames();
+      if (name) {
+        status.textContent = `${name} · ${mm} mm (X × Y × Z) · [ ] previous/next block, Esc for all`;
+        return;
+      }
+      const hint = names.length > 1 ? ", double-click or [ ] to show one block" : "";
+      status.textContent = `${plural(names.length, "block")} · ${mm} mm (X × Y × Z) · Drag to orbit, keys 1–4 views, R reset${hint}`;
+    };
     canvas.addEventListener("blocks-ready", () => {
       loading.hidden = true;
-      const size = viewer.getSize();
-      const mm = [size.x, size.y, size.z].map((value) => fmtNumber(value.toFixed(1))).join(" × ");
-      status.textContent = `${plural(piece.blocks.length, "block")} · ${mm} mm (X × Y × Z) · Drag to orbit, keys 1–4 views, R reset`;
+      describe();
     });
+    canvas.addEventListener("isolation-changed", describe);
     canvas.addEventListener("blocks-error", (event) => {
       loading.hidden = true;
       status.textContent = `Could not load GLB: ${event.detail}. Run scripts/build_catalog.py.`;
@@ -2332,141 +1722,6 @@ function pagePiece(id, tab = "model", sub = "", query = "") {
   } else {
     readme.replaceChildren(el("p", { class: "muted" }, "This part has no specification README."));
   }
-}
-
-function buildViewControls(viewer, canvas) {
-  const views = el(
-    "div",
-    { class: "seg", role: "group", "aria-label": "Camera views" },
-    VIEW_LABELS.map(([name, label], idx) =>
-      el(
-        "button",
-        {
-          class: "btn",
-          type: "button",
-          title: `${label} view (key ${idx + 1})`,
-          onclick: () => viewer.setView(name),
-        },
-        label
-      )
-    ),
-    el(
-      "button",
-      {
-        class: "btn",
-        type: "button",
-        title: "Reset camera framing (key R)",
-        onclick: () => viewer.fitView(),
-      },
-      "Reset"
-    )
-  );
-
-  const cutRangeId = "viewer-cut-pos";
-  const position = el("input", {
-    id: cutRangeId,
-    type: "range",
-    min: "0",
-    max: "1000",
-    value: "500",
-    disabled: "disabled",
-    "aria-label": "Section cut position",
-    oninput: (event) => viewer.setCut({ fraction: event.target.value / 1000 }),
-  });
-  const flip = el("input", {
-    type: "checkbox",
-    disabled: "disabled",
-    onchange: (event) => viewer.setCut({ flip: event.target.checked }),
-  });
-  const readout = el("output", { class: "cut-value", for: cutRangeId }, "");
-  const ghostBox = el("input", {
-    type: "checkbox",
-    disabled: "disabled",
-    onchange: (event) => viewer.setGhost(event.target.checked),
-  });
-  const ghostHint = el("span", { class: "hint" }, "");
-  const ghostToggle = el(
-    "label",
-    { title: "Available after regenerating with different parameters or comparing a version" },
-    ghostBox,
-    el("span", { class: "swatch ghost-swatch" }),
-    "Previous model",
-    ghostHint
-  );
-  canvas.addEventListener("ghost-changed", (event) => {
-    const { available, label } = event.detail;
-    ghostBox.disabled = !available;
-    ghostBox.checked = available;
-    ghostToggle.title = available
-      ? "Overlays the previous build or selected version in translucent amber"
-      : "Available after regenerating or comparing a version";
-    ghostHint.textContent = available ? `${label ? `${label} in ` : ""}amber (uncapped cut)` : "";
-  });
-  const axisButtons = [
-    ["No cut", null],
-    ["X", "X"],
-    ["Y", "Y"],
-    ["Z", "Z"],
-  ].map(([label, axis]) =>
-    el(
-      "button",
-      {
-        class: "btn",
-        type: "button",
-        "aria-pressed": String(axis === null),
-        onclick: (event) => {
-          axisButtons.forEach((button) => button.setAttribute("aria-pressed", "false"));
-          event.currentTarget.setAttribute("aria-pressed", "true");
-          position.disabled = axis === null;
-          flip.disabled = axis === null;
-          viewer.setCut({ axis });
-        },
-      },
-      label
-    )
-  );
-  canvas.addEventListener("cut-changed", (event) => {
-    const { axis, value } = event.detail;
-    readout.textContent = axis ? `${axis} = ${fmtNumber(value.toFixed(2))} mm` : "";
-  });
-
-  return el(
-    "div",
-    { class: "viewer-tools" },
-    el("div", { class: "viewer-controls" }, views),
-    el(
-      "div",
-      { class: "viewer-controls" },
-      el("div", { class: "seg", role: "group", "aria-label": "Section cut axis" }, axisButtons),
-      el("label", { for: cutRangeId }, "Position", position),
-      el("label", {}, flip, "Flip"),
-      readout
-    ),
-    el(
-      "div",
-      { class: "viewer-controls" },
-      el(
-        "label",
-        {},
-        el("input", {
-          type: "checkbox",
-          checked: "checked",
-          onchange: (event) => viewer.setEdges(event.target.checked),
-        }),
-        "Edges"
-      ),
-      el(
-        "label",
-        {},
-        el("input", {
-          type: "checkbox",
-          onchange: (event) => viewer.setXray(event.target.checked),
-        }),
-        "X-ray"
-      ),
-      ghostToggle
-    )
-  );
 }
 
 function buildMetaTable(piece) {
@@ -3703,7 +2958,11 @@ function buildDimensions(piece) {
                     type: "button",
                     "data-label": row.label,
                     "aria-pressed": "false",
-                    onclick: () => select(selected === row.label ? null : row.label),
+                    onclick: () => {
+                      const next = selected === row.label ? null : row.label;
+                      if (next !== null) viewer?.isolate(null);
+                      select(next);
+                    },
                   },
                   el("span", { class: "dim-glyph", "aria-hidden": "true" }, "⟷"),
                   PLAIN(row.label)
@@ -3788,9 +3047,12 @@ function buildDimensions(piece) {
     bind(value, canvas) {
       viewer = value;
       canvas.addEventListener("dimension-changed", (event) => {
-        const { label, text, shown, exploded } = event.detail;
+        const { label, text, shown, exploded, isolated } = event.detail;
         note.className = "dim-note small";
-        if (exploded) {
+        if (isolated) {
+          note.textContent = `Dimension "${label}" is hidden while a single block is shown. Choose All to view it.`;
+          note.classList.add("warn");
+        } else if (exploded) {
           note.textContent = `Dimension "${label}" is hidden while blocks are exploded. Reset Explode to view it.`;
           note.classList.add("warn");
         } else if (shown) {
@@ -5857,6 +5119,11 @@ function pageNewPiece() {
 
 function initShortcuts() {
   document.addEventListener("keydown", (event) => {
+    // Antes del filtro de modificadores: en teclado español "[" y "]" llegan con AltGr.
+    if (piecePage && piecePage.getTab() === "model" && piecePage.isolationKey(event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const tag = event.target?.tagName || "";
     const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target?.isContentEditable;
