@@ -1,6 +1,6 @@
-"""PreToolUse hook: block Bash commands that access .env files.
+"""PreToolUse hook: block Bash and PowerShell commands that access .env files.
 
-`permissions.deny` rules cover the Read and Edit tools, but not Bash: commands such as
+`permissions.deny` rules cover the Read and Edit tools, but not the shells: commands such as
 `cat .env`, `grep -r`, or `python -c "open('.env')"` bypass them. This hook closes that gap.
 
 Blocks `.env` and any `.env.<suffix>` variant (`.env.local`, `.env.production`,
@@ -22,7 +22,7 @@ import sys
 # `.env` not followed by a letter or digit (excludes `.envrc`), unless it is exactly
 # `.env.example`. Until 2026-10-24 the pattern disallowed a following dot, which let
 # `.env.local` and `.env.production` through (light-cad audit, V2).
-ENV_PATTERN = re.compile(r"\.env(?!\.example(?![a-zA-Z0-9.]))(?![a-zA-Z0-9])")
+ENV_PATTERN = re.compile(r"\.env(?!\.example(?![a-zA-Z0-9.]))(?![a-zA-Z0-9])", re.IGNORECASE)
 
 REASON = (
     "Access to .env is blocked by project policy (.claude/settings.json). "

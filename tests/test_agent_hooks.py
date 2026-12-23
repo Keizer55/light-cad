@@ -21,6 +21,8 @@ BLOCKED_STRINGS = (
     "type .env.local",
     "python -c \"open('.env')\"",
     "C:\\repo\\.env",
+    "Get-Content .\\.env",
+    "type .ENV",
 )
 
 ALLOWED_STRINGS = (
@@ -30,6 +32,7 @@ ALLOWED_STRINGS = (
     ".environment",
     "README.md",
     "pytest -k lamp",
+    "$env:PATH",
 )
 
 
@@ -46,7 +49,9 @@ def _run_hook(script: Path, payload: dict | str) -> subprocess.CompletedProcess:
 
 def test_claude_and_opencode_configs_protect_env():
     settings = json.loads(CLAUDE_SETTINGS.read_text(encoding="utf-8"))
-    claude_cmd = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    guard = settings["hooks"]["PreToolUse"][0]
+    assert {"Bash", "PowerShell"} <= set(guard["matcher"].split("|"))
+    claude_cmd = guard["hooks"][0]["command"]
     assert "block_env_access.py" in claude_cmd
     assert CLAUDE_HOOK.is_file()
     deny_rules = settings["permissions"]["deny"]
