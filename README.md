@@ -185,6 +185,13 @@ The catalog is for browsing everything already built; the viewer is for watching
 change its script. Both are localhost only. Tabs, flags, multi-block parts, the full command table
 and the repo layout: [docs/reference.md](docs/reference.md).
 
+## Backup
+
+Git does not keep every part, reference model or version snapshot. The catalog's **Backup** page
+(or `scripts\library_backup.py export`) downloads them all as one ZIP, and restores it without
+overwriting anything: a part that differs is restored as a copy. Parts are Python programs that run
+on your computer, so only restore a ZIP from someone you trust.
+
 ## Printing
 
 Three optional steps: `scripts\plate.py` puts the parts on the A1 bed as a 3MF,

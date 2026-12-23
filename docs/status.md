@@ -208,6 +208,11 @@ What comes next, in order. Each line can be started tomorrow. `👤` = needs the
     one block of an assembly, and FEAther opens in a new tab. Still to do: load that STL into
     FEAther and run a study.
 
+**2026-12-23 · Library backup (T14).** The catalog's Backup page and `scripts/library_backup.py` write
+every part, draft, project, local version and part test to one ZIP, and restore it without overwriting.
+Checked with `tests/test_library_backup.py`, headless Edge and a round trip of the real library into a
+temporary folder (75 files, identical). Not tried: a library near the 1 GiB limit.
+
 ## Parked
 
 See the table in [roadmap.md → Parked](roadmap.md#parked): the portfolio entry (the repo itself is public since 2026-12-09, item 17b), CAD MCP server

@@ -51,6 +51,16 @@ entrada pasa por una expresión regular estricta (sin separadores ni puntos), `_
 carpetas ocultas se rechazan y restaurar nunca sobrescribe una carpeta. Pasan por las mismas
 comprobaciones de `Host`, `Origin`, `Sec-Fetch-Site` y `Content-Type` y por el mismo cerrojo.
 
+`POST /api/library/export`, `POST /api/library/inspect` y `POST /api/library/restore` (ficha T14)
+hacen la copia de seguridad de toda la biblioteca y la restauran, con
+`light_cad/library_backup.py`. Exportar recibe `{"exports": bool}` y responde el ZIP como
+descarga; las otras dos reciben el ZIP como cuerpo (`Content-Type: application/zip`, que desde
+otra web también obliga a un preflight) de hasta MAX_BACKUP_BODY bytes, comprobados con
+`Content-Length` antes de leer, y lo guardan en un fichero temporal que siempre se borra. El ZIP
+se valida entero antes de escribir, restaurar nunca sobrescribe ni borra un fichero y no ejecuta
+ni reconstruye nada. Pasan por las mismas comprobaciones de `Host`, `Origin` y `Sec-Fetch-Site` y
+por el mismo cerrojo.
+
 Si el sitio es más viejo que las piezas o los docs, lo avisa al arrancar; la
 reconstrucción es --rebuild, para que sirviendo no se pague el build de build123d.
 
@@ -68,6 +78,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from functools import partial
@@ -79,6 +90,12 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from light_cad.bambu import SLICE_TIMEOUT
+from light_cad.library_backup import (
+    BackupError,
+    export_library,
+    inspect_backup,
+    restore_library,
+)
 from light_cad.newpiece import MAX_BODY as NEW_PIECE_MAX_BODY
 from light_cad.newpiece import NewPieceError, create_draft
 from light_cad.parts import ROOT, RequestError, piece_ids, validate_request
@@ -139,6 +156,9 @@ FEATHER_STL_PATH = "/api/feather/stl"
 TRASH_PATH = "/api/trash"
 TRASH_RESTORE_PATH = "/api/trash/restore"
 TRASH_EMPTY_PATH = "/api/trash/empty"
+LIBRARY_EXPORT_PATH = "/api/library/export"
+LIBRARY_INSPECT_PATH = "/api/library/inspect"
+LIBRARY_RESTORE_PATH = "/api/library/restore"
 PROJECTS_PATH = "/api/projects"
 PROJECTS_UPDATE_PATH = "/api/projects/update"
 PROJECTS_DELETE_PATH = "/api/projects/delete"
@@ -151,7 +171,9 @@ PRESET_PLATES = {
 }
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
 MAX_NEW_BODY = NEW_PIECE_MAX_BODY  # bytes; images and 3D models as base64 plus the form text
+MAX_BACKUP_BODY = 512 * 2**20  # bytes; a library backup ZIP
 PROJECTS = ROOT / "projects"
+TESTS = ROOT / "tests"
 REGEN_TIMEOUT = 120  # seconds for one rebuild
 REGEN_KEEP = 40  # rebuilds kept under <site>/regen/ (the oldest are deleted)
 WORKER = ROOT / "scripts" / "regenerate.py"
@@ -413,6 +435,56 @@ def run_new_piece(request: object, projects_dir: Path = PROJECTS) -> dict:
     try:
         return create_draft(request, projects_dir)
     except NewPieceError as error:
+        raise RequestError(str(error), error.status) from error
+
+
+def run_export_library(
+    target: Path,
+    exports: bool,
+    projects_dir: Path = PROJECTS,
+    versions_dir: Path = VERSIONS_DIR,
+    tests_dir: Path = TESTS,
+) -> dict:
+    """Write the library backup ZIP to `target` (light_cad/library_backup.py)."""
+    try:
+        return export_library(
+            target,
+            exports=exports,
+            projects_dir=projects_dir,
+            versions_dir=versions_dir,
+            tests_dir=tests_dir,
+        )
+    except BackupError as error:
+        raise RequestError(str(error), error.status) from error
+
+
+def run_inspect_backup(
+    source: Path,
+    projects_dir: Path = PROJECTS,
+    versions_dir: Path = VERSIONS_DIR,
+    tests_dir: Path = TESTS,
+) -> dict:
+    """What restoring the uploaded ZIP would do; writes nothing."""
+    try:
+        return inspect_backup(
+            source, projects_dir=projects_dir, versions_dir=versions_dir, tests_dir=tests_dir
+        )
+    except BackupError as error:
+        raise RequestError(str(error), error.status) from error
+
+
+def run_restore_library(
+    source: Path,
+    projects_dir: Path = PROJECTS,
+    versions_dir: Path = VERSIONS_DIR,
+    tests_dir: Path = TESTS,
+) -> dict:
+    """Restore the uploaded ZIP; never overwrites, never builds anything."""
+    try:
+        return restore_library(
+            source, projects_dir=projects_dir, versions_dir=versions_dir, tests_dir=tests_dir
+        )
+    except BackupError as error:
         raise RequestError(str(error), error.status) from error
 
 
@@ -1055,7 +1127,7 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         self.end_headers()  # no Access-Control-* header: other origins get nothing
         self.wfile.write(body)
 
-    def _check_headers(self) -> bool:
+    def _check_headers(self, expected_type: str = "application/json") -> bool:
         """Checks common to every POST route; answers and returns False when one fails."""
         if self.headers.get("Host", "") not in self._own_hosts():
             self._reply_json(403, {"error": "host not allowed"})
@@ -1071,8 +1143,8 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             self._reply_json(403, {"error": "cross-site request"})
             return False
         content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
-        if content_type != "application/json":
-            self._reply_json(415, {"error": "send application/json"})
+        if content_type != expected_type:
+            self._reply_json(415, {"error": f"send {expected_type}"})
             return False
         return True
 
@@ -1436,6 +1508,83 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _library_export(self) -> None:
+        """POST /api/library/export: the whole library as a ZIP download."""
+        if not self._check_headers():
+            return
+        request = self._read_json(MAX_BODY)
+        if request is _REFUSED:
+            return
+        if (
+            not isinstance(request, dict)
+            or set(request) != {"exports"}
+            or not isinstance(request["exports"], bool)
+        ):
+            return self._reply_json(400, {"error": 'send {"exports": true or false}'})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        with tempfile.TemporaryDirectory(prefix="light-cad-backup-") as folder:
+            target = Path(folder) / "library.zip"
+            try:
+                self.server.export_library(target, request["exports"])
+            except RequestError as error:
+                return self._reply_json(error.status, {"error": str(error)})
+            finally:
+                lock.release()
+            name = f"light-cad-library-{time.strftime('%Y-%m-%d-%H%M%S')}.zip"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(target.stat().st_size))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            with target.open("rb") as handle:
+                shutil.copyfileobj(handle, self.wfile, 2**20)
+
+    def _receive_file(self, target: Path, limit: int) -> bool:
+        """Stream a body of 1 to `limit` bytes into `target`; answers and returns False if not."""
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self._reply_json(411, {"error": "Content-Length required"})
+            return False
+        if not 0 < length <= limit:
+            self._reply_json(413, {"error": f"body must be 1 to {limit} bytes"})
+            return False
+        with target.open("wb") as handle:
+            while length:
+                chunk = self.rfile.read(min(length, 2**20))
+                if not chunk:
+                    self._reply_json(400, {"error": "the upload was cut short"})
+                    return False
+                handle.write(chunk)
+                length -= len(chunk)
+        return True
+
+    def _library_upload(self) -> None:
+        """POST /api/library/inspect and /api/library/restore: the body is the ZIP."""
+        if not self._check_headers("application/zip"):
+            return
+        with tempfile.TemporaryDirectory(prefix="light-cad-backup-") as folder:
+            upload = Path(folder) / "upload.zip"
+            if not self._receive_file(upload, MAX_BACKUP_BODY):
+                return
+            status, result = self._run_upload(upload)
+        self._reply_json(status, result)  # after the temporary file is gone
+
+    def _run_upload(self, upload: Path) -> tuple[int, dict]:
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return 429, {"error": "another operation is running; try again"}
+        try:
+            if self.path == LIBRARY_INSPECT_PATH:
+                return 200, self.server.inspect_backup(upload)
+            return 200, self.server.restore_library(upload)
+        except RequestError as error:
+            return error.status, {"error": str(error)}
+        finally:
+            lock.release()
+
     def _project_or_variant_route(self) -> None:
         if not self._check_headers():
             return
@@ -1500,6 +1649,10 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             return self._validation_route()
         if self.path in (TRASH_PATH, TRASH_RESTORE_PATH, TRASH_EMPTY_PATH):
             return self._trash_route()
+        if self.path == LIBRARY_EXPORT_PATH:
+            return self._library_export()
+        if self.path in (LIBRARY_INSPECT_PATH, LIBRARY_RESTORE_PATH):
+            return self._library_upload()
         if self.path == NEW_PIECE_PATH:
             return self._new_piece()
         if self.path == PLATE_PRESET_PATH:
@@ -1572,6 +1725,9 @@ def make_server(
     update_variant_fn=run_update_variant,
     duplicate_variant_fn=run_duplicate_variant,
     delete_variant_fn=run_delete_variant,
+    export_library=run_export_library,
+    inspect_backup=run_inspect_backup,
+    restore_library=run_restore_library,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -1617,6 +1773,9 @@ def make_server(
     server.update_variant = update_variant_fn
     server.duplicate_variant = duplicate_variant_fn
     server.delete_variant = delete_variant_fn
+    server.export_library = export_library
+    server.inspect_backup = inspect_backup
+    server.restore_library = restore_library
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

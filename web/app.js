@@ -4341,6 +4341,193 @@ async function pageTrash() {
   }
 }
 
+/* ---------- backup ---------- */
+
+const MAX_BACKUP_UPLOAD = 512 * 1024 * 1024; // the server's limit for a ZIP
+const BACKUP_ACTIONS = { restored: "Restore", renamed: "Restore as copy", unchanged: "Unchanged" };
+const BACKUP_DONE = { restored: "Restored", renamed: "Restored as copy", unchanged: "Unchanged" };
+
+async function backupRequest(url, type, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": type },
+    body,
+  });
+  if (!response.ok) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      /* non-JSON response */
+    }
+    throw new Error(
+      data?.error || `${response.status}: requires launching the catalog with scripts/serve_catalog.py`
+    );
+  }
+  return response;
+}
+
+/** The plan (or the result) of a restore; every name goes in as text. */
+function backupPlanRows(plan, labels) {
+  const row = (name, note) =>
+    el("div", { class: "list-item backup-item" }, el("strong", {}, name), el("span", { class: "hint" }, note));
+  return [
+    ...plan.folders.map((item) =>
+      row(
+        item.name,
+        item.action === "renamed"
+          ? `${labels.renamed}: projects/${item.target}/ (${item.kind}; yours is kept)`
+          : `${labels[item.action]} (${item.kind})`
+      )
+    ),
+    ...plan.versions.map((name) => row(`versions/${name}`, `${labels.restored} (history)`)),
+    ...plan.tests.map((name) => row(`tests/${name}`, `${labels.restored} (test)`)),
+    ...plan.skipped.map((item) => row(item.path, `Skipped: ${item.reason}`)),
+  ];
+}
+
+function pageBackup() {
+  setActiveNav("backup", true);
+  document.title = "Backup — light-cad";
+  const withExports = el("input", { type: "checkbox", id: "backup-exports" });
+  const download = el("button", { class: "btn primary", type: "button" }, "Download library (ZIP)");
+  const downloadStatus = el("p", { class: "params-status", role: "status" });
+  const picker = el("input", { type: "file", id: "backup-file", accept: ".zip,application/zip" });
+  const restore = el("button", { class: "btn", type: "button" }, "Restore…");
+  restore.hidden = true;
+  const restoreStatus = el("p", { class: "params-status", role: "status" });
+  const list = el("div", { class: "list" });
+  let request = 0; // a newer choice of file makes older answers stale
+
+  app.replaceChildren(
+    el("div", { class: "page-head" }, el("h1", {}, "Backup")),
+    el(
+      "p",
+      { class: "lead" },
+      "One ZIP with every part, draft and project, their local versions and tests. Git does not keep all of them."
+    ),
+    el(
+      "section",
+      { class: "backup-block" },
+      el("h2", {}, "Download"),
+      el("label", { class: "modal-check" }, withExports, "Include generated STL and STEP files"),
+      el("div", {}, download),
+      downloadStatus
+    ),
+    el(
+      "section",
+      { class: "backup-block" },
+      el("h2", {}, "Restore from a ZIP"),
+      el(
+        "p",
+        { class: "muted" },
+        "Nothing is overwritten: a part that differs from yours is restored as a copy."
+      ),
+      el("label", { class: "sr-only", for: "backup-file" }, "Backup ZIP"),
+      picker,
+      restoreStatus,
+      list,
+      el("div", {}, restore)
+    )
+  );
+
+  function say(node, text, kind = "muted") {
+    node.className = `params-status ${kind}`;
+    node.textContent = text;
+  }
+
+  download.addEventListener("click", async () => {
+    download.disabled = true;
+    const timer = startElapsedTimer(downloadStatus, "Preparing the ZIP…");
+    downloadStatus.className = "params-status muted";
+    try {
+      const response = await backupRequest(
+        "/api/library/export",
+        "application/json",
+        JSON.stringify({ exports: withExports.checked })
+      );
+      const blob = await response.blob();
+      const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1];
+      const url = URL.createObjectURL(blob);
+      const link = el("a", { href: url, download: name || "light-cad-library.zip" });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      timer.stop();
+      const tooLarge = blob.size > MAX_BACKUP_UPLOAD;
+      say(
+        downloadStatus,
+        `Downloaded ${fmtBytes(blob.size)}.` +
+          (tooLarge ? " Too large to restore here: use scripts/library_backup.py restore." : ""),
+        "ok"
+      );
+    } catch (error) {
+      timer.stop();
+      say(downloadStatus, error.message, "error");
+    } finally {
+      download.disabled = false;
+    }
+  });
+
+  picker.addEventListener("change", async () => {
+    const current = ++request;
+    const file = picker.files[0];
+    restore.hidden = true;
+    list.replaceChildren();
+    say(restoreStatus, "");
+    if (!file) return;
+    if (file.size > MAX_BACKUP_UPLOAD) {
+      say(restoreStatus, "Too large to restore here: use scripts/library_backup.py restore.", "error");
+      return;
+    }
+    say(restoreStatus, "Checking the ZIP…");
+    try {
+      const plan = await (await backupRequest("/api/library/inspect", "application/zip", file)).json();
+      if (current !== request) return;
+      list.replaceChildren(...backupPlanRows(plan, BACKUP_ACTIONS));
+      const writes =
+        plan.folders.some((item) => item.action !== "unchanged") ||
+        plan.versions.length > 0 ||
+        plan.tests.length > 0;
+      restore.hidden = !writes;
+      restore.disabled = false;
+      say(
+        restoreStatus,
+        writes ? "Nothing has been written yet." : "Nothing to restore: your library already has it all."
+      );
+    } catch (error) {
+      if (current === request) say(restoreStatus, error.message, "error");
+    }
+  });
+
+  restore.addEventListener("click", async () => {
+    const file = picker.files[0];
+    if (!file) return;
+    const confirmed = await confirmDialog({
+      title: "Restore this ZIP?",
+      message:
+        "Parts and their tests are Python programs that run on this computer when the catalog is built. Only restore a ZIP from someone you trust.",
+      confirmLabel: "Restore",
+    });
+    if (!confirmed) return;
+    restore.disabled = true;
+    picker.disabled = true;
+    say(restoreStatus, "Restoring…");
+    try {
+      const plan = await (await backupRequest("/api/library/restore", "application/zip", file)).json();
+      list.replaceChildren(...backupPlanRows(plan, BACKUP_DONE));
+      restore.hidden = true;
+      say(restoreStatus, "Restored. Run scripts/build_catalog.py to rebuild the catalog.", "ok");
+    } catch (error) {
+      say(restoreStatus, error.message, "error");
+      restore.disabled = false;
+    } finally {
+      picker.disabled = false;
+    }
+  });
+}
+
 function pageMissing(message) {
   setActiveNav("", false);
   document.title = "Not found — light-cad";
@@ -5249,6 +5436,7 @@ function route() {
   if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
   if (head === "new") return pageNewPiece();
   if (head === "trash") return pageTrash();
+  if (head === "backup") return pageBackup();
   if (head === "illustrations") return pageIllustrations();
   if (head === "illustration") return pageIllustration(rest.join("/"));
   if (head === "docs") return pageDocs();

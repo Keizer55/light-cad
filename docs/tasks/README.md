@@ -48,3 +48,4 @@ scope and supplies real data and measurements.
 | T11 Claude 3D Builds as a probe candidate | Sonnet | done |
 | T12 Shared viewer module, one block at a time, richer projects | Sonnet (`implementer`) | done, reviewed |
 | T13 Strength panel: study one block, FEAther in its own tab | Sonnet (`implementer`) | done, reviewed |
+| T14 Library backup to a ZIP, and restore | Sonnet (`implementer`) | done, reviewed |

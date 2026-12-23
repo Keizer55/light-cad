@@ -1637,6 +1637,34 @@ button.dim-pick[aria-pressed="true"] {
 
 .trash-item .hint { flex: 1; }
 
+/* ---------- Backup ---------- */
+.backup-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1.5rem;
+}
+
+.backup-block h2,
+.backup-block p { margin: 0; }
+
+.backup-block input[type="file"] {
+  max-width: 100%;
+  color: var(--ink);
+  font: inherit;
+}
+
+.backup-block .list { align-self: stretch; }
+.backup-block .list:empty { display: none; }
+
+.backup-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Strength (FEAther) ---------- */
 .feather-steps {
   margin: 0.5rem 0;
@@ -2837,13 +2865,13 @@ button.dim-pick[aria-pressed="true"] {
   #nav {
     order: 3;
     flex: 1 0 100%;
-    gap: 0.2rem;
+    gap: 0.1rem;
     padding-top: 0.15rem;
     border-top: 1px solid var(--border);
   }
 
   #nav a {
-    padding: 0.25rem 0.55rem;
+    padding: 0.25rem 0.4rem;
     font-size: 0.8125rem;
   }
 

@@ -123,6 +123,7 @@ The four reusable workflows live as standard skills in `.agents/skills/` (`new-p
 | Teach any agent to use light-cad or its MCP | `.agents/skills/light-cad/SKILL.md` |
 | Browse parts and docs in the browser | `web/` (source) and `scripts/build_catalog.py` |
 | Manage local per-part version snapshots and rollbacks | `light_cad/versions.py` and `scripts/versions.py` |
+| Back up the whole library to a ZIP, or restore one | `light_cad/library_backup.py`, `scripts/library_backup.py` and the catalog's Backup page |
 | Find a document | `docs/README.md` |
 | Delegate a task or check task cards | `docs/tasks/README.md` |
 | See which open-source projects solve similar needs first | `docs/references.md` |
@@ -137,6 +138,7 @@ The four reusable workflows live as standard skills in `.agents/skills/` (`new-p
 | Web catalog (static site) | `.\.venv\Scripts\python.exe scripts\build_catalog.py` |
 | Open the catalog in the browser | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (`127.0.0.1:3940`) |
 | List, save, diff, pin, or restore local part versions | `.\.venv\Scripts\python.exe scripts\versions.py list [part]` |
+| Back up the library to a ZIP, or restore it (dry run; `--yes` writes) | `.\.venv\Scripts\python.exe scripts\library_backup.py export` · `inspect FILE` · `restore FILE` |
 | A1 bed in 3MF, and open in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [...] --open` |
 | Slice without opening Bambu Studio (time, grams, warnings) | `.\.venv\Scripts\python.exe scripts\slice.py <part> [...]` |
 | Print geometry facts (overhangs, bed contact, holes, walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |
