@@ -36,6 +36,7 @@ MCP_TOOLS = {
     "create_part",
     "update_part",
     "duplicate_part",
+    "delete_draft",
     "delete_part",
     "create_draft",
     "set_parameter",
