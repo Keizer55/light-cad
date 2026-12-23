@@ -24,11 +24,26 @@ take a part folder, not a loose file. There is no automatic pass or fail check f
 `model`). The service checks that it looks like an STL or STEP. For an STL,
 `list_draft_references` then shows its bounding box and triangle count; for a STEP, no geometry is
 read. Attaching does **not** analyse it (no fit or printability check) and does **not** make it a
-part. A request is limited to 4 MiB: see [hosted-mcp.md](hosted-mcp.md) for bigger files.
+part. To make a STEP a private part, use `create_step_part_link`: it answers the size, volume and
+validity of each solid, which you compare with the critical measures. Holes and distances between
+faces are not measured. The part can be viewed, exported, locked and logged, but has no parameters.
 
 **(c) Neither.** You cannot check it. Ask the user to open it in their CAD program or slicer and
 report the overall size and the critical dimensions, then compare those numbers with the
 specification and say they are the user's readings.
+
+## Working with Claude 3D Builds
+
+1. Write the draft first, with the critical measures. `get_design_brief` (or "Copy brief for Claude
+   3D Builds" on the draft's page) turns it into a brief, with `open_questions`. Ask the user those
+   questions before designing.
+2. Design from that brief in 3D Builds. If a size changes there, change it in the draft too, or the two
+   drift apart.
+3. Export a STEP: one named solid per printed part. Meshes are left out of it, and so are the
+   parameters. Leave out objects that are only there to check the fit.
+4. Bring it in with `create_step_part_link` and compare its geometry with the draft.
+5. After printing, `log_print` with the caliper readings. Its stress tests and fits are estimates
+   until then.
 
 ## Report
 

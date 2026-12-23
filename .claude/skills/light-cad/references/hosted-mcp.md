@@ -44,11 +44,20 @@ holes, minimum walls) and `lightcad://printer` stand for the repo files a draft 
 3. `add_draft_reference`: `kind` `image` (JPEG, PNG or WebP, up to 10) or `model` (STL or STEP,
    up to 3), `content_base64`, `caption` (at most 200 characters). For a model also give `name`
    and `role`: `fit` (the object the part must hold) or `reference` (ideas only, do not copy its
-   geometry). A whole request is at most 4 MiB, base64 included, so a file over about 2.9 MiB
-   does not fit: shrink the image, or ask the user to attach it on the draft's web page.
+   geometry). A whole request is at most 4 MiB, base64 included. For any real file prefer
+   `create_upload_link` (same fields, no content): see "Send a file by link" below.
 4. `list_draft_references` and report what is attached. `get_draft_reference` returns a file as
    base64. `edit_draft_reference` changes a caption (for a model, give `role` too).
 5. Tell the user the draft is under "My drafts" and is not a part yet.
+
+## Send a file by link
+
+`create_upload_link` (a draft's image, up to 10 MiB, or model, up to 25 MiB) and
+`create_step_part_link` (a STEP that becomes a part, up to 15 MiB) return a link that works once and
+lasts 15 minutes. If your sandbox can reach the host, send the raw bytes to `upload_url` with the
+given `method` and `headers`. If not, give the user `page_url` and they pick the file in a browser.
+The link works like a password: give it only to the user. Then check with
+`list_draft_references` or `list_library`.
 
 ## Edit a draft
 
@@ -72,8 +81,9 @@ If a template fits, use it; editing one never changes the shared original.
 - `set_parameter` on a template id makes a new private copy each call (in "My projects"). Use it
   once, then work on the copy's id.
 
-If no template fits, the part has to be modelled as code in a core clone. Say so. A model
-attached to a draft is not a part and cannot be exported as one.
+If no template fits, model the part as code in a core clone, or in another tool and bring its STEP
+in with `create_step_part_link` ([external-models.md](external-models.md)). A model attached to a
+draft is not a part and cannot be exported as one.
 
 ## Keep finished parts safe
 
@@ -83,6 +93,14 @@ attached to a draft is not a part and cannot be exported as one.
 - **Ask before any delete**: `delete_draft` (permanent, references included), `delete_part`, `delete_project` (only empty, non-default projects),
   `remove_draft_reference`. Name what will be deleted. `update_project` and `update_part` rename
   or move.
+
+## Log real prints
+
+`log_print` records a print of a part (`part_id`) or a draft (`slug`): date, material, settings,
+caliper readings, notes and the user's verdict (`fits`, `adjust` or `failed`). **Only log a print that
+happened, with readings the user gave you**; never take them from the model. With `expected` and
+`tolerance`, each reading answers `within_tolerance`. `list_prints` reads the log; `delete_print` needs
+the user's yes.
 
 ## Export
 
