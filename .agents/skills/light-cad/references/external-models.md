@@ -39,10 +39,15 @@ specification and say they are the user's readings.
    questions before designing.
 2. Design from that brief in 3D Builds. If a size changes there, change it in the draft too, or the two
    drift apart.
-3. Export a STEP: one named solid per printed part. Meshes are left out of it, and so are the
-   parameters. Leave out objects that are only there to check the fit.
-4. Bring it in with `create_step_part_link` and compare its geometry with the draft.
-5. After printing, `log_print` with the caliper readings. Its stress tests and fits are estimates
+3. Export a STEP with a clear name for each piece. Meshes are left out of it, and so are the
+   parameters. For one part, leave out objects that are only there to check the fit. For several parts,
+   export the whole design in place; reference objects may stay, marked `reference` later.
+4. Bring it in with `create_step_part_link` and compare its geometry with the draft. For several parts
+   follow "Design with several parts" in [hosted-mcp.md](hosted-mcp.md).
+   Claude can send the file itself only if the user allows the domain `lightcad.eu` in Claude (Settings
+   > Capabilities); otherwise give them `page_url`.
+5. Save the script that made it with `create_source_link`, so a later version keeps its parameters.
+6. After printing, `log_print` with the caliper readings. Its stress tests and fits are estimates
    until then.
 
 ## Report
