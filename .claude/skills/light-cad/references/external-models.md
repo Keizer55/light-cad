@@ -20,7 +20,10 @@ you can measure sections and distances against the critical measures. For an STL
 `light_cad.refmodel.read_stl` gives the triangles. Part tools such as `scripts/print_facts.py`
 take a part folder, not a loose file. There is no automatic pass or fail check for an outside file.
 
-**(b) Hosted MCP only.** You can attach it to a draft with `add_draft_reference` (`kind`
+**(b) Your own Python.** `build123d.import_step` loads a STEP to measure it, as above; the clone's scripts
+are not there. For a file you made yourself, see [python-step.md](python-step.md).
+
+**(c) The hosted MCP.** You can attach it to a draft with `add_draft_reference` (`kind`
 `model`). The service checks that it looks like an STL or STEP. For an STL,
 `list_draft_references` then shows its bounding box and triangle count; for a STEP, no geometry is
 read. Attaching does **not** analyse it (no fit or printability check) and does **not** make it a
@@ -28,7 +31,7 @@ part. To make a STEP a private part, use `create_step_part_link`: it answers the
 validity of each solid, which you compare with the critical measures. Holes and distances between
 faces are not measured. The part can be viewed, exported, locked and logged, but has no parameters.
 
-**(c) Neither.** You cannot check it. Ask the user to open it in their CAD program or slicer and
+**(d) None of these.** You cannot check it. Ask the user to open it in their CAD program or slicer and
 report the overall size and the critical dimensions, then compare those numbers with the
 specification and say they are the user's readings.
 

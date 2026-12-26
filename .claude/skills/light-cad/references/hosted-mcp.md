@@ -1,5 +1,8 @@
 # Hosted service and MCP
 
+The order of work and what to be careful with. Each tool's own description has its fields and limits:
+read it there, and trust it over this file if they differ.
+
 ## Concepts
 
 - **Draft**: a private specification (Markdown, reference images and models). It has no 3D model
@@ -49,17 +52,12 @@ holes, minimum walls) and `lightcad://printer` stand for the repo files a draft 
 ## Specify a new part
 
 1. `list_drafts` first, so you do not create a second draft of the same thing.
-2. `create_draft` with `name`, `slug` (lowercase letters, digits, single hyphens, at most 50,
-   unique per account), `purpose` (at most 4000 characters), `material` (`PLA`, `PETG`, `other`
-   or `unknown`) and `measures` (at most 30; each `what`, `value`, `tolerance`, `why`). An
+2. `create_draft` with its `measures` (each `what`, `value`, `tolerance`, `why`). An
    unknown measure has `value` null and the tolerance you need. Estimates go in `purpose` or a
-   caption, labelled as estimates, not in `measures`. Optional: `function`, `fits`,
-   `orientation`, `supports`, `max_size` and `printing` (free notes). It returns `draft_url`.
-3. `add_draft_reference`: `kind` `image` (JPEG, PNG or WebP, up to 10) or `model` (STL or STEP,
-   up to 3), `content_base64`, `caption` (at most 200 characters). For a model also give `name`
-   and `role`: `fit` (the object the part must hold) or `reference` (ideas only, do not copy its
-   geometry). A whole request is at most 4 MiB, base64 included. For any real file prefer
-   `create_upload_link` (same fields, no content): see "Send a file by link" below.
+   caption, labelled as estimates, not in `measures`. It returns `draft_url`.
+3. Attach images and models with `create_upload_link` (see "Send a file by link" below);
+   `add_draft_reference` takes only small files, inside the call. A model's `role` is `fit` (the object
+   the part must hold) or `reference` (ideas only, do not copy its geometry).
 4. `list_draft_references` and report what is attached. `get_draft_reference` returns a file as
    base64. `edit_draft_reference` changes a caption (for a model, give `role` too). An image can
    have an `image_type` (`sketch`, `photo`, `render`, `bed`, `drawing`, `reference`) and `current` true when it
@@ -77,7 +75,9 @@ Each of these returns a link that works once and lasts 15 minutes:
   so nothing is retyped; `set_part_source` takes short text. The server never runs it.
 - `create_bed_link`: the 3MF of a print bed (up to 40 MiB).
 
-An account can make 100 upload links per hour; the refusal says how many minutes to wait.  If your sandbox can reach the host, send the raw bytes to `upload_url` with the
+An account can make 100 upload links per hour; the refusal says how many minutes to wait.
+
+If your sandbox can reach the host, send the raw bytes to `upload_url` with the
 given `method` and `headers`. If not, give the user `page_url` and they pick the file in a browser.
 The link works like a password: give it only to the user. Then check with
 `list_draft_references` or `get_project`. A refused file gives the reason and `attempts_left`: fix the
@@ -120,8 +120,7 @@ new one.
 ## Edit a draft
 
 Call `get_draft`, then `edit_draft` with its `revision` as `expected_revision` and only the
-changed fields: `name`, `purpose`, `material`, `measures`, `function`, `fits`, `orientation`,
-`supports`, `max_size`, `printing` (only the notes below the Printing table), plus an optional `note`. `measures` replaces the whole list. Section text is stored literally (Markdown
+changed fields. `measures` replaces the whole list. Section text is stored literally (Markdown
 is escaped). The answer has the rows that changed and `measures_without_part`: ask which part depends
 on each and link it with `set_part_measures` and `add` true. On a revision conflict, read again, reapply your change to the new text and retry.
 
@@ -140,7 +139,8 @@ If a template fits, use it; editing one never changes the shared original.
 - `set_parameter` on a template id makes a new private copy each call (in "Unsorted parts"). Use it
   once, then work on the copy's id.
 
-If no template fits, model the part as code in a core clone, or in another tool and bring its STEP
+If no template fits, model the part as code in a core clone or with your own Python
+([python-step.md](python-step.md)), or in another tool and bring its STEP
 in with `create_step_part_link` ([external-models.md](external-models.md)). A model attached to a
 draft is not a part and cannot be exported as one.
 

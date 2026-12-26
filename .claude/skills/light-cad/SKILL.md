@@ -1,6 +1,6 @@
 ---
 name: light-cad
-description: Design small FDM 3D-printable parts with light-cad, hosted or local. Use when a user wants a part designed, specified, modelled, adjusted, exported, checked (STL or STEP from any tool), printed or diagnosed, through the light-cad MCP server (lightcad.eu), in a light-cad core clone, or with neither by writing the specification. Covers critical measures, drafts, catalogue templates, parameters, FDM fits and printability.
+description: Design small FDM 3D-printable parts with light-cad, hosted or local. Use when a user wants a part designed, specified, modelled, adjusted, exported, checked (STL or STEP from any tool), printed or diagnosed, through the light-cad MCP server (lightcad.eu), in a light-cad core clone, with your own Python and build123d, or with none of them by writing the specification. Covers critical measures, drafts, catalogue templates, parameters, FDM fits and printability.
 license: MIT
 ---
 
@@ -43,21 +43,23 @@ Look at the tools you actually have before promising anything.
 | You have | What it allows |
 | --- | --- |
 | **(a) A core clone** you can read and run (`light_cad/`, `projects/`) | Specify, model new geometry, render, measure, test, export, slice |
-| **(b) The hosted MCP only** (tools such as `list_library`, `create_draft`) | Specify drafts, attach references, adjust catalogue templates, export |
-| **(c) Neither** | Help write the specification in Markdown, with the open measures |
+| **(b) Your own Python**, no clone, where `build123d` runs or can be installed | Specify, model new geometry as a script, measure it, export a STEP; with the MCP, bring it in as parts |
+| **(c) The hosted MCP only** (tools such as `list_library`, `create_draft`) | Specify drafts, attach references, adjust catalogue templates, bring in STEP files made elsewhere, look at parts, export |
+| **(d) None of these** | Help write the specification in Markdown, with the open measures |
 
-- In **(b)** say plainly that the MCP cannot create new geometry, render or measure.
-- In **(c)** never claim to have built, rendered or checked anything. Give the user the
+- The MCP does not model: new geometry comes from (a), (b) or another CAD tool, as a STEP. In **(c)** say
+  so plainly, and that its pictures and print facts do not measure a fit.
+- In **(d)** never claim to have built, rendered or checked anything. Give the user the
   specification to keep, and say what tool or person can model it.
-- With both (a) and (b), model in the clone and use the service for drafts and templates.
+- With a clone and the MCP, model in the clone and use the service for drafts, templates and parts.
 
 ## Choice 2: what the user wants
 
 | The user wants to | Do | Read |
 | --- | --- | --- |
-| Adjust a template (size, diameter) and download it | (b) or (a); in (c), list the values to set | [hosted-mcp.md](references/hosted-mcp.md) |
-| Specify a new part | Critical measures above, then function, fits and printing | [hosted-mcp.md](references/hosted-mcp.md) in (b); [fdm-design.md](references/fdm-design.md) for fits |
-| Model it | Only (a). Specification confirmed by the user before any code | [core-repo.md](references/core-repo.md), [fdm-design.md](references/fdm-design.md) |
+| Adjust a template (size, diameter) and download it | The MCP or (a); otherwise, list the values to set | [hosted-mcp.md](references/hosted-mcp.md) |
+| Specify a new part | Critical measures above, then function, fits and printing | [hosted-mcp.md](references/hosted-mcp.md) with the MCP; [fdm-design.md](references/fdm-design.md) for fits |
+| Model it | (a) or (b). Specification confirmed by the user before any code | [core-repo.md](references/core-repo.md) in (a), [python-step.md](references/python-step.md) in (b), [fdm-design.md](references/fdm-design.md) |
 | Check a model made elsewhere (STL, STEP) | Compare it with the critical measures | [external-models.md](references/external-models.md) |
 | Print it | Propose orientation, supports and material, with reasons | [fdm-design.md](references/fdm-design.md); in (a) the `print-setup` skill |
 | Diagnose a printed part | One change per reprint, then measure | [fdm-design.md](references/fdm-design.md); in (a) the `print-issue` skill |
@@ -69,6 +71,7 @@ Read a reference only when its row applies:
 - [references/fdm-design.md](references/fdm-design.md): before choosing a clearance, hole, wall
   or orientation.
 - [references/core-repo.md](references/core-repo.md): before working in a clone.
+- [references/python-step.md](references/python-step.md): before modelling with Python and no clone.
 - [references/external-models.md](references/external-models.md): when a 3D file comes from
   anywhere else.
 

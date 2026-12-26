@@ -2,6 +2,8 @@
 
 import importlib.util
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -164,6 +166,23 @@ def test_light_cad_skill_links_and_tool_names():
         for target in re.findall(r"\]\(([\w./-]+\.md)\)", content):
             assert ((LIGHT_CAD_DIR / name).parent / target).is_file(), (name, target)
         assert set(TOOL_NAME.findall(content)) <= MCP_TOOLS, name
+
+
+def test_light_cad_python_example_exports_named_solids(tmp_path):
+    text = (LIGHT_CAD_DIR / "references" / "python-step.md").read_text(encoding="utf-8")
+    [code] = re.findall(r"```python\n(.*?)```", text, re.S)
+    assert f'"build123d=={bd.__version__}"' in text
+    (tmp_path / "example.py").write_text(code, encoding="utf-8")
+    subprocess.run([sys.executable, "example.py"], cwd=tmp_path, check=True, timeout=120)
+
+    parts = bd.import_step(tmp_path / "pin-holder.step").children
+    assert [part.label for part in parts] == ["base", "pin", "pin"]
+    assert all(part.is_valid and len(part.solids()) == 1 for part in parts)
+    base, *pins = parts
+    assert tuple(base.bounding_box().size) == pytest.approx((44, 20, 8), abs=1e-3)
+    for pin in pins:
+        assert base.distance_to(pin) == pytest.approx(0, abs=1e-6)  # rests on the hole floor
+        assert (base & pin) is None or (base & pin).volume == pytest.approx(0, abs=1e-6)
 
 
 @pytest.mark.parametrize("command_name", WORKFLOW_COMMANDS)
