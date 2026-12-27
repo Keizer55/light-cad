@@ -223,10 +223,11 @@ export function renderStockPage(appEl, { localApi, buildModalShell, confirmDialo
     );
     const kindSelect = el(
       "select",
-      { disabled: editing },
+      {},
       el("option", { value: "hardware" }, "Hardware"),
       el("option", { value: "filament" }, "Filament")
     );
+    kindSelect.disabled = editing;
     kindSelect.value = existing?.kind || (state.kind === "filament" ? "filament" : "hardware");
 
     const nameInput = el("input", {
@@ -413,9 +414,9 @@ export function renderStockPage(appEl, { localApi, buildModalShell, confirmDialo
       filSection,
       el("label", { class: "modal-field" }, el("span", {}, "Notes"), notesInput),
       el("label", { class: "modal-field" }, el("span", {}, "Link (https://, optional)"), urlInput),
-      editing
-        ? el("label", { class: "modal-check" }, retireInput, el("span", {}, "Retired (hide from active stock)"))
-        : null,
+      ...(editing
+        ? [el("label", { class: "modal-check" }, retireInput, el("span", {}, "Retired (hide from active stock)"))]
+        : []),
       status,
       el("div", { class: "modal-actions" }, cancelBtn, submitBtn)
     );
