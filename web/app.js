@@ -12,6 +12,7 @@ import {
   plural,
   svgEl,
 } from "./viewer.js";
+import { renderStockPage } from "./stock.js";
 
 const app = document.getElementById("app");
 
@@ -5432,6 +5433,9 @@ function route() {
   if (!segments.length) return pageCatalog();
   if (head === "projects") {
     return rest.length ? pageProjectDetail(rest[0]) : pageProjects();
+  }
+  if (head === "stock") {
+    return renderStockPage(app, { localApi, buildModalShell, confirmDialog, setActiveNav });
   }
   if (head === "piece") return pagePiece(rest[0], rest[1], rest.slice(2).join("/"), query);
   if (head === "new") return pageNewPiece();

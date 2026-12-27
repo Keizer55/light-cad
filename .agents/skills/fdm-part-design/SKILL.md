@@ -24,6 +24,10 @@ Follow this workflow whenever creating or modifying a printable part in `project
   `HOLE_OVERSIZE`, `SCREW_CLEARANCE_HOLE`, `MIN_WALL`, `MIN_FEATURE`, `MIN_FLOOR`,
   `hole_diameter()`). Never hardcode loose fit offsets inside `build()`, and never edit
   `light_cad/tolerances.py` without calibration probe evidence.
+- **Check available stock**: when a part uses bought hardware (screws, inserts, magnets,
+  connectors, bearings, electronics) or specifies filament/colour, check `stock.json`
+  (`scripts/stock.py list`) and prefer items in stock. Treat `measured: true` dimensions as
+  caliper-checked and `measured: false` as nominal/datasheet.
 - **Pure `build()`**: `build()` returns the valid solid or `Compound` with zero file or network
   side effects (tests import `build()` directly). Export STEP/STL only under
   `if __name__ == "__main__":` with `light_cad.export.export_all`.

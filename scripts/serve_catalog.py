@@ -111,6 +111,17 @@ from light_cad.projects import (
     update_project,
     update_variant,
 )
+from light_cad.stock import (
+    STOCK_FILE,
+    StockError,
+    list_stock,
+)
+from light_cad.stock import (
+    delete_item as delete_stock_item,
+)
+from light_cad.stock import (
+    save_items as save_stock_items,
+)
 from light_cad.trash import (
     TRASH_DIR,
     TrashError,
@@ -166,10 +177,14 @@ VARIANTS_CREATE_PATH = "/api/variants/create"
 VARIANTS_UPDATE_PATH = "/api/variants/update"
 VARIANTS_DUPLICATE_PATH = "/api/variants/duplicate"
 VARIANTS_DELETE_PATH = "/api/variants/delete"
+STOCK_PATH = "/api/stock"
+STOCK_SAVE_PATH = "/api/stock/save"
+STOCK_DELETE_PATH = "/api/stock/delete"
 PRESET_PLATES = {
     "calibration": ("calibration-holes", "calibration-clearance", "calibration-walls"),
 }
 MAX_BODY = 4096  # bytes; a request is a piece name and a handful of numbers
+MAX_STOCK_BODY = 64 * 1024  # bytes; one or up to 30 stock items
 MAX_NEW_BODY = NEW_PIECE_MAX_BODY  # bytes; images and 3D models as base64 plus the form text
 MAX_BACKUP_BODY = 512 * 2**20  # bytes; a library backup ZIP
 PROJECTS = ROOT / "projects"
@@ -1077,6 +1092,60 @@ def run_delete_variant(
     return {"deleted": piece_id, "projects": list_projects(projects_dir=projects_dir)}
 
 
+def run_list_stock(query: dict | None = None, stock_file: Path = STOCK_FILE) -> dict:
+    query = query or {}
+    def first(name: str) -> str | None:
+        values = query.get(name)
+        return values[0] if values and values[0] != "" else None
+
+    def flag(name: str, default: bool) -> bool:
+        raw = first(name)
+        if raw is None:
+            return default
+        return raw.casefold() in ("1", "true", "yes")
+
+    try:
+        return list_stock(
+            stock_file=stock_file,
+            kind=first("kind"),
+            category=first("category"),
+            material=first("material"),
+            query=first("query"),
+            include_out=flag("include_out", True),
+            include_retired=flag("include_retired", True),
+        )
+    except StockError as error:
+        raise RequestError(str(error), error.status) from error
+
+
+def run_save_stock(request: dict, stock_file: Path = STOCK_FILE) -> dict:
+    if not isinstance(request, dict):
+        raise RequestError("body must be a JSON object", 400)
+    if "items" in request:
+        if set(request) != {"items"}:
+            raise RequestError("send {'items': [...]} or a single stock item object", 400)
+        items = request["items"]
+    else:
+        items = [request]
+    try:
+        saved = save_stock_items(items, stock_file=stock_file)
+        listing = list_stock(stock_file=stock_file, include_out=True, include_retired=True)
+    except StockError as error:
+        raise RequestError(str(error), error.status) from error
+    return {"saved": saved, **listing}
+
+
+def run_delete_stock(request: dict, stock_file: Path = STOCK_FILE) -> dict:
+    if not isinstance(request, dict) or set(request) != {"id"}:
+        raise RequestError("send {'id': '...'}", 400)
+    try:
+        deleted = delete_stock_item(request["id"], stock_file=stock_file)
+        listing = list_stock(stock_file=stock_file, include_out=True, include_retired=True)
+    except StockError as error:
+        raise RequestError(str(error), error.status) from error
+    return {**deleted, **listing}
+
+
 def _prune(regen_dir: Path) -> None:
     """Keep the newest REGEN_KEEP rebuilds (supporting both 1- and 2-segment piece IDs)."""
     if not regen_dir.is_dir():
@@ -1232,7 +1301,7 @@ class CatalogHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
-        if parsed.path not in (VERSIONS_PATH, TRASH_PATH, PROJECTS_PATH):
+        if parsed.path not in (VERSIONS_PATH, TRASH_PATH, PROJECTS_PATH, STOCK_PATH):
             return super().do_GET()
         if self.headers.get("Host", "") not in self._own_hosts():
             return self._reply_json(403, {"error": "host not allowed"})
@@ -1243,6 +1312,11 @@ class CatalogHandler(SimpleHTTPRequestHandler):
         if parsed.path == PROJECTS_PATH:
             return self._reply_json(200, self.server.list_projects())
         query = parse_qs(parsed.query)
+        if parsed.path == STOCK_PATH:
+            try:
+                return self._reply_json(200, self.server.list_stock(query))
+            except RequestError as error:
+                return self._reply_json(error.status, {"error": str(error)})
         piece_values = query.get("piece") or []
         if len(piece_values) != 1 or not piece_values[0]:
             return self._reply_json(400, {"error": "piece query parameter required"})
@@ -1632,7 +1706,35 @@ class CatalogHandler(SimpleHTTPRequestHandler):
             lock.release()
         self._reply_json(200, result)
 
+    def _stock_route(self) -> None:
+        if not self._check_headers():
+            return
+
+        def refuse_constant(name):  # NaN and Infinity are not valid stock values
+            raise ValueError(name)
+
+        request = self._read_json(MAX_STOCK_BODY, refuse_constant)
+        if request is _REFUSED:
+            return
+        if not isinstance(request, dict):
+            return self._reply_json(400, {"error": "body must be a JSON object"})
+        lock = self.server.regen_lock
+        if not lock.acquire(blocking=False):
+            return self._reply_json(429, {"error": "another operation is running; try again"})
+        try:
+            if self.path == STOCK_SAVE_PATH:
+                result = self.server.save_stock(request)
+            else:
+                result = self.server.delete_stock(request)
+        except RequestError as error:
+            return self._reply_json(error.status, {"error": str(error)})
+        finally:
+            lock.release()
+        self._reply_json(200, result)
+
     def do_POST(self):
+        if self.path in (STOCK_SAVE_PATH, STOCK_DELETE_PATH):
+            return self._stock_route()
         if self.path in (
             PROJECTS_PATH,
             PROJECTS_UPDATE_PATH,
@@ -1728,6 +1830,9 @@ def make_server(
     export_library=run_export_library,
     inspect_backup=run_inspect_backup,
     restore_library=run_restore_library,
+    list_stock_fn=run_list_stock,
+    save_stock_fn=run_save_stock,
+    delete_stock_fn=run_delete_stock,
 ) -> ThreadingHTTPServer:
     """Servidor estático de la stdlib atado a `directory` y a su cabecera Host.
 
@@ -1776,6 +1881,9 @@ def make_server(
     server.export_library = export_library
     server.inspect_backup = inspect_backup
     server.restore_library = restore_library
+    server.list_stock = list_stock_fn
+    server.save_stock = save_stock_fn
+    server.delete_stock = delete_stock_fn
     server.regen_lock = threading.Lock()  # one rebuild at a time
     return server
 

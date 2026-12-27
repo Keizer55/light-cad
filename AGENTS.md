@@ -124,6 +124,7 @@ The four reusable workflows live as standard skills in `.agents/skills/` (`new-p
 | Browse parts and docs in the browser | `web/` (source) and `scripts/build_catalog.py` |
 | Manage local per-part version snapshots and rollbacks | `light_cad/versions.py` and `scripts/versions.py` |
 | Back up the whole library to a ZIP, or restore one | `light_cad/library_backup.py`, `scripts/library_backup.py` and the catalog's Backup page |
+| Track hardware and filament on hand (`stock.json`) | `light_cad/stock.py`, `scripts/stock.py` and the catalog's Stock page |
 | Find a document | `docs/README.md` |
 | Delegate a task or check task cards | `docs/tasks/README.md` |
 | See which open-source projects solve similar needs first | `docs/references.md` |
@@ -139,6 +140,7 @@ The four reusable workflows live as standard skills in `.agents/skills/` (`new-p
 | Open the catalog in the browser | `.\.venv\Scripts\python.exe scripts\serve_catalog.py` (`127.0.0.1:3940`) |
 | List, save, diff, pin, or restore local part versions | `.\.venv\Scripts\python.exe scripts\versions.py list [part]` |
 | Back up the library to a ZIP, or restore it (dry run; `--yes` writes) | `.\.venv\Scripts\python.exe scripts\library_backup.py export` · `inspect FILE` · `restore FILE` |
+| List or manage hardware & filament stock (`stock.json`) | `.\.venv\Scripts\python.exe scripts\stock.py list` · `add` · `update` · `delete` · `summary` |
 | A1 bed in 3MF, and open in Bambu Studio | `.\.venv\Scripts\python.exe scripts\plate.py <part> [...] --open` |
 | Slice without opening Bambu Studio (time, grams, warnings) | `.\.venv\Scripts\python.exe scripts\slice.py <part> [...]` |
 | Print geometry facts (overhangs, bed contact, holes, walls) | `.\.venv\Scripts\python.exe scripts\print_facts.py <part>` |

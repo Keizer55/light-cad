@@ -52,6 +52,12 @@ _LAZY = {
     "delete_variant": "projects",
     "read_variant": "projects",
     "read_piece_meta": "projects",
+    "StockError": "stock",
+    "list_stock": "stock",
+    "save_stock_item": "stock",
+    "save_stock_items": "stock",
+    "delete_stock_item": "stock",
+    "stock_summary": "stock",
 }
 
 __all__ = ["__version__", *_LAZY]

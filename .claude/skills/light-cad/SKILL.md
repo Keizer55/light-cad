@@ -25,6 +25,11 @@ enters, a distance between holes, a wall that carries load. Decorative sizes are
   the focus ring".
 - **Never invent one.** An unknown measure stays open (no value) and you ask the user to
   measure it with calipers, saying where and how.
+- **Check what the user already has.** Before choosing screws, inserts, magnets, connectors,
+  bearings, electronics, or filament material/colours, check the user's stock (`list_stock` or
+  `lightcad://stock` over MCP; `stock.json` via `scripts/stock.py list` in a clone) and prefer
+  items in stock. Treat `measured: true` dimensions as caliper-checked and `measured: false` as
+  nominal/datasheet.
 - A size read by eye from a photo or a drawing is an estimate: say so, with its uncertainty, and
   never record it as measured. Sizes written legibly in a sketch can be copied.
 - Official product dimensions are the maximum envelope, not the diameter where your part

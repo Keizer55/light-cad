@@ -19,6 +19,9 @@ read it there, and trust it over this file if they differ.
   when to remove the mark). `colors` splits the quantity (8 white, 8 grey) and must add up to it;
   `colors_total` appears when a later change of quantity left them apart. Put all this there, never
   in the name or the notes.
+- **Stock**: hardware (fasteners, inserts, magnets, connectors, bearings, electronics, other) and
+  filaments the user already has on hand, visible under "Stock" (`/app/#/stock`). Check it before
+  choosing bought hardware or filament material/colours.
 - **Revision**: one version of a STEP part. **Assembly**: the STEP part that holds the whole design in
   place, one per group and one for the project.
 - **Group**: a subassembly of a project (a box, a gauge), with its own quantities, assembly and draft
@@ -47,7 +50,24 @@ A 401 means the key or grant is missing, expired or revoked.
 
 Read the resource `lightcad://guide`. If your client cannot read resources, this file and the
 measure rules in `SKILL.md` cover the essentials. `lightcad://tolerances` (clearances, screw
-holes, minimum walls) and `lightcad://printer` stand for the repo files a draft names. The server also offers a `new_piece` prompt.
+holes, minimum walls), `lightcad://printer` and `lightcad://stock` (available hardware and
+filament) stand for the repo files a draft names. The server also offers a `new_piece` prompt.
+
+## Stock (hardware and filament)
+
+1. Before choosing fasteners, inserts, magnets, connectors, bearings, electronics, or filament
+   material/colours, call `list_stock` (filters: `kind`, `category`, `material`, `query`,
+   `include_out`, `include_retired`) or read `lightcad://stock`.
+2. Prefer items with status `in_stock`; mention when an item is `low`. `measured: true` means
+   caliper-checked dimensions; `measured: false` means nominal or datasheet values (never present
+   nominal measures as verified).
+3. `save_stock_items` creates items without `id` or partially updates items with `id` (1 to 30
+   per call, all or none). `kind` cannot change after creation. Confirm the list with the user
+   before writing.
+4. `delete_stock_item` deletes permanently: ask the user first, or use `save_stock_items` with
+   `retired: true` to hide obsolete items while keeping history.
+5. `get_design_brief` notes when stock exists (counts and active categories/materials only, not
+   individual items), so call `list_stock` for the details.
 
 ## Specify a new part
 

@@ -89,9 +89,12 @@ MCP_TOOLS = {
     "create_source_link",
     "get_part_source",
     "check_clashes",
+    "list_stock",
+    "save_stock_items",
+    "delete_stock_item",
 }
 # A backticked name starting like this is read as an MCP tool name.
-_VERBS = "list|create|update|delete|duplicate|set|export|get|edit|add|remove|log"
+_VERBS = "list|create|update|delete|duplicate|set|export|get|edit|add|remove|log|save"
 TOOL_NAME = re.compile(rf"`((?:{_VERBS})_\w+)")
 
 

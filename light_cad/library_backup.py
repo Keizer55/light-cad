@@ -34,6 +34,26 @@ from pathlib import Path
 
 from light_cad import __version__
 from light_cad.projects import PROJECT_FILE, VARIANT_FILE
+from light_cad.stock import (
+    MAX_FILE_BYTES as MAX_STOCK_BYTES,
+)
+from light_cad.stock import (
+    MAX_ITEMS as MAX_STOCK_ITEMS,
+)
+from light_cad.stock import (
+    SCHEMA as STOCK_SCHEMA,
+)
+from light_cad.stock import (
+    StockError,
+    _is_link,
+    validate_restore_item,
+)
+from light_cad.stock import (
+    _read_store as _read_stock_store,
+)
+from light_cad.stock import (
+    _write_store as _write_stock_store,
+)
 from light_cad.trash import _is_real_dir
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,7 +185,13 @@ def _kind(folder: Path) -> str:
 # ---- export ----
 
 
-def _collect(projects_dir: Path, versions_dir: Path, tests_dir: Path, exports: bool):
+def _collect(
+    projects_dir: Path,
+    versions_dir: Path,
+    tests_dir: Path,
+    exports: bool,
+    stock_file: Path | None = None,
+):
     """([(zip name, path)], [{"name", "kind"}]) of everything a backup holds."""
     entries: list[tuple[str, Path]] = []
     folders: list[dict] = []
@@ -204,6 +230,8 @@ def _collect(projects_dir: Path, versions_dir: Path, tests_dir: Path, exports: b
         if key not in seen and test.is_file() and not test.is_symlink():
             seen.add(key)
             entries.append((f"tests/{test.name}", test))
+    if stock_file is not None and stock_file.is_file() and not _is_link(stock_file):
+        entries.append(("stock.json", stock_file))
     return entries, folders
 
 
@@ -255,6 +283,7 @@ def export_library(
     projects_dir: Path = PROJECTS_DIR,
     versions_dir: Path = VERSIONS_DIR,
     tests_dir: Path = TESTS_DIR,
+    stock_file: Path | None = None,
 ) -> dict:
     """Write the backup ZIP to `target` (a path or a binary file object); returns its summary.
 
@@ -263,8 +292,11 @@ def export_library(
     projects_dir = Path(projects_dir)
     if not projects_dir.is_dir():
         raise BackupError("the projects folder does not exist", 500)
+    resolved_stock = projects_dir.parent / "stock.json" if stock_file is None else Path(stock_file)
     try:
-        entries, folders = _collect(projects_dir, Path(versions_dir), Path(tests_dir), exports)
+        entries, folders = _collect(
+            projects_dir, Path(versions_dir), Path(tests_dir), exports, resolved_stock
+        )
         if len(entries) + 1 > MAX_ENTRIES:
             raise BackupError(f"more than {MAX_ENTRIES} files to back up", 413)
         _check_tree([name for name, _ in entries])  # never write a ZIP restore would refuse
@@ -419,9 +451,12 @@ class _Backup:
         self.projects: dict[str, dict[str, str]] = {}  # folder -> {relative path: zip name}
         self.versions: dict[str, dict[str, str]] = {}  # storage name -> the same
         self.tests: dict[str, str] = {}  # file name -> zip name
+        self.stock: str | None = None
         for name in sorted(self.infos):
             parts = name.split("/")
-            if parts[0] == "projects" and len(parts) >= 3:
+            if name == "stock.json":
+                self.stock = name
+            elif parts[0] == "projects" and len(parts) >= 3:
                 if parts[1].casefold() == TEMPLATE_FOLDER:
                     raise BackupError("a backup never holds projects/_template")
                 self.projects.setdefault(parts[1], {})["/".join(parts[2:])] = name
@@ -507,7 +542,52 @@ def _same(backup: _Backup, files: dict[str, str], folder: Path, exports: bool | 
     return True
 
 
-def _plan(backup: _Backup, projects_dir: Path, versions_dir: Path, tests_dir: Path) -> dict:
+def _read_backup_stock(backup: _Backup, existing_count: int) -> tuple[list[dict], list[dict]]:
+    """Validate stock.json inside the backup and return (items_to_add, skipped_records)."""
+    if backup.stock is None:
+        return [], []
+    chunks, size = [], 0
+    with backup.archive.open(backup.infos[backup.stock]) as source:
+        while chunk := source.read(CHUNK):
+            size += len(chunk)
+            if size > MAX_STOCK_BYTES:
+                raise BackupError("stock.json is too large", 413)
+            chunks.append(chunk)
+    try:
+        raw = json.loads(b"".join(chunks).decode("utf-8"))
+    except (ValueError, RecursionError) as error:
+        raise BackupError("stock.json is not valid JSON") from error
+    if (
+        not isinstance(raw, dict)
+        or raw.get("schema") != STOCK_SCHEMA
+        or not isinstance(raw.get("items"), list)
+    ):
+        raise BackupError(f"stock.json does not match {STOCK_SCHEMA}")
+    to_add: list[dict] = []
+    skipped: list[dict] = []
+    for index, entry in enumerate(raw["items"]):
+        if existing_count + len(to_add) >= MAX_STOCK_ITEMS:
+            skipped.append(
+                {
+                    "path": f"stock.json[{index}]",
+                    "reason": f"stock limit of {MAX_STOCK_ITEMS} items reached",
+                }
+            )
+            continue
+        try:
+            to_add.append(validate_restore_item(entry))
+        except StockError as error:
+            skipped.append({"path": f"stock.json[{index}]", "reason": str(error)})
+    return to_add, skipped
+
+
+def _plan(
+    backup: _Backup,
+    projects_dir: Path,
+    versions_dir: Path,
+    tests_dir: Path,
+    stock_file: Path | None = None,
+) -> dict:
     if not projects_dir.is_dir():
         raise BackupError("the projects folder does not exist", 500)
     existing = _listing(projects_dir)
@@ -554,7 +634,7 @@ def _plan(backup: _Backup, projects_dir: Path, versions_dir: Path, tests_dir: Pa
             tests.append(test)
         elif not (current.is_file() and _hash_file(current)[1] == backup.records[name]["sha256"]):
             skipped.append({"path": path, "reason": "a different file already exists"})
-    return {
+    plan = {
         "created_at": backup.manifest["created_at"],
         "light_cad": backup.manifest["light_cad"],
         "exports": backup.manifest["exports"],
@@ -563,6 +643,24 @@ def _plan(backup: _Backup, projects_dir: Path, versions_dir: Path, tests_dir: Pa
         "tests": tests,
         "skipped": skipped,
     }
+    if backup.stock is not None:
+        resolved_stock = (
+            projects_dir.parent / "stock.json" if stock_file is None else Path(stock_file)
+        )
+        if _is_link(resolved_stock):
+            raise BackupError("stock.json must not be a symlink")
+        try:
+            existing = _read_stock_store(resolved_stock)
+        except StockError as error:
+            raise BackupError(str(error), error.status) from error
+        to_add, stock_skipped = _read_backup_stock(backup, len(existing))
+        skipped.extend(stock_skipped)
+        plan["stock"] = {
+            "action": "appended" if existing else "restored",
+            "count": len(to_add),
+            "skipped": len(stock_skipped),
+        }
+    return plan
 
 
 def inspect_backup(
@@ -571,10 +669,13 @@ def inspect_backup(
     projects_dir: Path = PROJECTS_DIR,
     versions_dir: Path = VERSIONS_DIR,
     tests_dir: Path = TESTS_DIR,
+    stock_file: Path | None = None,
 ) -> dict:
     """Validate the ZIP and return what `restore_library` would do; writes nothing."""
+    projects_dir = Path(projects_dir)
+    resolved_stock = projects_dir.parent / "stock.json" if stock_file is None else Path(stock_file)
     with _backup(source) as backup:
-        return _plan(backup, Path(projects_dir), Path(versions_dir), Path(tests_dir))
+        return _plan(backup, projects_dir, Path(versions_dir), Path(tests_dir), resolved_stock)
 
 
 # ---- restore ----
@@ -623,7 +724,12 @@ def _rename_new(source: Path, target: Path) -> None:
 
 
 def _apply(
-    backup: _Backup, plan: dict, projects_dir: Path, versions_dir: Path, tests_dir: Path
+    backup: _Backup,
+    plan: dict,
+    projects_dir: Path,
+    versions_dir: Path,
+    tests_dir: Path,
+    stock_file: Path | None = None,
 ) -> None:
     token = f".restore-{secrets.token_hex(6)}"
     staging = projects_dir / token
@@ -631,6 +737,7 @@ def _apply(
     made_dirs: list[Path] = []
     made_folders: list[Path] = []
     made_files: list[Path] = []
+    stock_prev: tuple[Path, bytes | None] | None = None
     done = False
     try:
         staging.mkdir()
@@ -670,9 +777,30 @@ def _apply(
             with (staging / "tests" / test).open("rb") as source, target.open("xb") as sink:
                 made_files.append(target)
                 shutil.copyfileobj(source, sink, CHUNK)
+        if backup.stock is not None:
+            resolved_stock = (
+                projects_dir.parent / "stock.json" if stock_file is None else Path(stock_file)
+            )
+            if _is_link(resolved_stock):
+                raise BackupError("stock.json must not be a symlink")
+            existing = _read_stock_store(resolved_stock)
+            to_add, _ = _read_backup_stock(backup, len(existing))
+            if to_add:
+                prev_bytes = resolved_stock.read_bytes() if resolved_stock.is_file() else None
+                stock_prev = (resolved_stock, prev_bytes)
+                _write_stock_store(resolved_stock, [*existing, *to_add])
         done = True
+    except StockError as error:
+        raise BackupError(str(error), error.status) from error
     finally:
         if not done:  # only what this call created
+            if stock_prev is not None:
+                stock_path, prev_bytes = stock_prev
+                with contextlib.suppress(OSError):
+                    if prev_bytes is None:
+                        stock_path.unlink(missing_ok=True)
+                    else:
+                        stock_path.write_bytes(prev_bytes)
             for path in made_files:
                 path.unlink(missing_ok=True)
             for path in made_folders:
@@ -691,10 +819,12 @@ def restore_library(
     projects_dir: Path = PROJECTS_DIR,
     versions_dir: Path = VERSIONS_DIR,
     tests_dir: Path = TESTS_DIR,
+    stock_file: Path | None = None,
 ) -> dict:
     """Validate the whole ZIP, then restore it; returns the plan that was carried out."""
     projects_dir, versions_dir, tests_dir = Path(projects_dir), Path(versions_dir), Path(tests_dir)
+    resolved_stock = projects_dir.parent / "stock.json" if stock_file is None else Path(stock_file)
     with _backup(source) as backup:
-        plan = _plan(backup, projects_dir, versions_dir, tests_dir)
-        _apply(backup, plan, projects_dir, versions_dir, tests_dir)
+        plan = _plan(backup, projects_dir, versions_dir, tests_dir, resolved_stock)
+        _apply(backup, plan, projects_dir, versions_dir, tests_dir, resolved_stock)
     return plan

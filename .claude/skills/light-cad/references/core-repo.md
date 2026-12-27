@@ -25,6 +25,8 @@ Load them from `.agents/skills/` in the clone:
   exporting; export only under `if __name__ == "__main__":`.
 - Fits come from the specification or `light_cad/tolerances.py`; do not edit that file without a
   calibration probe.
+- Check local stock (`stock.json` via `scripts/stock.py list`) before choosing fasteners, inserts,
+  magnets, connectors, or filament material/colours, and prefer items in stock.
 - Assert the critical measures in `tests/test_<part>.py` with `light_cad/measure.py`.
 
 A draft that lives on the hosted service is not in the clone: read it with `get_draft` and
@@ -43,6 +45,7 @@ From the repository root. `<python>` is the venv's Python: `.venv\Scripts\python
 | Overhangs, bed contact, holes, walls | `<python> scripts/print_facts.py <part>` |
 | Slice: time, grams, warnings (needs Bambu Studio) | `<python> scripts/slice.py <part>` |
 | Views and size of an STL or STEP file | `<python> scripts/model_views.py <file>` |
+| List or manage hardware & filament stock (`stock.json`) | `<python> scripts/stock.py list` · `add` · `update` · `delete` · `summary` |
 | Local web catalogue | `<python> scripts/serve_catalog.py` |
 
 Do not send anything to a printer unless the user asks.

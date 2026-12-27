@@ -65,6 +65,9 @@ light-cad.code-workspace
 # --- Printer certificate fingerprint (scripts/send.py); local state, like known_hosts ---
 printer/known_printer.json
 
+# --- Local hardware and filament stock (scripts/stock.py, catalog) ---
+stock.json
+
 # --- Non-public parts (decision 2026-12-09): stay on disk, not in git ---
 projects/lotus11-rear-wheel/
 projects/lamp-fit-sample/
